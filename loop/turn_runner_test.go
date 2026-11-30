@@ -167,50 +167,6 @@ func TestAgentTurnRunnerFailsWhenAttemptStartFails(t *testing.T) {
 	}
 }
 
-func TestAgentTurnRunnerSendsCheckpointAndStillRunsTool(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","message":"작업 중입니다.","toolName":"alpha","toolInput":{"value":"one"}}`,
-		finishMessageDocument("done"),
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
-	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
-	wasToolCalled := false
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		wasToolCalled = true
-		return testToolSuccess("alpha result"), nil
-	})
-	checkpoints := []AgentCheckpoint{}
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "do it",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
-			checkpoints = append(checkpoints, checkpoint)
-			return nil
-		},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected turn to succeed: %v", errorValue)
-	}
-	if !wasToolCalled {
-		t.Fatal("expected tool to run after checkpoint")
-	}
-	if result.FinishMessage != "done" {
-		t.Fatalf("expected final reply, got %q", result.FinishMessage)
-	}
-	if len(checkpoints) != 1 || checkpoints[0].Message != "작업 중입니다." || checkpoints[0].ToolName != "alpha" {
-		t.Fatalf("expected checkpoint before tool, got %+v", checkpoints)
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.checkpoint.sent", "alpha") {
-		t.Fatal("expected checkpoint sent event")
-	}
-}
-
 type contextCancelingTurnLanguageModel struct {
 	cancel         context.CancelFunc
 	actionContents []string
@@ -292,17 +248,16 @@ func TestAgentTurnRunnerCompletesWhenCallerContextExpiresDuringTheChangeCheck(t 
 	}
 }
 
-func TestAgentTurnRunnerUsesPostEvidenceWordingAfterCheckpoint(t *testing.T) {
+func TestAgentTurnRunnerUsesPostEvidenceWording(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
-		directToolAction("continue", "추가할게요.", "task_add", `{"title":"고객지원 분기 결산","dueDate":"2026-07-17"}`),
-		`{"action":"reply","final":true,"message":"고객지원 분기 결산 업무를 7월 17일 마감으로 등록했습니다.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-002"],"qualityReview":[]}`,
+		directToolAction("continue", "", "task_add", `{"title":"고객지원 분기 결산","dueDate":"2026-07-17"}`),
+		`{"action":"reply","final":true,"message":"고객지원 분기 결산 업무를 7월 17일 마감으로 등록했습니다.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
 	toolRegistry := newTestCapabilityToolSet([]string{"task_add"})
 	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "task_add"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
 		return testToolSuccess(`{"taskID":"task-1","title":"고객지원 분기 결산","dueDate":"2026-07-17"}`), nil
 	})
-	checkpoints := []AgentCheckpoint{}
 
 	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
 		RequesterIdentity: RequesterIdentity{
@@ -314,16 +269,9 @@ func TestAgentTurnRunnerUsesPostEvidenceWordingAfterCheckpoint(t *testing.T) {
 		ToolSet:               toolRegistry,
 		PinnedToolNames:       toolRegistry.ListToolNames(),
 		RequiredEvidenceTools: []string{"task_add"},
-		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
-			checkpoints = append(checkpoints, checkpoint)
-			return nil
-		},
 	})
 	if errorValue != nil {
 		t.Fatalf("expected task creation to succeed: %v", errorValue)
-	}
-	if len(checkpoints) != 1 || checkpoints[0].Message != "추가할게요." {
-		t.Fatalf("expected the pre-tool checkpoint to be sent, got %+v", checkpoints)
 	}
 	if result.FinishMessage != "고객지원 분기 결산 업무를 7월 17일 마감으로 등록했습니다." {
 		t.Fatalf("expected post-evidence wording, got %q", result.FinishMessage)
@@ -333,132 +281,6 @@ func TestAgentTurnRunnerUsesPostEvidenceWordingAfterCheckpoint(t *testing.T) {
 	}
 	if languageModel.requests[1].StructuredOutputSchema.Name != "bluecollar_agent_turn_action" {
 		t.Fatalf("expected a post-evidence action, got %q", languageModel.requests[1].StructuredOutputSchema.Name)
-	}
-}
-
-func TestAgentTurnRunnerSuppressesCheckpointForSimpleTask(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","message":"일정을 확인하겠습니다.","toolName":"alpha","toolInput":{"value":"one"}}`,
-		finishMessageDocument("등록했습니다."),
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
-	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
-	wasToolCalled := false
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		wasToolCalled = true
-		return testToolSuccess("alpha result"), nil
-	})
-	checkpoints := []AgentCheckpoint{}
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "일정 등록해줘",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		TaskLevel:       TaskLevelXLow,
-		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
-			checkpoints = append(checkpoints, checkpoint)
-			return nil
-		},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected turn to succeed: %v", errorValue)
-	}
-	if !wasToolCalled {
-		t.Fatal("expected tool to run after skipped checkpoint")
-	}
-	if result.FinishMessage != "등록했습니다." {
-		t.Fatalf("expected final reply, got %q", result.FinishMessage)
-	}
-	if len(checkpoints) != 0 {
-		t.Fatalf("expected no checkpoint for simple task, got %+v", checkpoints)
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.checkpoint.skipped", "task_level_xlow") {
-		t.Fatal("expected xlow task checkpoint skip event")
-	}
-}
-
-func TestAgentTurnRunnerRunsToolWhenCheckpointFails(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","message":"작업 중입니다.","toolName":"alpha","toolInput":{"value":"one"}}`,
-		finishMessageDocument("done"),
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
-	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
-	wasToolCalled := false
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		wasToolCalled = true
-		return testToolSuccess("alpha result"), nil
-	})
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "do it",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		CheckpointSender: func(context.Context, AgentCheckpoint) error {
-			return errors.New("send failed")
-		},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected turn to succeed: %v", errorValue)
-	}
-	if !wasToolCalled {
-		t.Fatal("expected tool to run after failed checkpoint")
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.checkpoint.failed", "send failed") {
-		t.Fatal("expected checkpoint failure event")
-	}
-}
-
-func TestAgentTurnRunnerDoesNotSendCheckpointForRejectedToolCall(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","message":"첫 작업입니다.","toolName":"schedule_create","toolInput":{"value":"one"}}`,
-		`{"action":"continue","message":"다시 실행합니다.","toolName":"schedule_create","toolInput":{"value":"one"}}`,
-		finishMessageDocument("done"),
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 5})
-	toolRegistry := newTestCapabilityToolSet([]string{"schedule_create"})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{
-		Name:            "schedule_create",
-		Namespace:       "schedule",
-		SideEffectClass: toolcontract.ToolSideEffectStateChange,
-		Completion:      toolcontract.ToolCompletion{Mode: toolcontract.ToolCompletionObservation},
-	}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return testToolSuccess("alpha result"), nil
-	})
-	checkpoints := []AgentCheckpoint{}
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "do it",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
-			checkpoints = append(checkpoints, checkpoint)
-			return nil
-		},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected turn to succeed: %v", errorValue)
-	}
-	if result.FinishMessage != "done" {
-		t.Fatalf("expected final reply, got %q", result.FinishMessage)
-	}
-	if len(checkpoints) != 1 || checkpoints[0].Message != "첫 작업입니다." {
-		t.Fatalf("expected only accepted tool call checkpoint, got %+v", checkpoints)
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.duplicate_tool_call_rejected", "schedule_create") {
-		t.Fatal("expected duplicate rejection event")
 	}
 }
 
@@ -662,7 +484,7 @@ func TestAgentTurnRunnerAuditsSelectedSkillDecisions(t *testing.T) {
 }
 
 func TestActionSchemaRequiresFailureResolutionWhenRecoveryIsExhausted(t *testing.T) {
-	request := BuildAgentActionRequest(agentTaskState{
+	request := nativeAgentActionRequestFor(t, agentTaskState{
 		Request: AgentTurnRequest{ToolSet: newTestToolSet(nil)},
 		Options: TurnOptions{RecoveryBudget: RecoveryBudget{}},
 		Observations: []turnObservation{{
@@ -674,14 +496,14 @@ func TestActionSchemaRequiresFailureResolutionWhenRecoveryIsExhausted(t *testing
 			AttemptFingerprint: "schedule_list\x00{\"range\":\"today\"}\x00operation_failed",
 		}},
 	})
-	schemaDocument := request.StructuredOutputSchema.Document
+	schemaDocument := actionToolsDocument(t, request.Tools)
 	if !strings.Contains(schemaDocument, `"failureResolution"`) {
-		t.Fatalf("expected debt-aware schema, got %s", schemaDocument)
+		t.Fatalf("expected debt-aware tools, got %s", schemaDocument)
 	}
-	if !structuredRequestsContain([]model.StructuredResponseRequest{request}, "FailureReportFacts") {
+	if !strings.Contains(joinChatMessageContent(request.Messages), "FailureReportFacts") {
 		t.Fatal("expected debt-aware request to inject FailureReportFacts")
 	}
-	finishMessageVariant := actionSchemaVariant(t, schemaDocument, "reply")
+	finishMessageVariant := actionToolParameters(t, request.Tools, "reply")
 	finishMessageRequired := stringSliceFromAny(finishMessageVariant["required"])
 	if !containsString(finishMessageRequired, "message") || !containsString(finishMessageRequired, "failureResolution") {
 		t.Fatalf("expected finish to require message and failureResolution, got %+v", finishMessageRequired)
@@ -698,7 +520,7 @@ func TestActionSchemaRequiresFailureResolutionWhenRecoveryIsExhausted(t *testing
 	if _, hasEnum := finishGoalSatisfied["enum"]; hasEnum {
 		t.Fatalf("finish schema goalSatisfied must not use a single-value boolean enum; gemini structured output rejects it, got %+v", finishGoalSatisfied)
 	}
-	failVariant := actionSchemaVariant(t, schemaDocument, "fail")
+	failVariant := actionToolParameters(t, request.Tools, "fail")
 	failRequired := stringSliceFromAny(failVariant["required"])
 	for _, fieldName := range []string{"reason", "goalStatus", "message"} {
 		if !containsString(failRequired, fieldName) {
@@ -719,21 +541,9 @@ func TestActionSchemaRequiresFailureResolutionWhenRecoveryIsExhausted(t *testing
 	}
 }
 
-func TestContinueActionSchemaRequiresCompletionIntent(t *testing.T) {
-	toolRegistry := newTestToolSet([]string{"task_list"})
-	request := BuildAgentActionRequest(agentTaskState{Request: AgentTurnRequest{ToolSet: toolRegistry}})
-	continueVariant := actionSchemaVariant(t, request.StructuredOutputSchema.Document, "continue")
-	continueRequired := stringSliceFromAny(continueVariant["required"])
-	for _, fieldName := range []string{"goalSatisfied", "hasRemainingWork"} {
-		if !containsString(continueRequired, fieldName) {
-			t.Fatalf("expected continue schema to require %s, got %+v", fieldName, continueRequired)
-		}
-	}
-}
-
 func TestActionSchemaOffersFailureReportAndRecoveryWhileBudgetRemains(t *testing.T) {
 	toolRegistry := newTestToolSet([]string{"document_share", "write"})
-	request := BuildAgentActionRequest(agentTaskState{
+	request := nativeAgentActionRequestFor(t, agentTaskState{
 		Request: AgentTurnRequest{ToolSet: toolRegistry, RequiredEvidenceTools: []string{"document_share"}},
 		Options: TurnOptions{RecoveryBudget: defaultRecoveryBudget()},
 		Observations: []turnObservation{{
@@ -745,14 +555,14 @@ func TestActionSchemaOffersFailureReportAndRecoveryWhileBudgetRemains(t *testing
 			AttemptFingerprint: "document_share\x00{\"documentID\":\"document-1\"}\x00invalid_input",
 		}},
 	})
-	schemaDocument := request.StructuredOutputSchema.Document
-	if !actionSchemaHasVariant(t, schemaDocument, "fail") {
+	schemaDocument := actionToolsDocument(t, request.Tools)
+	if !hasActionTool(request.Tools, "fail") {
 		t.Fatalf("expected an evidence-backed failure report to be available with budget remaining, got %s", schemaDocument)
 	}
-	if actionSchemaHasVariant(t, schemaDocument, "finish") {
+	if hasActionTool(request.Tools, "finish") {
 		t.Fatalf("expected finish action to remain hidden while required recovery evidence is missing, got %s", schemaDocument)
 	}
-	if !actionSchemaHasVariant(t, schemaDocument, "continue") {
+	if !hasActionTool(request.Tools, "document_share") || !hasActionTool(request.Tools, "write") {
 		t.Fatalf("expected recovery tool actions to remain available, got %s", schemaDocument)
 	}
 }
@@ -1050,7 +860,6 @@ func TestAgentTurnRunnerLeavesBrowserTargetValidationToTheTool(t *testing.T) {
 }
 
 func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
-	runner := NewAgentTurnRunner(nil, nil, nil, nil, TurnOptions{})
 	toolRegistry := newTestToolSet([]string{"browser_open", "browser_click", "browser_fill", "browser_select", "browser_wait"})
 	inputSchemas := map[string]json.RawMessage{
 		"browser_open":   json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}`),
@@ -1064,21 +873,24 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 			return toolcontract.ToolResult{}, nil
 		})
 	}
-	schemaDocument := runner.buildActionSchema(toolRegistry, true, false)
+	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: true})
+	schemaDocument := actionToolsDocument(t, tools)
 
 	if strings.Contains(schemaDocument, "anyOf") {
-		t.Fatalf("expected browser action schema to avoid anyOf, got %s", schemaDocument)
+		t.Fatalf("expected browser action tools to avoid anyOf, got %s", schemaDocument)
 	}
-	if strings.Contains(schemaDocument, `"toolInput":{"oneOf"`) {
+	if strings.Contains(schemaDocument, "oneOf") {
 		t.Fatalf("expected browser tool inputs to avoid oneOf unions, got %s", schemaDocument)
 	}
 	if strings.Contains(schemaDocument, `{"type":"string","minLength":1}`) {
 		t.Fatalf("expected browser tool inputs to avoid string shortcut branches, got %s", schemaDocument)
 	}
-	assertActionSchemaUsesProviderSafeNestedSubset(t, schemaDocument)
+	assertActionToolsUseProviderSafeNestedSubset(t, tools)
+	if !hasActionTool(tools, "browser_open") {
+		t.Fatalf("expected a browser_open tool, got %s", schemaDocument)
+	}
 	for _, fragment := range []string{
-		`"toolName":{"enum":["browser_open"],"type":"string"}`,
-		`"properties":{"milliseconds":{"type":"number"},"ref":{"type":"string"},"selector":{"type":"string"},"target":{"type":"string"}}`,
+		`"properties":{"milliseconds":{"type":"number"},"ref":{"type":"string"},"selector":{"type":"string"},"target":{"type":"string"},"reasoning":`,
 	} {
 		if !strings.Contains(schemaDocument, fragment) {
 			t.Fatalf("expected action schema to include %q, got %s", fragment, schemaDocument)
@@ -1086,16 +898,10 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 	}
 }
 
-func assertActionSchemaUsesProviderSafeNestedSubset(t *testing.T, schemaDocument string) {
+func assertActionToolsUseProviderSafeNestedSubset(t *testing.T, tools []model.ChatCompletionTool) {
 	t.Helper()
-	var document struct {
-		OneOf []map[string]any `json:"oneOf"`
-	}
-	if errorValue := json.Unmarshal([]byte(schemaDocument), &document); errorValue != nil {
-		t.Fatalf("action schema is invalid: %v", errorValue)
-	}
-	for _, variant := range document.OneOf {
-		properties, _ := variant["properties"].(map[string]any)
+	for _, tool := range tools {
+		properties, _ := actionToolParameters(t, tools, tool.Function.Name)["properties"].(map[string]any)
 		assertProviderSafeNestedSchemaValue(t, properties, true)
 	}
 }
@@ -1227,7 +1033,7 @@ func TestATurnEndsWhereTheHostHeldTheCallItAskedFor(t *testing.T) {
 
 func TestAgentTurnRunnerSteersStalledTurnBeforeStopping(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"unknown"}`,
+		`{"action":"reply","final":false,"message":"still working on it"}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 40, MaxToolCallCount: 40})
 
@@ -1777,51 +1583,30 @@ func structuredRequestsContain(requests []model.StructuredResponseRequest, fragm
 	return false
 }
 
-func actionSchemaVariant(t *testing.T, schemaDocument string, actionName string) map[string]any {
-	t.Helper()
-	if variant, isFound := findActionSchemaVariant(t, schemaDocument, actionName); isFound {
-		return variant
-	}
-	t.Fatalf("expected action schema variant %q in %s", actionName, schemaDocument)
-	return nil
-}
-
 func actionSchemaHasVariant(t *testing.T, schemaDocument string, actionName string) bool {
 	t.Helper()
-	_, isFound := findActionSchemaVariant(t, schemaDocument, actionName)
-	return isFound
-}
-
-// findActionSchemaVariant supports two schema shapes: a root-level oneOf of
-// discriminated branches (the mid-turn action-loop schema, still built by
-// buildActionSchemaFromToolDefinitions) and a flat closed object whose "action"
-// property enumerates every allowed value (the finalizer and terminal-no-tools
-// schemas). For the flat shape, the whole document is treated as the single
-// candidate variant.
-func findActionSchemaVariant(t *testing.T, schemaDocument string, actionName string) (map[string]any, bool) {
-	t.Helper()
-	var schema struct {
-		OneOf []map[string]any `json:"oneOf"`
+	var tools []model.ChatCompletionTool
+	if json.Unmarshal([]byte(schemaDocument), &tools) == nil {
+		return offersAction(tools, actionName)
 	}
-	if errorValue := json.Unmarshal([]byte(schemaDocument), &schema); errorValue != nil {
+	var flatSchema map[string]any
+	if errorValue := json.Unmarshal([]byte(schemaDocument), &flatSchema); errorValue != nil {
 		t.Fatalf("expected action schema json: %v", errorValue)
 	}
-	variants := schema.OneOf
-	if len(variants) == 0 {
-		var flatSchema map[string]any
-		if errorValue := json.Unmarshal([]byte(schemaDocument), &flatSchema); errorValue != nil {
-			t.Fatalf("expected action schema json: %v", errorValue)
-		}
-		variants = []map[string]any{flatSchema}
+	actionProperty := mapFromAny(mapFromAny(flatSchema["properties"])["action"])
+	return containsString(stringSliceFromAny(actionProperty["enum"]), actionName)
+}
+
+func offersAction(tools []model.ChatCompletionTool, actionName string) bool {
+	if actionName != "continue" {
+		return hasActionTool(tools, actionName)
 	}
-	for _, variant := range variants {
-		properties := mapFromAny(variant["properties"])
-		actionProperty := mapFromAny(properties["action"])
-		if containsString(stringSliceFromAny(actionProperty["enum"]), actionName) {
-			return variant, true
+	for _, tool := range tools {
+		if !isControlActionName(tool.Function.Name) {
+			return true
 		}
 	}
-	return nil, false
+	return false
 }
 
 func mapFromAny(value any) map[string]any {

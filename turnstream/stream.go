@@ -88,9 +88,8 @@ func (streamer *Streamer) taskRunForRequest(request agentcontract.AgentTurnReque
 
 func decodeEvent(rawTurnEvent taskstate.RawTurnEvent) (Event, bool) {
 	switch {
-	case rawTurnEvent.Name == agentcontract.TaskEventAgentCheckpointSent:
-		checkpoint := decodeBody[checkpointEventBody](rawTurnEvent.Body)
-		return Event{Kind: EventReply, Message: checkpoint.Message, ToolName: checkpoint.ToolName}, true
+	case rawTurnEvent.Name == agentcontract.TaskEventAgentReplySent:
+		return Event{Kind: EventReply, Message: decodeBody[replyReceiptEventBody](rawTurnEvent.Body).Message}, true
 	case rawTurnEvent.Name == agentcontract.TaskEventApprovalHoldOpened:
 		hold := decodeBody[agentcontract.HeldCall](rawTurnEvent.Body)
 		return Event{Kind: EventApproval, ToolName: hold.ToolName, Message: hold.Confirmation}, true
@@ -100,9 +99,8 @@ func decodeEvent(rawTurnEvent taskstate.RawTurnEvent) (Event, bool) {
 	return Event{}, false
 }
 
-type checkpointEventBody struct {
-	ToolName string `json:"toolName"`
-	Message  string `json:"message"`
+type replyReceiptEventBody struct {
+	Message string `json:"message"`
 }
 
 type toolResultEventBody struct {

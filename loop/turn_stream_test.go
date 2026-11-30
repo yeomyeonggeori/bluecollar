@@ -10,9 +10,7 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func continueWithMessageDocument(operationName string, message string) string {
-	return `{"action":"continue","toolName":"` + operationName + `","toolInput":{},"message":"` + message + `"}`
-}
+const alphaToolCall = `{"action":"continue","toolName":"alpha","toolInput":{}}`
 
 func collectTurnEvents(turnStream *turnstream.Stream) []turnstream.Event {
 	collected := []turnstream.Event{}
@@ -24,7 +22,8 @@ func collectTurnEvents(turnStream *turnstream.Stream) []turnstream.Event {
 
 func TestStreamTurnEmitsOrderedProgressBeforeTheResult(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
-		continueWithMessageDocument("alpha", "first reply"),
+		`{"action":"reply","final":false,"message":"first reply"}`,
+		alphaToolCall,
 		finishMessageDocument("last reply"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{RecoveryBudget: exhaustedRecoveryBudgetForTest()})
@@ -71,7 +70,7 @@ func TestStreamTurnEmitsOrderedProgressBeforeTheResult(t *testing.T) {
 func TestAFloodOfProgressNeverCostsTheTurnItsResult(t *testing.T) {
 	contents := []string{}
 	for index := 0; index < 64*2; index++ {
-		contents = append(contents, continueWithMessageDocument("alpha", "reply"+string(rune('a'+index%26))))
+		contents = append(contents, alphaToolCall)
 	}
 	contents = append(contents, finishMessageDocument("survived the flood"))
 	services := newTurnRunnerTestServices(&sequenceLanguageModel{contents: contents}, TurnOptions{RecoveryBudget: exhaustedRecoveryBudgetForTest()})
@@ -88,7 +87,7 @@ func TestAFloodOfProgressNeverCostsTheTurnItsResult(t *testing.T) {
 
 func TestStreamTurnPersistsSameEventsAsRunTurn(t *testing.T) {
 	script := []string{
-		continueWithMessageDocument("alpha", "in progress"),
+		alphaToolCall,
 		finishMessageDocument("done"),
 	}
 
@@ -108,7 +107,7 @@ func TestStreamTurnPersistsSameEventsAsRunTurn(t *testing.T) {
 func TestStreamTurnAbandonedConsumerDoesNotPanic(t *testing.T) {
 	contents := []string{}
 	for index := 0; index < 64*2; index++ {
-		contents = append(contents, continueWithMessageDocument("alpha", "reply"+string(rune('a'+index%26))))
+		contents = append(contents, alphaToolCall)
 	}
 	contents = append(contents, finishMessageDocument("end"))
 	languageModel := &sequenceLanguageModel{contents: contents}

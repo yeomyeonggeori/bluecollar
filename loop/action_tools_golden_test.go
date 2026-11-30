@@ -22,7 +22,6 @@ type actionToolsCase struct {
 	allowFail            bool
 	allowReply           bool
 	allowAttachments     bool
-	citableEvidenceIDs   []string
 }
 
 func (testCase actionToolsCase) name() string {
@@ -30,22 +29,18 @@ func (testCase actionToolsCase) name() string {
 		" debt=" + strconv.FormatBool(testCase.hasFailureDebt) +
 		" fail=" + strconv.FormatBool(testCase.allowFail) +
 		" reply=" + strconv.FormatBool(testCase.allowReply) +
-		" attachments=" + strconv.FormatBool(testCase.allowAttachments) +
-		" evidence=" + strconv.Itoa(len(testCase.citableEvidenceIDs))
+		" attachments=" + strconv.FormatBool(testCase.allowAttachments)
 }
 
 func everyActionToolsCase() []actionToolsCase {
 	cases := []actionToolsCase{}
-	for flags := 0; flags < 64; flags++ {
+	for flags := 0; flags < 32; flags++ {
 		testCase := actionToolsCase{
 			allowQualityCriteria: flags&1 != 0,
 			hasFailureDebt:       flags&2 != 0,
 			allowFail:            flags&4 != 0,
 			allowReply:           flags&8 != 0,
 			allowAttachments:     flags&16 != 0,
-		}
-		if flags&32 != 0 {
-			testCase.citableEvidenceIDs = []string{"observation-1", "observation-2"}
 		}
 		cases = append(cases, testCase)
 	}
@@ -95,7 +90,15 @@ func goldenToolDefinitions(t *testing.T) []toolcontract.ToolDefinition {
 
 func goldenActionTools(t *testing.T, toolDefinitions []toolcontract.ToolDefinition, testCase actionToolsCase) []model.ChatCompletionTool {
 	t.Helper()
-	tools, errorValue := agentActionTools(goldenFileDeliverDefinition(), toolDefinitions, testCase.citableEvidenceIDs, testCase.allowQualityCriteria, testCase.hasFailureDebt, testCase.allowAttachments, testCase.allowFail, testCase.allowReply)
+	tools, errorValue := agentActionTools(actionMenu{
+		canReply:              testCase.allowReply,
+		canFail:               testCase.allowFail,
+		canSetQualityCriteria: testCase.allowQualityCriteria,
+		canAttachFiles:        testCase.allowAttachments,
+		hasFailureDebt:        testCase.hasFailureDebt,
+		fileDeliverDefinition: goldenFileDeliverDefinition(),
+		toolDefinitions:       toolDefinitions,
+	})
 	if errorValue != nil {
 		t.Fatalf("%s: %v", testCase.name(), errorValue)
 	}
@@ -148,7 +151,7 @@ func splitControlTools(t *testing.T, tools []model.ChatCompletionTool) ([]json.R
 		if errorValue != nil {
 			t.Fatal(errorValue)
 		}
-		isControlTool := isNativeTerminalAction(tool.Function.Name) || tool.Function.Name == "delegate"
+		isControlTool := isControlActionName(tool.Function.Name)
 		if isControlTool && isPastControlTools {
 			t.Fatalf("control tool %q comes after a tool built from a definition", tool.Function.Name)
 		}

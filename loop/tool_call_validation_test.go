@@ -37,8 +37,11 @@ func TestAgentTurnRunnerRecordsDeniedToolAsObservation(t *testing.T) {
 	if result.FinishMessage != "recovered" {
 		t.Fatalf("expected recovered reply, got %q", result.FinishMessage)
 	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.forbidden.result", toolcontract.FailureCodes.PolicyBlocked.String()) {
-		t.Fatal("expected denied tool result event")
+	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.forbidden.result", "") {
+		t.Fatal("a call to a tool the model was not offered must not run")
+	}
+	if len(languageModel.requests) != 2 {
+		t.Fatalf("the model has to be asked again after naming a tool it was not offered, got %d action requests", len(languageModel.requests))
 	}
 }
 
@@ -367,11 +370,8 @@ func TestAgentTurnRunnerRejectsUnavailableToolBeforeInvoke(t *testing.T) {
 	if result.FinishMessage != "I can answer without that unavailable tool." {
 		t.Fatalf("expected final reply after unavailable tool observation, got %q", result.FinishMessage)
 	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.calculation_tool.requested", "calculation_tool") {
-		t.Fatal("expected unavailable tool request event")
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.calculation_tool.result", toolcontract.FailureCodes.PolicyBlocked.String()) {
-		t.Fatal("expected unavailable tool result event")
+	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.calculation_tool.result", "") {
+		t.Fatal("a call to a tool that does not exist must not run")
 	}
 }
 
@@ -494,6 +494,7 @@ func TestAgentTurnRunnerRejectsEmptyGoogleNavigate(t *testing.T) {
 
 func TestAgentTurnRunnerStopsRepeatedMalformedToolInputByLimit(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
+		`{"action":"continue","toolName":"browser_fill","toolInput":{}}`,
 		`{"action":"continue","toolName":"browser_fill","toolInput":{}}`,
 		`{"action":"continue","toolName":"browser_fill","toolInput":{}}`,
 		recoveryDecisionDocument("ask the model to retry with valid input", "explain that the run stopped before completion"),

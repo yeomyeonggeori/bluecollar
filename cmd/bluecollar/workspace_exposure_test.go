@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yeomyeonggeori/bluecollar/loop"
+	"github.com/yeomyeonggeori/bluecollar/loop/looptest"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/taskstate"
@@ -30,6 +31,10 @@ func (provider *workspaceExposureModel) GenerateStructuredResponse(_ context.Con
 		return model.StructuredResponse{Content: `{"action":"continue","toolName":"file_read","toolInput":{"path":"sample.txt"}}`}, nil
 	}
 	return model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"read the file","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`}, nil
+}
+
+func (provider *workspaceExposureModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
+	return looptest.AnswerActionChat(ctx, provider, request)
 }
 
 func TestConversationExposesItsRegisteredWorkspaceTools(t *testing.T) {

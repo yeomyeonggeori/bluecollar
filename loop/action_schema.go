@@ -8,91 +8,6 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func (agentTurnRunner *AgentTurnRunner) buildActionSchema(toolRegistry *toolcontract.ToolSet, allowQualityCriteria bool, hasFailureDebt bool) string {
-	if toolRegistry != nil {
-		return ActionSchemaForToolSet(toolRegistry, allowQualityCriteria, hasFailureDebt)
-	}
-	return buildActionSchemaFromToolDefinitions(nil, nil, allowQualityCriteria, hasFailureDebt)
-}
-
-func ActionSchemaForToolSet(toolSet *toolcontract.ToolSet, allowQualityCriteria bool, hasFailureDebt bool, terminalActionValues ...bool) string {
-	return actionSchemaCitingEvidence(toolSet, nil, allowQualityCriteria, hasFailureDebt, terminalActionValues...)
-}
-
-func actionSchemaCitingEvidence(toolSet *toolcontract.ToolSet, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, terminalActionValues ...bool) string {
-	allowAttachments := isToolCallable(toolSet, toolcontract.FileDeliverToolName)
-	if len(terminalActionValues) > 3 {
-		allowAttachments = terminalActionValues[3]
-	}
-	if toolSet == nil {
-		return buildActionSchemaDeliveringThroughWithAttachments(toolcontract.ToolDefinition{}, nil, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, allowAttachments, terminalActionValues...)
-	}
-	fileDeliverDefinition, _ := toolSet.ToolDefinition(toolcontract.FileDeliverToolName)
-	return buildActionSchemaDeliveringThroughWithAttachments(fileDeliverDefinition, toolSet.ListToolDefinitions(), citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, allowAttachments, terminalActionValues...)
-}
-
-func buildActionSchemaFromToolDefinitions(toolDefinitions []toolcontract.ToolDefinition, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, terminalActionValues ...bool) string {
-	return buildActionSchemaDeliveringThroughWithAttachments(toolcontract.ToolDefinition{}, toolDefinitions, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, true, terminalActionValues...)
-}
-
-func buildActionSchemaDeliveringThrough(fileDeliverDefinition toolcontract.ToolDefinition, toolDefinitions []toolcontract.ToolDefinition, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, terminalActionValues ...bool) string {
-	return buildActionSchemaDeliveringThroughWithAttachments(fileDeliverDefinition, toolDefinitions, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, true, terminalActionValues...)
-}
-
-func buildActionSchemaDeliveringThroughWithAttachments(fileDeliverDefinition toolcontract.ToolDefinition, toolDefinitions []toolcontract.ToolDefinition, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, allowAttachments bool, terminalActionValues ...bool) string {
-	allowFail := true
-	allowReply := true
-	if len(terminalActionValues) > 0 {
-		allowFail = terminalActionValues[0]
-	}
-	if len(terminalActionValues) > 1 {
-		allowReply = terminalActionValues[1]
-	}
-	allowDelegate := false
-	if len(terminalActionValues) > 2 {
-		allowDelegate = terminalActionValues[2]
-	}
-	var variants []any
-	if allowReply {
-		variants = append(variants, replyActionSchemaWithOptions(hasFailureDebt, citableEvidenceIDs, fileDeliverDefinition, allowAttachments))
-	}
-	if allowFail {
-		variants = append(variants, failActionSchema())
-	}
-	if allowQualityCriteria {
-		variants = append(variants, setQualityCriteriaActionSchema())
-	}
-	if allowDelegate {
-		variants = append(variants, delegateActionSchema())
-	}
-	hasContinueVariant := false
-	for _, toolDefinition := range toolDefinitions {
-		if variant, isValid := continueActionSchema(toolDefinition); isValid {
-			variants = append(variants, variant)
-			hasContinueVariant = true
-		}
-	}
-
-	if len(variants) == 0 {
-		variants = append(variants, failActionSchema())
-	}
-	schema := map[string]any{"oneOf": variants}
-	if hasContinueVariant {
-		schema["$defs"] = actionSchemaSharedDefinitions()
-	}
-	return mustMarshalStructuredSchema(schema)
-}
-
-func actionSchemaSharedDefinitions() map[string]any {
-	return map[string]any{
-		"executionStateUpdate": executionStateSchema(),
-	}
-}
-
-func executionStateUpdateRefSchema() map[string]any {
-	return map[string]any{"$ref": "#/$defs/executionStateUpdate"}
-}
-
 func replyFailureResolutionValues(hasFailureDebt bool) []string {
 	if hasFailureDebt {
 		return []string{failureResolutionRecoveredWithSuccess, failureResolutionNoToolFallback}
@@ -100,25 +15,25 @@ func replyFailureResolutionValues(hasFailureDebt bool) []string {
 	return []string{"none", failureResolutionRecoveredWithSuccess, failureResolutionNoToolFallback}
 }
 
-func replyVariantProperties(hasFailureDebt bool, citableEvidenceIDs []string) map[string]any {
+func replyVariantProperties(hasFailureDebt bool) map[string]any {
 	return map[string]any{
 		"message":               stringSchema(),
 		"final":                 booleanSchema(),
 		"failureResolution":     enumValuesStringSchema(replyFailureResolutionValues(hasFailureDebt)),
 		"goalSatisfied":         booleanSchema(),
 		"hasRemainingWork":      booleanSchema(),
-		"completionEvidenceIDs": completionEvidenceIDArraySchema(citableEvidenceIDs),
+		"completionEvidenceIDs": completionEvidenceSchema(),
 		"qualityReview":         qualityReviewSchema(),
 		"executionStateUpdate":  executionStateSchema(),
 	}
 }
 
-func replyActionSchema(hasFailureDebt bool, citableEvidenceIDs []string, fileDeliverDefinition toolcontract.ToolDefinition) map[string]any {
-	return replyActionSchemaWithOptions(hasFailureDebt, citableEvidenceIDs, fileDeliverDefinition, true)
+func replyActionSchema(hasFailureDebt bool, fileDeliverDefinition toolcontract.ToolDefinition) map[string]any {
+	return replyActionSchemaWithOptions(hasFailureDebt, fileDeliverDefinition, true)
 }
 
-func replyActionSchemaWithOptions(hasFailureDebt bool, citableEvidenceIDs []string, fileDeliverDefinition toolcontract.ToolDefinition, allowAttachments bool) map[string]any {
-	properties := replyVariantProperties(hasFailureDebt, citableEvidenceIDs)
+func replyActionSchemaWithOptions(hasFailureDebt bool, fileDeliverDefinition toolcontract.ToolDefinition, allowAttachments bool) map[string]any {
+	properties := replyVariantProperties(hasFailureDebt)
 	properties["action"] = enumStringSchema("reply")
 	if allowAttachments {
 		properties["attachments"] = replyAttachmentArraySchema(fileDeliverDefinition)
@@ -196,27 +111,6 @@ func failActionSchema() map[string]any {
 		"goalStatus":           enumValuesStringSchema([]string{"blocked"}),
 		"executionStateUpdate": executionStateSchema(),
 	})
-}
-
-func continueActionSchema(toolDefinition toolcontract.ToolDefinition) (map[string]any, bool) {
-	inputSchema, isValid := toolInputSchema(toolDefinition)
-	if !isValid {
-		return nil, false
-	}
-	schema := closedObjectSchema(map[string]any{
-		"action":               enumStringSchema("continue"),
-		"toolName":             enumStringSchema(toolDefinition.Name),
-		"toolInput":            inputSchema,
-		"message":              stringSchema(),
-		"goalStatus":           enumValuesStringSchema([]string{"in_progress"}),
-		"goalSatisfied":        booleanSchema(),
-		"hasRemainingWork":     booleanSchema(),
-		"executionStateUpdate": executionStateUpdateRefSchema(),
-	})
-	if description := toolDefinition.ModelFacingDescription(); description != "" {
-		schema["description"] = description
-	}
-	return schema, true
 }
 
 func toolInputSchema(toolDefinition toolcontract.ToolDefinition) (any, bool) {
@@ -323,7 +217,7 @@ func qualityReviewSchema() map[string]any {
 }
 
 func terminalActionUnifiedSchema(hasFailureDebt bool) map[string]any {
-	properties := replyVariantProperties(hasFailureDebt, nil)
+	properties := replyVariantProperties(hasFailureDebt)
 	properties["action"] = enumValuesStringSchema([]string{"reply", "fail"})
 	properties["goalStatus"] = enumValuesStringSchema([]string{"satisfied", "blocked"})
 	properties["reason"] = stringSchema()
@@ -350,13 +244,4 @@ func recoveryDecisionSchema() string {
 		"nextAction":      stringSchema(),
 		"userReplyIntent": stringSchema(),
 	}))
-}
-
-func completionEvidenceIDArraySchema(citableEvidenceIDs []string) map[string]any {
-	if len(citableEvidenceIDs) == 0 {
-		return stringArraySchema(0)
-	}
-	schema := stringArraySchema(0)
-	schema["items"] = enumValuesStringSchema(citableEvidenceIDs)
-	return schema
 }

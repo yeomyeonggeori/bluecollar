@@ -47,7 +47,10 @@ func TestTaskContextCompactionTriggersOnlyOverBudget(t *testing.T) {
 }
 
 func TestTaskContextCompactionReplacesOldPromptObservationsOnly(t *testing.T) {
-	observations := numberedConversationSummaryObservations(12, 2000, "OLD_MARKER")
+	observations := numberedContextSummaryObservations(12, 2000, "OLD_MARKER")
+	for index := range observations {
+		observations[index].AssistantText = "checking " + observations[index].Summary
+	}
 	summaryResponse := `{"goal":"ship","completedSteps":["rolled summary"],"artifacts":["/workspace/report/index.html"],"keyDecisions":[],"exhaustedRecoveryRoutes":[],"activeFailureDebt":[],"nextPlan":["finish"]}`
 	languageModel := &sequenceLanguageModel{contents: []string{completeSummaryResponseForTest(summaryResponse), finishMessageDocument("done")}}
 	services := newContextCompactionTestServices(languageModel, TurnOptions{ContextWindowTokens: 1000})
@@ -101,7 +104,7 @@ func TestTaskContextCompactionPinsActiveFailureDebt(t *testing.T) {
 }
 
 func TestTaskContextSummaryTruncationIsNonFatal(t *testing.T) {
-	observations := numberedConversationSummaryObservations(12, 2000, "OLD_MARKER")
+	observations := numberedContextSummaryObservations(12, 2000, "OLD_MARKER")
 	languageModel := &truncatingSummaryLanguageModel{}
 	services := newContextCompactionTestServices(languageModel, TurnOptions{ContextWindowTokens: 1000})
 
@@ -194,7 +197,7 @@ func TestASummaryLongerThanWhatItReplacesIsDiscardedAndNotRetried(t *testing.T) 
 }
 
 func TestCompactedStepsAreSavedWhereTheAgentCanReadThemBack(t *testing.T) {
-	observations := numberedConversationSummaryObservations(12, 2000, "OLD_MARKER")
+	observations := numberedContextSummaryObservations(12, 2000, "OLD_MARKER")
 	summaryResponse := `{"goal":"ship","completedSteps":["rolled summary"],"artifacts":[],"keyDecisions":[],"exhaustedRecoveryRoutes":[],"activeFailureDebt":[],"nextPlan":["finish"]}`
 	languageModel := &sequenceLanguageModel{contents: []string{completeSummaryResponseForTest(summaryResponse), finishMessageDocument("done")}}
 	services := newContextCompactionTestServices(languageModel, TurnOptions{ContextWindowTokens: 1000})

@@ -273,46 +273,6 @@ func regroundingObservation(index int, sourcePaths []string) turnObservation {
 	return observation
 }
 
-func BuildAgentActionRequest(state agentTaskState) model.StructuredResponseRequest {
-	return buildAgentActionRequest(state, true, false)
-}
-
-func buildAgentActionRequest(state agentTaskState, includeToolDescription bool, toolResultsCarriedNatively bool) model.StructuredResponseRequest {
-	allowQualityCriteria := len(state.QualityCriteria) == 0
-	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
-	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
-	hasFailureDebt := len(failureFacts.Attempts) > 0
-	allowFail := shouldExposeFailAction(state)
-	allowFinish := shouldExposeFinishAction(state)
-	toolDescription := ""
-	if includeToolDescription {
-		toolDescription = buildAgentToolDescription(modelToolSet)
-	}
-	messages := (PromptAssembler{}).buildTurnMessages(
-		state.Request,
-		state.Observations,
-		state.systemInstructionText(),
-		toolDescription,
-		toolResultsCarriedNatively,
-		state.ExecutionState,
-	)
-	if hasFailureDebt {
-		messages = append(messages, model.Message{
-			Role:    "system",
-			Content: failureDebtActionContractMessage(failureFacts),
-		})
-	}
-	return model.StructuredResponseRequest{
-		Messages: messages,
-		StructuredOutputSchema: model.StructuredOutputSchema{
-			Name:               "bluecollar_agent_turn_action",
-			Document:           actionSchemaForToolSet(modelToolSet, citableEvidenceIDs(state.Observations), allowQualityCriteria, hasFailureDebt, allowFail, allowFinish, delegationIsAllowed(state.Options), isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName)),
-			IsStrictlyEnforced: true,
-		},
-		GenerationOptions: state.Options.GenerationOptions,
-	}
-}
-
 func modelCallableToolSet(toolSet *toolcontract.ToolSet, restrictToTerminalActionsOnly bool) *toolcontract.ToolSet {
 	if restrictToTerminalActionsOnly {
 		return nil
@@ -403,21 +363,6 @@ func finishWasRejectedWithoutAnyToolEvidence(observations []turnObservation) boo
 		}
 	}
 	return true
-}
-
-func actionSchemaForToolSet(toolSet *toolcontract.ToolSet, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, allowFailValues ...bool) string {
-	return actionSchemaCitingEvidence(toolSet, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, allowFailValues...)
-}
-
-func citableEvidenceIDs(observations []turnObservation) []string {
-	evidenceIDs := []string{}
-	for _, observation := range observations {
-		if observation.Failed() || strings.TrimSpace(observation.Tool) == "" {
-			continue
-		}
-		evidenceIDs = append(evidenceIDs, observation.ObservationID)
-	}
-	return evidenceIDs
 }
 
 func ParseAgentActionResponse(response model.StructuredResponse) (agentAction, error) {
@@ -637,17 +582,15 @@ func evidenceReferencesFromIDs(values []string) []completionEvidenceReference {
 }
 
 func DecideAgentAction(ctx context.Context, languageModel model.LanguageModelProvider, state agentTaskState) (agentAction, error) {
-	if chatCompleter, isAvailable := model.ResolveTextChatCompleter(languageModel); isAvailable {
-		if chatRequest, isRepresentable := nativeAgentActionRequest(state); isRepresentable {
-			return decideAgentActionWithChat(ctx, chatCompleter, chatRequest, state)
-		}
+	chatCompleter, isAvailable := model.ResolveTextChatCompleter(languageModel)
+	if !isAvailable {
+		return turnActionDocument{}, fmt.Errorf("language model %T offers no chat completion, which choosing an agent action needs", languageModel)
 	}
-	structuredRequest := BuildAgentActionRequest(state)
-	structuredResponse, errorValue := languageModel.GenerateStructuredResponse(ctx, structuredRequest)
+	chatRequest, errorValue := nativeAgentActionRequest(state)
 	if errorValue != nil {
 		return turnActionDocument{}, errorValue
 	}
-	return ParseAgentActionResponse(structuredResponse)
+	return decideAgentActionWithChat(ctx, chatCompleter, chatRequest, state)
 }
 
 func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatCompleter, request model.ChatCompletionRequest, state agentTaskState) (agentAction, error) {
@@ -789,13 +732,21 @@ func agentActionCorrectionMessage(correction model.StructuredOutputCorrection) s
 	return strings.Join(messageParts, " ")
 }
 
-func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest, bool) {
-	allowQualityCriteria := len(state.QualityCriteria) == 0
-	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
+func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest, error) {
+	request := model.ChatCompletionRequest{
+		SchemaName:        agentActionSchemaName,
+		Messages:          nativeAgentActionMessages(state),
+		ParallelToolCalls: true,
+		GenerationOptions: state.Options.GenerationOptions,
+	}
+	tools, errorValue := agentActionTools(agentActionMenu(state))
+	request.Tools = tools
+	return request, errorValue
+}
+
+func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessage {
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	hasFailureDebt := len(failureFacts.Attempts) > 0
-	allowFail := shouldExposeFailAction(state)
-	allowFinish := shouldExposeFinishAction(state)
 	staticSystem, userMessage, changingText, imageMessage := (PromptAssembler{}).buildNativeTurnParts(
 		state.Request,
 		state.Observations,
@@ -812,18 +763,25 @@ func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest
 	if trailingMessage, hasTrailing := trailingNativeRuntimeMessage(changingText, failureFacts, hasFailureDebt, imageMessage, len(transcript) > 0); hasTrailing {
 		messages = append(messages, trailingMessage)
 	}
-	schemaDocument := actionSchemaForToolSet(modelToolSet, citableEvidenceIDs(state.Observations), allowQualityCriteria, hasFailureDebt, allowFail, allowFinish, delegationIsAllowed(state.Options), isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName))
-	tools, errorValue := nativeAgentActionTools(schemaDocument)
-	if errorValue != nil || len(tools) == 0 {
-		return model.ChatCompletionRequest{}, false
+	return messages
+}
+
+func agentActionMenu(state agentTaskState) actionMenu {
+	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
+	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
+	menu := actionMenu{
+		canReply:              shouldExposeFinishAction(state),
+		canFail:               shouldExposeFailAction(state),
+		canSetQualityCriteria: len(state.QualityCriteria) == 0,
+		canDelegate:           delegationIsAllowed(state.Options),
+		canAttachFiles:        isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
+		hasFailureDebt:        len(failureFacts.Attempts) > 0,
 	}
-	return model.ChatCompletionRequest{
-		SchemaName:        agentActionSchemaName,
-		Messages:          messages,
-		Tools:             tools,
-		ParallelToolCalls: true,
-		GenerationOptions: state.Options.GenerationOptions,
-	}, true
+	if modelToolSet != nil {
+		menu.fileDeliverDefinition, _ = modelToolSet.ToolDefinition(toolcontract.FileDeliverToolName)
+		menu.toolDefinitions = modelToolSet.ListToolDefinitions()
+	}
+	return menu
 }
 
 func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMessage {
@@ -860,25 +818,6 @@ func trailingNativeRuntimeMessage(changingText string, failureFacts failureRepor
 		Role:    "user",
 		Content: content,
 		Parts:   append([]model.MessagePart{}, imageMessage.Parts...),
-	}, true
-}
-
-func buildAgentActionChatCompletionRequest(structuredRequest model.StructuredResponseRequest, observations []turnObservation) (model.ChatCompletionRequest, bool) {
-	messages := make([]model.ChatCompletionMessage, 0, len(structuredRequest.Messages)+2*len(observations))
-	for _, message := range structuredRequest.Messages {
-		messages = append(messages, chatMessageFromModelMessage(message))
-	}
-	messages = append(messages, toolCallTranscript(observations)...)
-	tools, errorValue := nativeAgentActionTools(structuredRequest.StructuredOutputSchema.Document)
-	if errorValue != nil || len(tools) == 0 {
-		return model.ChatCompletionRequest{}, false
-	}
-	return model.ChatCompletionRequest{
-		SchemaName:        agentActionSchemaName,
-		Messages:          messages,
-		Tools:             tools,
-		ParallelToolCalls: true,
-		GenerationOptions: structuredRequest.GenerationOptions,
 	}, true
 }
 
@@ -935,156 +874,6 @@ func toolCallArguments(toolInput json.RawMessage) string {
 		return "{}"
 	}
 	return string(toolInput)
-}
-
-func agentActionTools(fileDeliverDefinition toolcontract.ToolDefinition, toolDefinitions []toolcontract.ToolDefinition, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, allowAttachments bool, terminalActionValues ...bool) ([]model.ChatCompletionTool, error) {
-	return nativeAgentActionTools(buildActionSchemaDeliveringThroughWithAttachments(fileDeliverDefinition, toolDefinitions, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, allowAttachments, terminalActionValues...))
-}
-
-func nativeAgentActionTools(schemaDocument string) ([]model.ChatCompletionTool, error) {
-	var schema struct {
-		OneOf []json.RawMessage `json:"oneOf"`
-	}
-	if errorValue := json.Unmarshal([]byte(schemaDocument), &schema); errorValue != nil {
-		return nil, errorValue
-	}
-	tools := make([]model.ChatCompletionTool, 0, len(schema.OneOf))
-	toolNames := map[string]bool{}
-	for _, variant := range schema.OneOf {
-		tool, errorValue := nativeAgentActionTool(variant)
-		if errorValue != nil {
-			return nil, errorValue
-		}
-		if toolNames[tool.Function.Name] {
-			return nil, fmt.Errorf("native agent action tool %q is duplicated", tool.Function.Name)
-		}
-		toolNames[tool.Function.Name] = true
-		tools = append(tools, tool)
-	}
-	return tools, nil
-}
-
-func nativeAgentActionTool(variant json.RawMessage) (model.ChatCompletionTool, error) {
-	var document map[string]json.RawMessage
-	if errorValue := json.Unmarshal(variant, &document); errorValue != nil {
-		return model.ChatCompletionTool{}, errorValue
-	}
-	var properties map[string]json.RawMessage
-	if errorValue := json.Unmarshal(document["properties"], &properties); errorValue != nil {
-		return model.ChatCompletionTool{}, errors.New("native agent action variant has no properties")
-	}
-	actionName, errorValue := singleSchemaEnumValue(properties["action"])
-	if errorValue != nil {
-		return model.ChatCompletionTool{}, errorValue
-	}
-	toolName := actionName
-	parameters := variant
-	switch {
-	case actionName == "continue":
-		toolName, errorValue = singleSchemaEnumValue(properties["toolName"])
-		parameters = properties["toolInput"]
-	case isNativeTerminalAction(actionName):
-		parameters, errorValue = nativeTerminalActionParameters(actionName, document)
-	default:
-		return model.ChatCompletionTool{}, fmt.Errorf("native agent action %q is unsupported", actionName)
-	}
-	if errorValue != nil {
-		return model.ChatCompletionTool{}, errorValue
-	}
-	if len(parameters) == 0 {
-		return model.ChatCompletionTool{}, errors.New("native agent action parameters are empty")
-	}
-	parameters, errorValue = parametersWithReasoningSlot(parameters)
-	if errorValue != nil {
-		return model.ChatCompletionTool{}, errorValue
-	}
-	var description string
-	_ = json.Unmarshal(document["description"], &description)
-	return model.ChatCompletionTool{Type: "function", Function: model.ChatCompletionFunction{
-		Name: toolName, Description: description, Parameters: parameters,
-	}}, nil
-}
-
-const reasoningSlotName = "reasoning"
-
-func parametersWithReasoningSlot(parameters json.RawMessage) (json.RawMessage, error) {
-	var document map[string]json.RawMessage
-	if errorValue := json.Unmarshal(parameters, &document); errorValue != nil {
-		return nil, errorValue
-	}
-	propertiesDocument, errorValue := propertiesEndingWithReasoningSlot(document["properties"])
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	document["properties"] = propertiesDocument
-	var requiredFields []string
-	_ = json.Unmarshal(document["required"], &requiredFields)
-	document["required"], _ = json.Marshal(append(requiredFields, reasoningSlotName))
-	return json.Marshal(document)
-}
-
-func propertiesEndingWithReasoningSlot(propertiesDocument json.RawMessage) (json.RawMessage, error) {
-	var toolProperties map[string]json.RawMessage
-	if json.Unmarshal(propertiesDocument, &toolProperties) != nil || toolProperties == nil {
-		toolProperties = map[string]json.RawMessage{}
-	}
-	delete(toolProperties, reasoningSlotName)
-	toolPropertiesDocument, errorValue := json.Marshal(toolProperties)
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	reasoningSlot, _ := json.Marshal(map[string]string{
-		"type":        "string",
-		"description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-	})
-	reasoningEntry := `"` + reasoningSlotName + `":` + string(reasoningSlot)
-	if len(toolProperties) > 0 {
-		reasoningEntry = "," + reasoningEntry
-	}
-	return json.RawMessage(strings.TrimSuffix(string(toolPropertiesDocument), "}") + reasoningEntry + "}"), nil
-}
-
-func singleSchemaEnumValue(document json.RawMessage) (string, error) {
-	var schema struct {
-		Enum []string `json:"enum"`
-	}
-	if json.Unmarshal(document, &schema) != nil || len(schema.Enum) != 1 || strings.TrimSpace(schema.Enum[0]) == "" {
-		return "", errors.New("native agent action discriminator must contain one value")
-	}
-	return schema.Enum[0], nil
-}
-
-func nativeTerminalActionParameters(actionName string, document map[string]json.RawMessage) (json.RawMessage, error) {
-	var properties map[string]json.RawMessage
-	if errorValue := json.Unmarshal(document["properties"], &properties); errorValue != nil {
-		return nil, errorValue
-	}
-	omittedFields := map[string]bool{"action": true}
-	if actionName == "reply" {
-		omittedFields["completionEvidenceIDs"] = true
-	}
-	for fieldName := range omittedFields {
-		delete(properties, fieldName)
-	}
-	propertiesDocument, errorValue := json.Marshal(properties)
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	document["properties"] = propertiesDocument
-	var requiredFields []string
-	_ = json.Unmarshal(document["required"], &requiredFields)
-	retainedFields := make([]string, 0, len(requiredFields))
-	for _, fieldName := range requiredFields {
-		if !omittedFields[fieldName] {
-			retainedFields = append(retainedFields, fieldName)
-		}
-	}
-	requiredDocument, errorValue := json.Marshal(retainedFields)
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	document["required"] = requiredDocument
-	return json.Marshal(document)
 }
 
 func satisfiedFinishDocument(reply string) turnActionDocument {
@@ -1195,7 +984,7 @@ func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, tools 
 	if errorValue != nil {
 		return turnActionDocument{}, errorValue
 	}
-	if !isNativeTerminalAction(toolCall.Function.Name) {
+	if !isControlActionName(toolCall.Function.Name) {
 		return turnActionDocument{Action: "continue", ToolName: toolCall.Function.Name, ToolInput: strippedInput, AssistantText: strings.TrimSpace(reasoning)}, nil
 	}
 	inputDocument["action"], _ = json.Marshal(toolCall.Function.Name)
@@ -1215,15 +1004,6 @@ func containsNativeAgentTool(tools []model.ChatCompletionTool, toolName string) 
 		}
 	}
 	return false
-}
-
-func isNativeTerminalAction(action string) bool {
-	switch strings.TrimSpace(action) {
-	case "reply", "fail", "set_quality_criteria":
-		return true
-	default:
-		return false
-	}
 }
 
 func applyToolResult(state agentTaskState, invocation toolcontract.ToolInvocation, result toolcontract.ToolResult) agentTaskState {

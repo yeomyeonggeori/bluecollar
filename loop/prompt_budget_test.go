@@ -18,18 +18,17 @@ type promptBudget struct {
 }
 
 type promptSizeParts struct {
-	TotalBytes        int `json:"totalBytes"`
-	InstructionBytes  int `json:"instructionBytes"`
-	ToolCatalogBytes  int `json:"toolCatalogBytes"`
-	ActionSchemaBytes int `json:"actionSchemaBytes"`
-	MessageBytes      int `json:"messageBytes"`
+	TotalBytes       int `json:"totalBytes"`
+	InstructionBytes int `json:"instructionBytes"`
+	ActionToolBytes  int `json:"actionToolBytes"`
+	MessageBytes     int `json:"messageBytes"`
 }
 
 func TestTheAssembledPromptStaysWithinItsBudget(t *testing.T) {
 	budget := readPromptBudget(t)
 	measured := map[string]promptSizeParts{}
 	for name, state := range promptBudgetFixtures() {
-		measured[name] = measureAssembledPrompt(state)
+		measured[name] = measureAssembledPrompt(t, state)
 	}
 
 	for _, name := range sortedFixtureNames(measured) {
@@ -43,8 +42,9 @@ func TestTheAssembledPromptStaysWithinItsBudget(t *testing.T) {
 	}
 }
 
-func measureAssembledPrompt(state agentTaskState) promptSizeParts {
-	request := buildAgentActionRequest(state, true, false)
+func measureAssembledPrompt(t *testing.T, state agentTaskState) promptSizeParts {
+	t.Helper()
+	request := nativeAgentActionRequestFor(t, state)
 	messageBytes := 0
 	for _, message := range request.Messages {
 		messageBytes += len(message.Content)
@@ -52,12 +52,12 @@ func measureAssembledPrompt(state agentTaskState) promptSizeParts {
 			messageBytes += len(part.Text)
 		}
 	}
+	actionToolBytes := len(actionToolsDocument(t, request.Tools))
 	return promptSizeParts{
-		TotalBytes:        messageBytes + len(request.StructuredOutputSchema.Document),
-		InstructionBytes:  len(systemInstructionFor(state.Options, state.Request).Text()),
-		ToolCatalogBytes:  len(buildAgentToolDescription(modelCallableToolSet(state.Request.ToolSet, false))),
-		ActionSchemaBytes: len(request.StructuredOutputSchema.Document),
-		MessageBytes:      messageBytes,
+		TotalBytes:       messageBytes + actionToolBytes,
+		InstructionBytes: len(systemInstructionFor(state.Options, state.Request).Text()),
+		ActionToolBytes:  actionToolBytes,
+		MessageBytes:     messageBytes,
 	}
 }
 

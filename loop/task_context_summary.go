@@ -525,12 +525,8 @@ func normalizeTaskContextSummaryList(values []string, limit int) []string {
 }
 
 func (agentTurnRunner *AgentTurnRunner) estimateActionPromptTokenCount(state agentTaskState) int {
-	if _, isAvailable := model.ResolveTextChatCompleter(agentTurnRunner.languageModel); isAvailable {
-		if request, isRepresentable := nativeAgentActionRequest(state); isRepresentable {
-			return estimateChatCompletionTokenCount(request)
-		}
-	}
-	return estimatePromptTokenCount(BuildAgentActionRequest(state).Messages)
+	request, _ := nativeAgentActionRequest(state)
+	return estimateChatCompletionTokenCount(request)
 }
 
 func estimateChatCompletionTokenCount(request model.ChatCompletionRequest) int {

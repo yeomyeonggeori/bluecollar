@@ -32,14 +32,8 @@ func TestNativeToolResultsTriggerExistingContextPruning(t *testing.T) {
 	if provider.chatCalls != 0 || provider.structuredCalls != 0 {
 		t.Fatal("existing deterministic pruning added a model call")
 	}
-	before, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("the test request has no native representation")
-	}
-	after, isRepresentable := nativeAgentActionRequest(withPromptObservations(state, visible))
-	if !isRepresentable {
-		t.Fatal("the pruned request lost its native representation")
-	}
+	before := nativeAgentActionRequestFor(t, state)
+	after := nativeAgentActionRequestFor(t, withPromptObservations(state, visible))
 	encodedBefore, errorValue := json.Marshal(before)
 	if errorValue != nil {
 		t.Fatal(errorValue)
@@ -48,20 +42,7 @@ func TestNativeToolResultsTriggerExistingContextPruning(t *testing.T) {
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}
-	t.Logf("serialized request bytes: before=%d after=%d; estimated tokens: old=%d before=%d after=%d", len(encodedBefore), len(encodedAfter), estimatePromptTokenCount(BuildAgentActionRequest(state).Messages), estimateChatCompletionTokenCount(before), estimateChatCompletionTokenCount(after))
-}
-
-func TestStructuredOnlyRequestsKeepTheirExistingContextBudget(t *testing.T) {
-	options := TurnOptions{ContextWindowTokens: 100000}
-	services := newTurnRunnerTestServices(&sequenceLanguageModel{}, options)
-	observations := numberedContextSummaryObservations(24, 18000, "catalog-row")
-	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect the collection"}, Options: options, Observations: observations}
-	visible := services.runner.promptStateForAction(context.Background(), "run-1", state).Observations
-	for index, observation := range observations {
-		if visible[index].ContentText() != observation.ContentText() {
-			t.Fatal("structured-only requests were pruned despite carrying only summaries")
-		}
-	}
+	t.Logf("serialized request bytes: before=%d after=%d; estimated tokens: before=%d after=%d", len(encodedBefore), len(encodedAfter), estimateChatCompletionTokenCount(before), estimateChatCompletionTokenCount(after))
 }
 
 func TestNativeContextPruningPreservesActiveFailureEvidence(t *testing.T) {
@@ -117,12 +98,6 @@ func BenchmarkActionContextBudget(b *testing.B) {
 	services := newTurnRunnerTestServices(&nativeAgentActionLanguageModel{}, TurnOptions{})
 	state := nativeAgentActionTestState()
 	state.Observations = numberedContextSummaryObservations(24, 18000, "catalog-row")
-	b.Run("previous-summary-estimate", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
-			estimatePromptTokenCount(BuildAgentActionRequest(state).Messages)
-		}
-	})
 	b.Run("actual-native-request-estimate", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
