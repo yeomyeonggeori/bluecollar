@@ -89,12 +89,11 @@ func (agentTurnRunner *AgentTurnRunner) completeTerminalNoToolsFinish(ctx contex
 	if !isRecoveredFailureDebtResolution(actionDocument.FailureResolution) {
 		return AgentTurnResult{}, false, "a final reply requires failureResolution to be recovered_with_success or no_tool_fallback"
 	}
-	completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(ctx, taskRunID, request, state.Observations, actionDocument)
+	completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(ctx, taskRunID, request, state.Observations, state.DeliveredAttachmentPaths, actionDocument)
 	agentTurnRunner.appendValidityReview(taskRunID, "terminal_no_tools_finish", completionGateResult.ValidityState)
 	if !completionGateResult.IsSatisfied {
 		return AgentTurnResult{}, false, completionGateResult.Message
 	}
-	agentTurnRunner.appendQualityReview(taskRunID, state.QualityCriteria, actionDocument.QualityReview, state.Observations)
 	reply := finishActionMessage(actionDocument)
 	if strings.TrimSpace(reply) == "" {
 		return AgentTurnResult{}, false, "finish message is empty"

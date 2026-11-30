@@ -30,7 +30,7 @@ func (provider *workspaceExposureModel) GenerateStructuredResponse(_ context.Con
 	if provider.actionCount == 1 {
 		return model.StructuredResponse{Content: `{"action":"continue","toolName":"file_read","toolInput":{"path":"sample.txt"}}`}, nil
 	}
-	return model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"read the file","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`}, nil
+	return model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"read the file","goalStatus":"satisfied","goalSatisfied":true}`}, nil
 }
 
 func (provider *workspaceExposureModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {

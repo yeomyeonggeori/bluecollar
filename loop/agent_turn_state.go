@@ -33,7 +33,6 @@ type agentTaskState struct {
 	Request                            AgentTurnRequest
 	Options                            TurnOptions
 	Observations                       []turnObservation
-	QualityCriteria                    []qualityCriterion
 	Attachments                        []toolcontract.FileAttachment
 	ExecutionState                     ExecutionState
 	ContextSummary                     TaskContextSummary
@@ -354,7 +353,7 @@ func finishWasRejectedWithoutAnyToolEvidence(observations []turnObservation) boo
 		return false
 	}
 	switch latestObservation.PolicyCode {
-	case "attachment_missing", "attachment_invalid", "required_tool_missing":
+	case "attachment_missing", "attachment_invalid":
 		return true
 	}
 	for _, observation := range observations {
@@ -444,7 +443,7 @@ func normalizeAgentActionResponseContent(content []byte) ([]byte, error) {
 }
 
 func agentActionResponseCandidate(document map[string]json.RawMessage) (string, int) {
-	actionNames := []string{"reply", "continue", "fail", "set_quality_criteria"}
+	actionNames := []string{"reply", "continue", "fail"}
 	candidateAction := ""
 	candidateCount := 0
 	for _, actionName := range actionNames {
@@ -484,39 +483,10 @@ func normalizeAgentActionResponseScalarContent(content []byte) ([]byte, error) {
 	if errorValue := json.Unmarshal(content, &document); errorValue != nil {
 		return nil, errorValue
 	}
-	didChange := normalizeJSONStringBooleanField(document, "goalSatisfied")
-	for _, fieldName := range []string{"completionEvidenceIDs", "qualityCriteria"} {
-		if normalizeJSONStringToArrayField(document, fieldName) {
-			didChange = true
-		}
-	}
-	if !didChange {
+	if !normalizeJSONStringBooleanField(document, "goalSatisfied") {
 		return content, nil
 	}
 	return json.Marshal(document)
-}
-
-func normalizeJSONStringToArrayField(document map[string]json.RawMessage, fieldName string) bool {
-	fieldValue, isPresent := document[fieldName]
-	if !isPresent {
-		return false
-	}
-	var stringValue string
-	if json.Unmarshal(fieldValue, &stringValue) != nil {
-		return false
-	}
-	arrayValue := []string{}
-	for _, item := range strings.Split(stringValue, ",") {
-		if trimmedItem := strings.TrimSpace(item); trimmedItem != "" {
-			arrayValue = append(arrayValue, trimmedItem)
-		}
-	}
-	marshaledValue, errorValue := json.Marshal(arrayValue)
-	if errorValue != nil {
-		return false
-	}
-	document[fieldName] = marshaledValue
-	return true
 }
 
 func normalizeJSONStringBooleanField(document map[string]json.RawMessage, fieldName string) bool {
@@ -541,7 +511,6 @@ func normalizeJSONStringBooleanField(document map[string]json.RawMessage, fieldN
 }
 
 func normalizeParsedAction(actionDocument turnActionDocument) turnActionDocument {
-	actionDocument = normalizeParsedEvidence(actionDocument)
 	action := strings.TrimSpace(actionDocument.Action)
 	switch action {
 	case "continue":
@@ -556,29 +525,6 @@ func normalizeParsedAction(actionDocument turnActionDocument) turnActionDocument
 		actionDocument.Action = action
 	}
 	return actionDocument
-}
-
-func normalizeParsedEvidence(actionDocument turnActionDocument) turnActionDocument {
-	actionDocument.CompletionEvidence = evidenceReferencesFromIDs(actionDocument.CompletionEvidenceIDs)
-	for index, item := range actionDocument.QualityReview {
-		item.Evidence = evidenceReferencesFromIDs(item.EvidenceIDs)
-		actionDocument.QualityReview[index] = item
-	}
-	return actionDocument
-}
-
-func evidenceReferencesFromIDs(values []string) []completionEvidenceReference {
-	references := []completionEvidenceReference{}
-	seenReferences := map[string]bool{}
-	for _, value := range values {
-		observationID := strings.TrimSpace(value)
-		if observationID == "" || seenReferences[observationID] {
-			continue
-		}
-		seenReferences[observationID] = true
-		references = append(references, completionEvidenceReference{ObservationID: observationID})
-	}
-	return references
 }
 
 func DecideAgentAction(ctx context.Context, languageModel model.LanguageModelProvider, state agentTaskState) (agentAction, error) {
@@ -770,12 +716,11 @@ func agentActionMenu(state agentTaskState) actionMenu {
 	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	menu := actionMenu{
-		canReply:              shouldExposeFinishAction(state),
-		canFail:               shouldExposeFailAction(state),
-		canSetQualityCriteria: len(state.QualityCriteria) == 0,
-		canDelegate:           delegationIsAllowed(state.Options),
-		canAttachFiles:        isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
-		hasFailureDebt:        len(failureFacts.Attempts) > 0,
+		canReply:       shouldExposeFinishAction(state),
+		canFail:        shouldExposeFailAction(state),
+		canDelegate:    delegationIsAllowed(state.Options),
+		canAttachFiles: isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
+		hasFailureDebt: len(failureFacts.Attempts) > 0,
 	}
 	return menu.offering(modelToolSet)
 }
@@ -1036,13 +981,6 @@ func applyToolResult(state agentTaskState, invocation toolcontract.ToolInvocatio
 	}
 	state.Observations = append(state.Observations, observation)
 	return state
-}
-
-func qualityCriteriaForActionRequest(allowQualityCriteria bool) []qualityCriterion {
-	if allowQualityCriteria {
-		return nil
-	}
-	return []qualityCriterion{{ID: "existing", Description: "existing criteria"}}
 }
 
 func isToolResultTaskEvent(event agentcontract.TaskEvent) bool {

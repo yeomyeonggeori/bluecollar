@@ -112,7 +112,7 @@ func TestAgentTurnRunnerRejectsSecondDMSendAfterSuccess(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Dana","message":"first"}}`,
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Dana","message":"second"}}`,
-		finishMessageCiting("Sent the first message.", "obs-001"),
+		finishMessageDocument("Sent the first message."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 5})
 	toolRegistry := newTestCapabilityToolSet([]string{"message_send"})
@@ -152,7 +152,7 @@ func TestAgentTurnRunnerAllowsSendToDifferentRecipients(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Dana","message":"please take a look"}}`,
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Grace","message":"please take a look"}}`,
-		finishMessageCiting("Sent a DM to Dana and Grace.", "obs-001"),
+		finishMessageDocument("Sent a DM to Dana and Grace."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 5})
 	toolRegistry := newTestCapabilityToolSet([]string{"message_send"})
@@ -188,7 +188,7 @@ func TestAgentTurnRunnerAllowsSendToDifferentRecipients(t *testing.T) {
 func TestAgentTurnRunnerAllowsCurrentThreadSendWithoutExternalSendContract(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"currentThread","message":"note: weekly customer support check done"}}`,
-		finishMessageCiting("Left a note on this conversation.", "obs-001"),
+		finishMessageDocument("Left a note on this conversation."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 3})
 	toolRegistry := newTestCapabilityToolSet([]string{"message_send"})
@@ -379,7 +379,7 @@ func TestAgentTurnRunnerRejectsEmptyBrowserPressAfterFill(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"browser_fill","toolInput":{"target":"@e5","text":"hello world"}}`,
 		`{"action":"continue","toolName":"browser_press","toolInput":{}}`,
-		finishMessageCiting("searched", "obs-001"),
+		finishMessageDocument("searched"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
 	pressCallCount := 0
@@ -419,7 +419,7 @@ func TestAgentTurnRunnerRejectsBrowserFillWithoutRequiredInput(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"browser_snapshot","toolInput":{}}`,
 		`{"action":"continue","toolName":"browser_fill","toolInput":{}}`,
-		finishMessageCiting("filled", "obs-001"),
+		finishMessageDocument("filled"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
 	fillCallCount := 0
@@ -459,7 +459,7 @@ func TestAgentTurnRunnerRejectsEmptyGoogleNavigate(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"browser_open","toolInput":{}}`,
 		`{"action":"continue","toolName":"browser_open","toolInput":{"url":"https://www.google.com"}}`,
-		finishMessageCiting("opened", "obs-002"),
+		finishMessageDocument("opened"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
 	navigateCallCount := 0
@@ -944,7 +944,7 @@ func TestAnOrdinaryCommandIsNotAnAgentActionForMentioningOne(t *testing.T) {
 func TestAnAgentActionTypedAsTheWholeCommandIsStillRefused(t *testing.T) {
 	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
 
-	for _, command := range []string{"reply", "set_quality_criteria --strict"} {
+	for _, command := range []string{"reply", "reply --final"} {
 		input, _ := json.Marshal(map[string]string{"command": command})
 		if validateTerminalToolInput(toolcontract.BashToolName, input, toolSet) == nil {
 			t.Errorf("%q is an action the model meant to call directly, and no shell can run it", command)

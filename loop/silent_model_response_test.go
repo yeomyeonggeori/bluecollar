@@ -69,7 +69,7 @@ func (languageModel *silentThenAnsweringLanguageModel) GenerateChatCompletion(_ 
 	case languageModel.actionCount <= 1+maximumAgentActionCorrectionCount+1:
 		return silentStopResponse(), nil
 	default:
-		return nativeAgentActionChatResponse("reply", `{"final":true,"message":"`+deletionReply+`","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`), nil
+		return nativeAgentActionChatResponse("reply", `{"final":true,"message":"`+deletionReply+`","goalStatus":"satisfied","goalSatisfied":true}`), nil
 	}
 }
 

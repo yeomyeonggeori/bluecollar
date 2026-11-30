@@ -1723,6 +1723,1986 @@
   }
  ],
  "controlTools": {
+  "debt=false fail=false reply=false attachments=false": [],
+  "debt=false fail=false reply=false attachments=true": [],
+  "debt=false fail=false reply=true attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "none",
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=false fail=false reply=true attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "attachments": {
+        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "filename": {
+           "type": "string",
+           "description": "Name the person sees."
+          },
+          "path": {
+           "type": "string",
+           "description": "Path of a file on disk."
+          }
+         },
+         "required": [
+          "filename",
+          "path"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "none",
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "attachments",
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=false fail=true reply=false attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=false fail=true reply=false attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=false fail=true reply=true attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "none",
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=false fail=true reply=true attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "attachments": {
+        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "filename": {
+           "type": "string",
+           "description": "Name the person sees."
+          },
+          "path": {
+           "type": "string",
+           "description": "Path of a file on disk."
+          }
+         },
+         "required": [
+          "filename",
+          "path"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "none",
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "attachments",
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=false reply=false attachments=false": [],
+  "debt=true fail=false reply=false attachments=true": [],
+  "debt=true fail=false reply=true attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=false reply=true attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "attachments": {
+        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "filename": {
+           "type": "string",
+           "description": "Name the person sees."
+          },
+          "path": {
+           "type": "string",
+           "description": "Path of a file on disk."
+          }
+         },
+         "required": [
+          "filename",
+          "path"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "attachments",
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=true reply=false attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=true reply=false attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=true reply=true attachments=false": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
+  "debt=true fail=true reply=true attachments=true": [
+   {
+    "type": "function",
+    "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "attachments": {
+        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "filename": {
+           "type": "string",
+           "description": "Name the person sees."
+          },
+          "path": {
+           "type": "string",
+           "description": "Path of a file on disk."
+          }
+         },
+         "required": [
+          "filename",
+          "path"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "attachments",
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "fail",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "goalStatus": {
+        "enum": [
+         "blocked"
+        ],
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "executionStateUpdate",
+       "goalStatus",
+       "message",
+       "reason",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ],
   "no tools": [
    {
     "type": "function",
@@ -1819,6210 +3799,6 @@
        "executionStateUpdate",
        "goalStatus",
        "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=false reply=false attachments=false": [],
-  "quality=false debt=false fail=false reply=false attachments=true": [],
-  "quality=false debt=false fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=true reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=false fail=true reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=false reply=false attachments=false": [],
-  "quality=false debt=true fail=false reply=false attachments=true": [],
-  "quality=false debt=true fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=true reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=false debt=true fail=true reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=false reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=false reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=true reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=false fail=true reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=false reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=false reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=true reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "quality=true debt=true fail=true reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "qualityReview": {
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "evidenceIDs": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array"
-          },
-          "id": {
-           "type": "string"
-          },
-          "notes": {
-           "type": "string"
-          },
-          "passed": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "evidenceIDs",
-          "id",
-          "notes",
-          "passed"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "qualityReview",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "set_quality_criteria",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "qualityCriteria": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalSatisfied",
-       "goalStatus",
-       "qualityCriteria",
        "reason",
        "reasoning"
       ],

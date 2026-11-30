@@ -33,7 +33,7 @@ func (rewrite finishReplyRewrite) schemaName() string {
 }
 
 func (agentTurnRunner *AgentTurnRunner) replyForFinish(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, completionGateResult completionGateResult, reply string) (string, []toolcontract.FileAttachment) {
-	carried := attachmentsNotYetDelivered(completionGateResult.Attachments, state.DeliveredAttachmentPaths)
+	carried := completionGateResult.Attachments
 	rewrite := finishReplyRewrite{deliveryNotes: latestDeliveryNotes(state.Observations, carried), carried: carried}
 	if completionGateResult.leavesChangesUnmet() {
 		rewrite.unmet, rewrite.awaiting = splitAwaitingRequester(*completionGateResult.ChangeCheck)

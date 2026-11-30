@@ -10,7 +10,7 @@ const taskContextPruneKeepCharacters = 4096
 
 // This shrinks a projection, never the recorded observations: the ledger keeps every result
 // whole. The newest is left alone because it is the one the agent is acting on, and a pinned
-// observation is evidence something else already cites.
+// observation is a recorded effect, a delivery or an outstanding failure the task still answers for.
 func observationsWithLongToolResultsPruned(observations []turnObservation, pinnedObservationIDs map[string]bool) ([]turnObservation, bool) {
 	prunedObservations := make([]turnObservation, len(observations))
 	copy(prunedObservations, observations)

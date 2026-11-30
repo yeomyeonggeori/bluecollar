@@ -131,7 +131,7 @@ func TestAnUngatedToolIsNeverPutToTheClient(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	languageModel := &scriptedLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"note_write","toolInput":{"text":"회의록"}}`,
-		`{"action":"reply","final":true,"message":"done","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"done","goalSatisfied":true}`,
 	}}
 
 	host, _ := driveOneTurn(t, publishedCatalogTransport(t, &hostCalls), languageModel)

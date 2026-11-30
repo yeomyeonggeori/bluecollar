@@ -22,9 +22,6 @@ func progressEvents(observations []turnObservation) []progressEvent {
 			events = append(events, event)
 			failureProgressSinceSuccess = 0
 		}
-		if observation.Action == "set_quality_criteria" {
-			recordSuccess(progressEvent{Kind: "quality_criteria", Key: observation.ObservationID})
-		}
 		if observation.Action == "continue" && !observation.Failed() && observation.RepeatsObservationID == "" {
 			recordSuccess(progressEvent{Kind: "tool_success", Key: observation.ObservationID + ":" + observation.Tool})
 		}

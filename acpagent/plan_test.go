@@ -67,7 +67,7 @@ func turnResultOf(t *testing.T, promptResponse acp.PromptResponse) agentcontract
 
 func replyingScript() *scriptedLanguageModel {
 	return &scriptedLanguageModel{contents: []string{
-		`{"action":"reply","final":true,"message":"이어서 마쳤습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"이어서 마쳤습니다","goalSatisfied":true}`,
 	}}
 }
 

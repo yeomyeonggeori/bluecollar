@@ -387,7 +387,7 @@ func TestAgentKernelPreservesActiveContractOnApprovalContinuation(t *testing.T) 
 	})
 	agentKernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_delete","toolInput":{"taskID":"task-1"}}`,
-		finishMessageCiting("업무를 삭제했습니다.", "obs-001"),
+		finishMessageDocument("업무를 삭제했습니다."),
 	}})
 
 	request := kernelTestRequest("응 확인했어, 진행해줘")
@@ -559,7 +559,7 @@ func TestSemanticRevisionStartsNewTaskRun(t *testing.T) {
 	}})
 	agentKernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_add","toolInput":{"title":"새 업무"}}`,
-		finishMessageCiting("새 업무를 추가했습니다.", "obs-001"),
+		finishMessageDocument("새 업무를 추가했습니다."),
 	}})
 	taskAddDefinition := testToolDescriptor("task_add")
 	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{taskAddDefinition})
@@ -602,7 +602,7 @@ func TestSemanticRevisionKeepsTheRunTheHostOpenedForThisTurn(t *testing.T) {
 	}})
 	agentKernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_add","toolInput":{"title":"새 업무"}}`,
-		finishMessageCiting("새 업무를 추가했습니다.", "obs-001"),
+		finishMessageDocument("새 업무를 추가했습니다."),
 	}})
 	taskAddDefinition := testToolDescriptor("task_add")
 	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{taskAddDefinition})
@@ -690,7 +690,7 @@ func TestAgentKernelSideEffectTaskProceedsWithoutRouterPredictedEvidence(t *test
 	})
 	agentKernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"bash","toolInput":{"command":"do the side effect"}}`,
-		finishMessageCiting("완료했습니다.", "obs-001"),
+		finishMessageDocument("완료했습니다."),
 	}})
 	request := kernelTestRequest("서버에 배포 스크립트 실행해줘")
 	request.ToolSet = toolSet

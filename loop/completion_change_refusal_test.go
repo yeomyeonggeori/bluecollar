@@ -86,7 +86,7 @@ func (languageModel *refinishingLanguageModel) GenerateChatCompletion(_ context.
 	languageModel.actionCount++
 	toolCall := nativeAgentActionToolCall("task_delete", `{"taskID":"task-1"}`)
 	if languageModel.actionCount > 1 {
-		toolCall = nativeAgentActionToolCall("reply", `{"final":true,"message":"`+deletionReply+`","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`)
+		toolCall = nativeAgentActionToolCall("reply", `{"final":true,"message":"`+deletionReply+`","goalStatus":"satisfied","goalSatisfied":true}`)
 	}
 	return model.ChatCompletionResponse{FinishReason: "tool_calls", Message: model.ChatCompletionMessage{Role: "assistant", ToolCalls: []model.ChatCompletionToolCall{toolCall}}}, nil
 }

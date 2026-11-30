@@ -1,8 +1,10 @@
 package loop
 
 import (
-	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
+	"strings"
 	"testing"
+
+	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
@@ -23,23 +25,36 @@ func finishResolving(failureResolution string) turnActionDocument {
 }
 
 func TestFinishWhileAFailureIsOutstandingMustSayHowItWasResolved(t *testing.T) {
-	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure()}, finishResolving(""))
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure()}, nil, finishResolving(""))
 	if result.IsSatisfied {
 		t.Fatal("a satisfied finish with an outstanding failure and no failureResolution completed the task")
 	}
 }
 
-func TestFinishWhileAFailureIsOutstandingCompletesWhenItNamesARecovery(t *testing.T) {
-	for _, failureResolution := range []string{failureResolutionRecoveredWithSuccess, failureResolutionNoToolFallback} {
-		result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure()}, finishResolving(failureResolution))
-		if !result.IsSatisfied {
-			t.Fatalf("failureResolution=%s was refused: %s", failureResolution, result.Message)
-		}
+func TestFinishWhileAFailureIsOutstandingCompletesWithAnAnswerThatNeedsNoTool(t *testing.T) {
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure()}, nil, finishResolving(failureResolutionNoToolFallback))
+	if !result.IsSatisfied {
+		t.Fatalf("no_tool_fallback was refused: %s", result.Message)
+	}
+}
+
+func TestARecoveryTheRecordDoesNotShowIsRefused(t *testing.T) {
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure()}, nil, finishResolving(failureResolutionRecoveredWithSuccess))
+	if result.IsSatisfied || !strings.Contains(result.Message, "obs-001") {
+		t.Fatalf("recovered_with_success with nothing succeeding after the failure completed the task: %+v", result)
+	}
+}
+
+func TestARecoveryTheRecordShowsCompletes(t *testing.T) {
+	lookup := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-002"}, Action: "continue", Tool: "file_read", ToolIsReadOnly: true}
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{outstandingFailure(), lookup}, nil, finishResolving(failureResolutionRecoveredWithSuccess))
+	if !result.IsSatisfied {
+		t.Fatalf("recovered_with_success after a later call succeeded was refused: %s", result.Message)
 	}
 }
 
 func TestFinishWithNoOutstandingFailureNeedsNoResolution(t *testing.T) {
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, finishResolving(""))
+	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, finishResolving(""))
 	if !result.IsSatisfied {
 		t.Fatalf("a finish with nothing failed was refused: %s", result.Message)
 	}

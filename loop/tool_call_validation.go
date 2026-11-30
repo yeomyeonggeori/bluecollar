@@ -74,7 +74,7 @@ func (agentTurnRunner *AgentTurnRunner) rejectRepeatedToolCall(taskRunID string,
 			ToolCallResult: agentcontract.ToolCallResult{ObservationID: nextObservationIDForObservations(state.Observations), Failure: &toolcontract.ToolFailure{Kind: toolcontract.FailurePolicyBlocked, Code: toolcontract.FailureCodes.PolicyBlocked.String(), Stage: "policy", UserSafeSummary: "This task already sent to that recipient."}},
 			Action:         "policy",
 			Tool:           strings.TrimSpace(actionDocument.ToolName),
-			Output:         toolcontract.ToolOutput{Content: "This task already sent to that recipient as " + sentObservation.ObservationID + ". Do not send to the same recipient again. Send to a different recipient or use that observation for completionEvidence and send a final reply."},
+			Output:         toolcontract.ToolOutput{Content: "This task already sent to that recipient as " + sentObservation.ObservationID + ". Do not send to the same recipient again. Send to a different recipient, or send the final reply."},
 		}
 		state.Observations = append(state.Observations, observation)
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentExternalSendRepeatRejected, marshalEventBody(observation))
@@ -87,7 +87,7 @@ func (agentTurnRunner *AgentTurnRunner) rejectRepeatedToolCall(taskRunID string,
 			ToolCallResult: agentcontract.ToolCallResult{ObservationID: nextObservationIDForObservations(state.Observations), Failure: &toolcontract.ToolFailure{Kind: toolcontract.FailurePolicyBlocked, Code: toolcontract.FailureCodes.PolicyBlocked.String(), Stage: "policy", UserSafeSummary: "This exact tool call already succeeded."}},
 			Action:         "policy",
 			Tool:           strings.TrimSpace(actionDocument.ToolName),
-			Output:         toolcontract.ToolOutput{Content: "This exact tool call already succeeded as " + duplicateObservation.ObservationID + ". Use that observation for completionEvidence instead of running it again."},
+			Output:         toolcontract.ToolOutput{Content: "This exact tool call already succeeded as " + duplicateObservation.ObservationID + ". Use that result instead of running it again."},
 		}
 		state.Observations = append(state.Observations, observation)
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentDuplicateToolCallRejected, marshalEventBody(observation))
@@ -328,7 +328,7 @@ func parseFileReadRange(value string) (fileReadRange, bool) {
 	return fileReadRange{StartLine: startLine, EndLine: endLine}, true
 }
 
-var agentActionsNoShellCanRun = []string{"set_quality_criteria", "reply"}
+var agentActionsNoShellCanRun = []string{"reply"}
 
 type terminalToolNameError struct {
 	toolName string

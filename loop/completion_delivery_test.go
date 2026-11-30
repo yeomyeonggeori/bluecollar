@@ -32,7 +32,7 @@ func TestAFinishAfterAFailedDeliveryWithNothingDeliveredSinceIsRefused(t *testin
 	request := AgentTurnRequest{Prompt: relocationNoticeRequest}
 	finish := finishClaimingSatisfied("파일이 워크스페이스에 존재함을 확인했으므로 전달을 재시도한다.")
 
-	result := validateCompletionFacts(request, relocationNoticeObservations(), finish)
+	result := validateCompletionFacts(request, relocationNoticeObservations(), nil, finish)
 
 	if result.IsSatisfied {
 		t.Fatal("expected a finish refused while the only delivery failed and nothing was delivered since")
@@ -49,7 +49,7 @@ func TestADeliveryThatSucceedsAfterAFailedOneSettlesIt(t *testing.T) {
 	redelivery.Attachments = []toolcontract.FileAttachment{{DevicePath: devicePath, Filename: "사무실 이전 안내문.pdf", ContentType: "application/pdf", SizeBytes: 40210}}
 	observations := append(relocationNoticeObservations(), redelivery)
 
-	result := validateCompletionFacts(request, observations, finishClaimingSatisfied("사무실 이전 안내문 PDF를 첨부했습니다."))
+	result := validateCompletionFacts(request, observations, nil, finishClaimingSatisfied("사무실 이전 안내문 PDF를 첨부했습니다."))
 
 	if !result.IsSatisfied {
 		t.Fatalf("expected a delivery after the failed one to settle it, got %q", result.Message)

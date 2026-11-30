@@ -299,7 +299,7 @@ func TestReplyWithoutFileDeliverToolOmitsAttachmentsAndCompletesCleanly(t *testi
 
 	languageModel := &sequenceLanguageModel{contents: []string{
 		directToolAction("continue", "writing report", toolcontract.WriteToolName, `{"path":"cweed-report.md","content":"# Report"}`),
-		`{"action":"reply","final":true,"message":"cweed-report.md에 보고서를 작성했습니다.","attachments":[{"path":"cweed-report.md","filename":"cweed-report.md"}],"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"cweed-report.md에 보고서를 작성했습니다.","attachments":[{"path":"cweed-report.md","filename":"cweed-report.md"}],"goalStatus":"satisfied","goalSatisfied":true}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 6, MaxToolCallCount: 6})
 	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{

@@ -58,7 +58,7 @@ func TestPinnedEvidenceIsNeverPruned(t *testing.T) {
 	pruned, _ := observationsWithLongToolResultsPruned(observations, map[string]bool{"obs-1": true})
 
 	if len(pruned[0].ContentText()) != len(observations[0].ContentText()) {
-		t.Fatal("evidence something already cites cannot be shortened underneath it")
+		t.Fatal("a pinned observation cannot be shortened underneath what depends on it")
 	}
 }
 

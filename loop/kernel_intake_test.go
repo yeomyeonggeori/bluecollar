@@ -18,7 +18,7 @@ func TestAgentKernelPreservesScheduledIntakeRefusalAfterSkillSelection(t *testin
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"schedule_create","toolInput":{"taskInstruction":"현재 대화에 \"죄송합니다\"라고 보낸다.","kind":"interval","intervalSecond":60,"maxRunCount":10,"repeatPolicy":"finite","timeZone":"Asia/Seoul"}}`,
-		finishMessageCiting("1분 간격으로 10번 보내도록 예약했습니다.", "obs-001"),
+		finishMessageDocument("1분 간격으로 10번 보내도록 예약했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	services.kernel.UseSkillRetriever(staticSkillRetriever{result: SkillRetrievalResult{SelectedCandidates: []SkillCandidate{{Name: "scheduled-task", Score: 1, Reason: "test"}}}})
@@ -58,7 +58,7 @@ func TestAgentKernelSelectsArtifactSkillOnceAfterRouting(t *testing.T) {
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"artifacts/deck/deck.pptx"}}`,
-		finishMessageCiting("deck.pptx 파일을 첨부했습니다.", "obs-001"),
+		finishMessageDocument("deck.pptx 파일을 첨부했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
@@ -175,7 +175,7 @@ func TestAgentKernelPreservesUnsupportedArtifactWithoutSelectedSkill(t *testing.
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"artifacts/deck/deck.pptx"}}`,
-		finishMessageCiting("deck.pptx 파일을 첨부했습니다.", "obs-001"),
+		finishMessageDocument("deck.pptx 파일을 첨부했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	toolRegistry := newTestToolSet([]string{"bash", "write", "file.promote", "file_deliver"})
@@ -217,7 +217,7 @@ func TestAgentKernelRecoversPriorTaskOutcomeWithThePriorTaskInContext(t *testing
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"artifacts/company-guide/company-guide.docx"}}`,
-		finishMessageCiting("company-guide.docx 파일을 첨부했습니다.", "obs-001"),
+		finishMessageDocument("company-guide.docx 파일을 첨부했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	toolRegistry := newTestToolSet([]string{"file_deliver"})
@@ -435,7 +435,7 @@ func TestAgentKernelEasyWorkPromotesToolFailureToRecovery(t *testing.T) {
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"primary_lookup","toolInput":{"query":"hello"}}`,
 		`{"action":"continue","toolName":"backup_lookup","toolInput":{"query":"hello"}}`,
-		recoveredFinishMessageCiting("backup answer", "obs-003"),
+		recoveredFinishMessageDocument("backup answer"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	toolRegistry := newTestCapabilityToolSet([]string{"primary_lookup", "backup_lookup"})
@@ -505,7 +505,7 @@ func TestAgentKernelEasyWorkUsesItsInitialTool(t *testing.T) {
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"schedule_list","toolInput":{}}`,
-		finishMessageCiting("오늘 등록된 일정은 없어요.", "obs-001"),
+		finishMessageDocument("오늘 등록된 일정은 없어요."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	toolRegistry := newTestCapabilityToolSet([]string{"schedule_list"})
@@ -597,7 +597,7 @@ func TestAgentKernelPreservesQuickReplyAfterSkillSelection(t *testing.T) {
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		finishMessageDocument("deck created too early"),
 		`{"action":"continue","message":"deck attached: deck.pptx","toolName":"file_deliver","toolInput":{"path":"deck.pptx"}}`,
-		finishMessageCiting("deck attached: deck.pptx", "obs-003"),
+		finishMessageDocument("deck attached: deck.pptx"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	services.kernel.UseSkillRetriever(staticSkillRetriever{result: SkillRetrievalResult{SelectedCandidates: []SkillCandidate{{Name: "presentation", Score: 1, Reason: "test"}}}})
@@ -657,7 +657,7 @@ func TestAgentKernelUsesStructuredOutputFormatsForAttachmentRequirements(t *test
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"deck.html"}}`,
-		finishMessageCiting("HTML 파일을 첨부했습니다: deck.html", "obs-001"),
+		finishMessageDocument("HTML 파일을 첨부했습니다: deck.html"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	services.kernel.UseSkillRetriever(NewEmbeddingSkillRetriever(nil, ""))
@@ -734,7 +734,7 @@ func TestAgentKernelRunTurnPreservesCheckpointSender(t *testing.T) {
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"reply","final":false,"message":"확인 중입니다."}`,
 		`{"action":"continue","toolName":"alpha","toolInput":{"value":"one"}}`,
-		finishMessageCiting("done", "obs-002"),
+		finishMessageDocument("done"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
 	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})

@@ -280,9 +280,8 @@ func attachmentResultSummary(prefix string, attachments []toolcontract.FileAttac
 		return prefix + "."
 	}
 	parts := []string{prefix + "."}
-	for index, attachment := range attachments {
+	for _, attachment := range attachments {
 		values := []string{
-			fmt.Sprintf("attachmentIndex=%d", index),
 			"filename=" + strings.TrimSpace(attachment.Filename),
 			"contentType=" + strings.TrimSpace(attachment.ContentType),
 			fmt.Sprintf("sizeBytes=%d", attachment.SizeBytes),

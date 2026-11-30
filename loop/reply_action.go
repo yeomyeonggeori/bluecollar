@@ -10,24 +10,18 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func (agentTurnRunner *AgentTurnRunner) deliverReplyAttachments(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) (turnActionDocument, turnObservation, bool) {
-	if len(actionDocument.Attachments) == 0 {
-		return actionDocument, turnObservation{}, true
-	}
-	if !isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName) {
-		actionDocument.Attachments = nil
-		return actionDocument, turnObservation{}, true
+func (agentTurnRunner *AgentTurnRunner) deliverReplyAttachments(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) (turnObservation, bool) {
+	if len(actionDocument.Attachments) == 0 || !isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName) {
+		return turnObservation{}, true
 	}
 	observationID := nextObservationIDForObservations(state.Observations)
 	observation := agentTurnRunner.invokeTool(ctx, state.Request.ToolSet.AllowingInternalTool(toolcontract.FileDeliverToolName), taskRunID, observationID, toolcontract.FileDeliverToolName, replyAttachmentToolInput(actionDocument.Attachments), request.WorkspaceRootPath, request.TurnStartedAt, request.ResponseLanguage, actionDocument.AssistantText, actionDocument.ModelReasoning, actionDocument.ModelReasoningField)
 	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, "")
 	if observation.Failed() {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentReplyFailed, marshalEventBody(replyReceipt{Status: replyStatusNotDelivered, Reason: "attachment_failed", Detail: observation.FailureSummary(), AttachmentCount: len(actionDocument.Attachments)}))
-		return actionDocument, observation, false
+		return observation, false
 	}
-	actionDocument.CompletionEvidenceIDs = appendUniqueStrings(actionDocument.CompletionEvidenceIDs, observation.ObservationID)
-	actionDocument.CompletionEvidence = evidenceReferencesFromIDs(actionDocument.CompletionEvidenceIDs)
-	return actionDocument, observation, true
+	return observation, true
 }
 
 func replyAttachmentToolInput(attachments []replyAttachment) json.RawMessage {
@@ -46,7 +40,7 @@ func (agentTurnRunner *AgentTurnRunner) handleReplyAction(ctx context.Context, t
 	if cancelledResult, isCancelled := agentTurnRunner.cancelledTaskResult(taskRunID, state.Attachments); isCancelled {
 		return cancelledResult, true
 	}
-	actionDocument, delivery, isDelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, actionDocument)
+	delivery, isDelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, actionDocument)
 	if !isDelivered {
 		agentTurnRunner.saveStep(taskRunID, stepID, agentcontract.TaskStatusFailed, "reply", lastObservationText(state.Observations))
 		return AgentTurnResult{}, false

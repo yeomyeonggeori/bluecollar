@@ -26,10 +26,10 @@ func TestDecideAgentActionUsesNativeChatForFinalReplyAndContinue(t *testing.T) {
 		{
 			name:         "final reply",
 			toolName:     "reply",
-			arguments:    `{"message":"done","final":true,"goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false,"completionEvidenceIDs":["obs-1"],"qualityReview":[],"executionStateUpdate":{"goal":"done"}}`,
+			arguments:    `{"message":"done","final":true,"goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false,"executionStateUpdate":{"goal":"done"}}`,
 			expectedType: "finish",
 			check: func(t *testing.T, action agentAction) {
-				if action.Message != "done" || len(action.CompletionEvidenceIDs) != 1 || action.ExecutionStateUpdate.Goal != "done" {
+				if action.Message != "done" || action.ExecutionStateUpdate.Goal != "done" {
 					t.Fatalf("expected final reply fields to survive native action parsing, got %+v", action)
 				}
 			},
@@ -91,8 +91,8 @@ func TestBuildAgentActionChatRequestExposesDirectToolsAndTerminalControls(t *tes
 		MaxTokens:   &maxTokens,
 	}
 	chatRequest := nativeAgentActionRequestFor(t, state)
-	if len(chatRequest.Tools) != 4 {
-		t.Fatalf("expected one callable tool and three terminal controls, got %+v", chatRequest.Tools)
+	if len(chatRequest.Tools) != 3 {
+		t.Fatalf("expected one callable tool and two terminal controls, got %+v", chatRequest.Tools)
 	}
 	tool := nativeChatTool(t, chatRequest.Tools, toolcontract.BashToolName)
 	if tool.Type != "function" {
@@ -900,10 +900,8 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	}
 	replyParameters := actionToolParameters(t, request.Tools, "reply")
 	requiredFields := stringSliceFromAny(replyParameters["required"])
-	for _, fieldName := range []string{"message", "qualityReview"} {
-		if !containsString(requiredFields, fieldName) {
-			t.Fatalf("expected reply to require %s, got %+v", fieldName, requiredFields)
-		}
+	if !containsString(requiredFields, "message") {
+		t.Fatalf("expected reply to require message, got %+v", requiredFields)
 	}
 	if !containsString(requiredFields, "executionStateUpdate") {
 		t.Fatalf("strict structured output rejects a schema whose required list omits a declared property, got %+v", requiredFields)
@@ -911,17 +909,6 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	replyProperties := mapFromAny(replyParameters["properties"])
 	if !containsString(stringSliceFromAny(mapFromAny(replyProperties["executionStateUpdate"])["type"]), "null") {
 		t.Fatal("a terminal action still need not carry an execution state update, which strict output expresses as nullable rather than absent")
-	}
-	qualityReviewItems := mapFromAny(mapFromAny(replyProperties["qualityReview"])["items"])
-	if qualityReviewItems["additionalProperties"] != false {
-		t.Fatalf("expected quality review items to reject undeclared fields, got %+v", qualityReviewItems)
-	}
-	qualityReviewProperties := mapFromAny(qualityReviewItems["properties"])
-	if _, isPresent := qualityReviewProperties["evidenceIDs"]; !isPresent {
-		t.Fatalf("expected quality review items to expose evidenceIDs, got %+v", qualityReviewProperties)
-	}
-	if _, isPresent := qualityReviewProperties["evidence"]; isPresent {
-		t.Fatalf("expected quality review items to omit legacy evidence, got %+v", qualityReviewProperties)
 	}
 	if !strings.Contains(joinChatMessageContent(request.Messages), "This conversation so far") {
 		t.Fatalf("expected visible context in model messages, got %+v", request.Messages)
@@ -1059,7 +1046,7 @@ func TestRestoreAgentTaskStateRestoresTaskContextSummary(t *testing.T) {
 }
 
 func TestParseAgentActionResponseDeliversTheFinishMessageOverAStatusLine(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"Open https://intern.kim/sign-in and sign in.","replyParts":[{"type":"text","text":"Waiting for the user to sign in."}],"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":[],"qualityReview":[]}`})
+	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"Open https://intern.kim/sign-in and sign in.","replyParts":[{"type":"text","text":"Waiting for the user to sign in."}],"goalStatus":"satisfied","goalSatisfied":true}`})
 	if errorValue != nil {
 		t.Fatalf("expected parsed action: %v", errorValue)
 	}
@@ -1068,18 +1055,8 @@ func TestParseAgentActionResponseDeliversTheFinishMessageOverAStatusLine(t *test
 	}
 }
 
-func TestParseAgentActionResponseCoercesStringCompletionEvidenceIDs(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"Done.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":"obs-005, obs-008","qualityReview":[]}`})
-	if errorValue != nil {
-		t.Fatalf("expected string completionEvidenceIDs to parse: %v", errorValue)
-	}
-	if len(action.CompletionEvidenceIDs) != 2 || action.CompletionEvidenceIDs[0] != "obs-005" || action.CompletionEvidenceIDs[1] != "obs-008" {
-		t.Fatalf("expected coerced evidence IDs, got %+v", action.CompletionEvidenceIDs)
-	}
-}
-
 func TestParseAgentActionResponseNormalizesNestedFinishBlock(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"executionStateUpdate":{"goal":"answer user"},"reply":{"message":"done","final":true,"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[{"id":"complete","passed":true,"evidenceIDs":["obs-001"]}]}}`})
+	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"executionStateUpdate":{"goal":"answer user"},"reply":{"message":"done","final":true,"goalStatus":"satisfied","goalSatisfied":true}}`})
 	if errorValue != nil {
 		t.Fatalf("expected parsed action: %v", errorValue)
 	}
@@ -1092,13 +1069,10 @@ func TestParseAgentActionResponseNormalizesNestedFinishBlock(t *testing.T) {
 	if action.ExecutionStateUpdate.Goal != "answer user" {
 		t.Fatalf("expected top-level execution state to be preserved, got %+v", action.ExecutionStateUpdate)
 	}
-	if len(action.CompletionEvidence) != 1 || action.CompletionEvidence[0].ObservationID != "obs-001" {
-		t.Fatalf("expected nested completion evidence to expand, got %+v", action.CompletionEvidence)
-	}
 }
 
 func TestParseAgentActionResponseNormalizesStringGoalSatisfied(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":"true","completionEvidenceIDs":[],"qualityReview":[]}`})
+	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":"true"}`})
 	if errorValue != nil {
 		t.Fatalf("expected parsed action: %v", errorValue)
 	}
@@ -1111,19 +1085,6 @@ func TestParseAgentActionResponseRejectsAmbiguousNestedActionBlocks(t *testing.T
 	_, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"reply":{"message":"done"},"continue":{"toolName":"browser_open","toolInput":{}}}`})
 	if errorValue == nil {
 		t.Fatal("expected ambiguous action blocks to be rejected")
-	}
-}
-
-func TestParseAgentActionResponseExpandsShallowEvidenceIDs(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[{"id":"done","passed":true,"evidenceIDs":["obs-001"]}]}`})
-	if errorValue != nil {
-		t.Fatalf("expected parsed action: %v", errorValue)
-	}
-	if len(action.CompletionEvidence) != 1 || action.CompletionEvidence[0].ObservationID != "obs-001" {
-		t.Fatalf("expected completion evidence IDs to expand, got %+v", action.CompletionEvidence)
-	}
-	if len(action.QualityReview) != 1 || len(action.QualityReview[0].Evidence) != 1 || action.QualityReview[0].Evidence[0].ObservationID != "obs-001" {
-		t.Fatalf("expected quality review evidence IDs to expand, got %+v", action.QualityReview)
 	}
 }
 
@@ -1487,7 +1448,7 @@ func lastToolCallPair(t *testing.T, messages []model.ChatCompletionMessage) (mod
 }
 
 func refusalObservation(observationID string) turnObservation {
-	return turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: observationID}, Action: "evidence_missing", Tool: "bash"}
+	return turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: observationID}, Action: "evidence_missing"}
 }
 
 func TestAnAgentToldThreeTimesAlsoGetsFinishBack(t *testing.T) {
@@ -1497,29 +1458,12 @@ func TestAnAgentToldThreeTimesAlsoGetsFinishBack(t *testing.T) {
 	state.Observations = []turnObservation{
 		refusalObservation("obs-001"),
 		refusalObservation("obs-002"),
-		requiredToolRefusalObservation("obs-003"),
+		refusalObservation("obs-003"),
 	}
 
 	if !shouldExposeFinishAction(state) {
 		t.Fatal("a gate that has refused three times has said what it has to say, and holding finish shut leaves failure as the only exit from finished work")
 	}
-}
-
-func TestARequiredToolRefusalStillWithholdsFinishAtFirst(t *testing.T) {
-	state := nativeAgentActionTestState()
-	state.Options.MaxIterationCount = 100
-	state.Options.MaxToolCallCount = 100
-	state.Observations = []turnObservation{requiredToolRefusalObservation("obs-001")}
-
-	if shouldExposeFinishAction(state) {
-		t.Fatal("the first refusal is the gate naming the tool that has not run, and finish there answers it before the agent has")
-	}
-}
-
-func requiredToolRefusalObservation(observationID string) turnObservation {
-	observation := refusalObservation(observationID)
-	observation.PolicyCode = "required_tool_missing"
-	return observation
 }
 
 func TestAnAgentToldThreeTimesItHasNotDoneTheTaskCanSaySoItCannot(t *testing.T) {
@@ -1762,19 +1706,6 @@ func TestNativeTextFinalDoesNotForceAnotherModelCall(t *testing.T) {
 	}
 	if len(languageModel.chatRequests) != 1 {
 		t.Fatalf("final text triggered %d model calls", len(languageModel.chatRequests))
-	}
-}
-
-func TestParseAgentActionResponseCitesEvidenceByIDAlone(t *testing.T) {
-	action, errorValue := ParseAgentActionResponse(model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"Attached.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-002"],"completionEvidence":[{"observationID":"obs-009","toolName":"file_deliver","attachmentIndex":3}],"qualityReview":[{"id":"qr-1","passed":true,"evidenceIDs":["obs-002"],"evidence":[{"observationID":"obs-009"}]}]}`})
-	if errorValue != nil {
-		t.Fatalf("expected parsed action: %v", errorValue)
-	}
-	if len(action.CompletionEvidence) != 1 || action.CompletionEvidence[0].ObservationID != "obs-002" || action.CompletionEvidence[0].AttachmentIndex != nil {
-		t.Fatalf("expected the cited IDs to be the only evidence, got %+v", action.CompletionEvidence)
-	}
-	if len(action.QualityReview[0].Evidence) != 1 || action.QualityReview[0].Evidence[0].ObservationID != "obs-002" {
-		t.Fatalf("expected the review to cite its IDs alone, got %+v", action.QualityReview[0].Evidence)
 	}
 }
 

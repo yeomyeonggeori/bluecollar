@@ -3,30 +3,26 @@ package loop
 import "encoding/json"
 
 type turnActionDocument struct {
-	Action                string                        `json:"action"`
-	Message               string                        `json:"message"`
-	Attachments           []replyAttachment             `json:"attachments,omitempty"`
-	ExpectsAnswer         bool                          `json:"expectsAnswer,omitempty"`
-	Choices               []string                      `json:"choices,omitempty"`
-	Final                 bool                          `json:"final,omitempty"`
-	AssistantText         string                        `json:"assistantText,omitempty"`
-	ModelReasoning        string                        `json:"modelReasoning,omitempty"`
-	ModelReasoningField   string                        `json:"modelReasoningField,omitempty"`
-	ToolName              string                        `json:"toolName"`
-	ToolInput             json.RawMessage               `json:"toolInput"`
-	Reason                string                        `json:"reason"`
-	FailureResolution     string                        `json:"failureResolution"`
-	GoalStatus            string                        `json:"goalStatus"`
-	GoalSatisfied         *bool                         `json:"goalSatisfied"`
-	HasRemainingWork      bool                          `json:"hasRemainingWork"`
-	CompletionEvidenceIDs []string                      `json:"completionEvidenceIDs"`
-	CompletionEvidence    []completionEvidenceReference `json:"-"`
-	Instruction           string                        `json:"instruction,omitempty"`
-	ExpectedResult        string                        `json:"expectedResult,omitempty"`
-	QualityCriteria       []string                      `json:"qualityCriteria"`
-	QualityReview         []qualityReviewItem           `json:"qualityReview"`
-	ExecutionStateUpdate  ExecutionState                `json:"executionStateUpdate"`
-	BatchedActions        []turnActionDocument          `json:"batchedActions,omitempty"`
+	Action               string               `json:"action"`
+	Message              string               `json:"message"`
+	Attachments          []replyAttachment    `json:"attachments,omitempty"`
+	ExpectsAnswer        bool                 `json:"expectsAnswer,omitempty"`
+	Choices              []string             `json:"choices,omitempty"`
+	Final                bool                 `json:"final,omitempty"`
+	AssistantText        string               `json:"assistantText,omitempty"`
+	ModelReasoning       string               `json:"modelReasoning,omitempty"`
+	ModelReasoningField  string               `json:"modelReasoningField,omitempty"`
+	ToolName             string               `json:"toolName"`
+	ToolInput            json.RawMessage      `json:"toolInput"`
+	Reason               string               `json:"reason"`
+	FailureResolution    string               `json:"failureResolution"`
+	GoalStatus           string               `json:"goalStatus"`
+	GoalSatisfied        *bool                `json:"goalSatisfied"`
+	HasRemainingWork     bool                 `json:"hasRemainingWork"`
+	Instruction          string               `json:"instruction,omitempty"`
+	ExpectedResult       string               `json:"expectedResult,omitempty"`
+	ExecutionStateUpdate ExecutionState       `json:"executionStateUpdate"`
+	BatchedActions       []turnActionDocument `json:"batchedActions,omitempty"`
 }
 
 type replyAttachment struct {

@@ -157,7 +157,7 @@ func TestAHandedBackLedgerReplaysIntoTheRunTheHostNamed(t *testing.T) {
 
 	repository := &recordingLLMCallRepository{}
 	options := testOptions(wireRecordingLanguageModel{&scriptedLanguageModel{contents: []string{
-		`{"action":"reply","final":true,"message":"이미 남겼습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"이미 남겼습니다","goalSatisfied":true}`,
 	}}})
 	options.LLMCallRepository = repository
 	resumedSession := openPipedHost(t, options, publishedCatalogTransport(t, &hostCalls), &hostClient{})
@@ -180,7 +180,7 @@ func TestAProgressNoteReachesAStandardClientAsAThoughtChunk(t *testing.T) {
 	languageModel := &scriptedLanguageModel{level: "medium", contents: []string{
 		`{"action":"reply","final":false,"message":"노트를 남기는 중입니다"}`,
 		`{"action":"continue","toolName":"note_write","toolInput":{"text":"회의록"}}`,
-		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-002"]}`,
+		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true}`,
 	}}
 	client := &recordingHost{}
 
@@ -249,7 +249,7 @@ func waitForLedgerEvent(t *testing.T, client *hostClient, eventName string) {
 func TestASteerSentMidTurnIsReadByTheLoopBeforeItsNextStep(t *testing.T) {
 	languageModel := &scriptedLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"note_write","toolInput":{}}`,
-		`{"action":"reply","final":true,"message":"done","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"done","goalSatisfied":true}`,
 	}}
 	catalog := blockingCatalog{started: make(chan struct{}, 1), release: make(chan struct{})}
 	client := &hostClient{}

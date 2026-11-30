@@ -138,7 +138,7 @@ func estimateRemainingToolCallCount(elapsed time.Duration, maxElapsed time.Durat
 
 func wrapUpPressureMessage(remainingCallEstimate int) string {
 	return fmt.Sprintf(
-		"Budget check: roughly %d more tool calls fit in the remaining budget. Choose the shortest path to completion now: if a recorded successful observation already satisfies the request, send a final reply citing it; otherwise make the single most essential tool call, then send the final reply. Do not start new exploration or re-verify work that is already recorded.",
+		"Budget check: roughly %d more tool calls fit in the remaining budget. Choose the shortest path to completion now: if a recorded successful observation already satisfies the request, send the final reply; otherwise make the single most essential tool call, then send the final reply. Do not start new exploration or re-verify work that is already recorded.",
 		remainingCallEstimate,
 	)
 }

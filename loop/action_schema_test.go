@@ -29,7 +29,7 @@ func TestActionSchemasRecursivelyCloseEveryObject(t *testing.T) {
 		"terminal no tools": terminalNoToolsActionSchema(),
 		"recovery decision": recoveryDecisionSchema(),
 	}
-	for _, tool := range actionToolsForDefinitions(t, toolDefinitions, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: true, hasFailureDebt: true}) {
+	for _, tool := range actionToolsForDefinitions(t, toolDefinitions, actionMenu{canReply: true, canFail: true, hasFailureDebt: true}) {
 		schemaDocuments["agent action tool "+tool.Function.Name] = string(tool.Function.Parameters)
 	}
 
@@ -87,8 +87,8 @@ func TestTerminalActionSchemasAreFlatAndSmallerThanTheLegacyRootOneOf(t *testing
 }
 
 func TestTerminalNoToolsSchemaAcceptsFinalReplyAndFailDocuments(t *testing.T) {
-	failWithDebtDocument := `{"executionStateUpdate":null,"failureResolution":"failure_report","reason":"blocked by captcha","completionEvidenceIDs":[],"qualityReview":[],"hasRemainingWork":false,"message":"","goalStatus":"blocked","goalSatisfied":false,"action":"fail","final":false}`
-	finishWithDebtDocument := `{"executionStateUpdate":null,"failureResolution":"no_tool_fallback","reason":"","completionEvidenceIDs":[],"qualityReview":[],"hasRemainingWork":false,"message":"done from context","goalStatus":"satisfied","goalSatisfied":true,"action":"reply","final":true}`
+	failWithDebtDocument := `{"executionStateUpdate":null,"failureResolution":"failure_report","reason":"blocked by captcha","hasRemainingWork":false,"message":"","goalStatus":"blocked","goalSatisfied":false,"action":"fail","final":false}`
+	finishWithDebtDocument := `{"executionStateUpdate":null,"failureResolution":"no_tool_fallback","reason":"","hasRemainingWork":false,"message":"done from context","goalStatus":"satisfied","goalSatisfied":true,"action":"reply","final":true}`
 
 	assertDocumentValidatesAgainstSchema(t, terminalNoToolsActionSchema(), finishWithDebtDocument)
 	assertDocumentValidatesAgainstSchema(t, terminalNoToolsActionSchema(), failWithDebtDocument)
@@ -133,14 +133,12 @@ func assertEveryObjectSchemaIsClosed(t *testing.T, schemaValue any) {
 func TestAStrictActionSchemaRequiresEveryPropertyItDeclares(t *testing.T) {
 	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
 
-	for _, allowQualityCriteria := range []bool{false, true} {
-		for _, hasFailureDebt := range []bool{false, true} {
-			tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: allowQualityCriteria, hasFailureDebt: hasFailureDebt})
-			for _, tool := range tools {
-				missing := propertiesMissingFromRequired(t, string(tool.Function.Parameters))
-				if len(missing) > 0 {
-					t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (tool=%s quality=%v debt=%v)", missing, tool.Function.Name, allowQualityCriteria, hasFailureDebt)
-				}
+	for _, hasFailureDebt := range []bool{false, true} {
+		tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true, hasFailureDebt: hasFailureDebt})
+		for _, tool := range tools {
+			missing := propertiesMissingFromRequired(t, string(tool.Function.Parameters))
+			if len(missing) > 0 {
+				t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (tool=%s debt=%v)", missing, tool.Function.Name, hasFailureDebt)
 			}
 		}
 	}

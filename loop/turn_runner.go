@@ -340,12 +340,11 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			"step":     iteration,
 			"exposure": iterationRequest.ToolExposure,
 		}))
-		allowQualityCriteria := len(state.QualityCriteria) == 0 && outcomeContractNeedsQualityCriteria(iterationRequest.OutcomeContract)
 		actionDocument, isBatched := takeBatchedAction(&state)
 		iterationSpentModelCall = !isBatched
 		var actionError error
 		if !isBatched {
-			actionDocument, actionError = agentTurnRunner.nextAction(workContext, taskRun.TaskRunID, iterationRequest, state, allowQualityCriteria)
+			actionDocument, actionError = agentTurnRunner.nextAction(workContext, taskRun.TaskRunID, iterationRequest, state)
 		}
 		if actionError != nil && isUnreadableModelActionError(actionError) {
 			state.Observations = append(state.Observations, unreadableActionObservation(state.Observations, actionError))
@@ -391,19 +390,6 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		}
 		agentTurnRunner.appendEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentAction, marshalEventBody(actionDocument))
 		switch strings.TrimSpace(actionDocument.Action) {
-		case "set_quality_criteria":
-			state.QualityCriteria = normalizeQualityCriteria(actionDocument.QualityCriteria)
-			observation := turnObservation{
-				ToolCallResult: agentcontract.ToolCallResult{ObservationID: nextObservationIDForObservations(state.Observations)},
-				Action:         "set_quality_criteria",
-				Output:         toolcontract.ToolOutput{Content: marshalEventBody(map[string]any{"criteria": state.QualityCriteria})},
-			}
-			state.Observations = append(state.Observations, observation)
-			agentTurnRunner.appendEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentQualityCriteria, marshalEventBody(map[string]any{
-				"criteria": state.QualityCriteria,
-			}))
-			agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusCompleted, "set_quality_criteria", marshalEventBody(map[string]any{"criteria": state.QualityCriteria}))
-			continue
 		case "delegate":
 			observation := agentTurnRunner.runDelegatedTurn(workContext, taskRun.TaskRunID, &state, actionDocument)
 			agentTurnRunner.recordToolObservation(taskRun.TaskRunID, &state, actionDocument, successfulToolCalls, observation, "")
@@ -425,8 +411,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			}
 			continue
 		case "finish":
-			deliveredDocument, isDelivered := agentTurnRunner.deliverFinishAttachments(workContext, taskRun.TaskRunID, iterationRequest, &state, successfulToolCalls, actionDocument)
-			if !isDelivered {
+			if !agentTurnRunner.deliverFinishAttachments(workContext, taskRun.TaskRunID, iterationRequest, &state, successfulToolCalls, actionDocument) {
 				agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusFailed, "reply", lastObservationText(state.Observations))
 				if result, shouldStop := stopForNoProgress(stepID); shouldStop {
 					if elapsedResult, isElapsed, errorValue := agentTurnRunner.stopForElapsedLimitIfReached(taskContext, taskRun.TaskRunID, request, &state, iteration); isElapsed {
@@ -436,8 +421,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				}
 				continue
 			}
-			actionDocument = deliveredDocument
-			completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(workContext, taskRun.TaskRunID, request, state.Observations, actionDocument)
+			completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(workContext, taskRun.TaskRunID, request, state.Observations, state.DeliveredAttachmentPaths, actionDocument)
 			agentTurnRunner.appendValidityReview(taskRun.TaskRunID, "finish", completionGateResult.ValidityState)
 			if !completionGateResult.IsSatisfied {
 				if candidateReply := finishActionMessage(actionDocument); canDeliverBestEffortOnUnmetChanges(workContext, completionGateResult, candidateReply) {
@@ -461,7 +445,6 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				}
 				continue
 			}
-			agentTurnRunner.appendQualityReview(taskRun.TaskRunID, state.QualityCriteria, actionDocument.QualityReview, state.Observations)
 			reply := finishActionMessage(actionDocument)
 			if reply == "" {
 				agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusFailed, "finish", "empty final reply message")
@@ -658,20 +641,19 @@ func (agentTurnRunner *AgentTurnRunner) appendTaskSourceEvent(taskRunID string, 
 	}))
 }
 
-func (agentTurnRunner *AgentTurnRunner) nextAction(ctx context.Context, taskRunID string, iterationRequest AgentTurnRequest, state agentTaskState, allowQualityCriteria bool) (turnActionDocument, error) {
-	actionState := agentTurnRunner.actionStateForIteration(iterationRequest, state, allowQualityCriteria)
+func (agentTurnRunner *AgentTurnRunner) nextAction(ctx context.Context, taskRunID string, iterationRequest AgentTurnRequest, state agentTaskState) (turnActionDocument, error) {
+	actionState := agentTurnRunner.actionStateForIteration(iterationRequest, state)
 	actionState = agentTurnRunner.promptStateForAction(ctx, taskRunID, actionState)
 	return agentTurnRunner.decideActionPatiently(ctx, taskRunID, actionState)
 }
 
-func (agentTurnRunner *AgentTurnRunner) actionStateForIteration(iterationRequest AgentTurnRequest, state agentTaskState, allowQualityCriteria bool) agentTaskState {
+func (agentTurnRunner *AgentTurnRunner) actionStateForIteration(iterationRequest AgentTurnRequest, state agentTaskState) agentTaskState {
 	return agentTaskState{
 		Request:           iterationRequest,
 		Options:           agentTurnRunner.options,
 		Observations:      append([]turnObservation{}, state.Observations...),
 		ExecutionState:    state.ExecutionState,
 		ContextSummary:    state.ContextSummary,
-		QualityCriteria:   qualityCriteriaForActionRequest(allowQualityCriteria),
 		SystemInstruction: state.SystemInstruction,
 	}
 }
@@ -693,18 +675,6 @@ func (agentTurnRunner *AgentTurnRunner) decideActionPatiently(ctx context.Contex
 		"patienceSeconds": int(patience.Seconds()),
 	}))
 	return DecideAgentAction(ctx, agentTurnRunner.languageModel, state)
-}
-
-func outcomeContractNeedsQualityCriteria(contract OutcomeContract) bool {
-	artifactRequirement := strings.TrimSpace(contract.ArtifactRequirement)
-	if artifactRequirement != "" && artifactRequirement != ArtifactRequirementNone {
-		return true
-	}
-	if len(contract.RequiredAttachmentSuffixes) > 0 {
-		return true
-	}
-	return expectedResultIncludesType(contract, ExpectedResultTypeFile) ||
-		expectedResultIncludesType(contract, ExpectedResultTypeLink)
 }
 
 func (agentTurnRunner *AgentTurnRunner) saveStep(taskRunID string, taskStepID string, status agentcontract.TaskStatus, instruction string, output string) {
@@ -733,14 +703,6 @@ func (agentTurnRunner *AgentTurnRunner) appendValidityReview(taskRunID string, p
 		"invalidArtifacts": validityState.InvalidArtifacts,
 	}
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentValidityReview, marshalEventBody(body))
-}
-
-func (agentTurnRunner *AgentTurnRunner) appendQualityReview(taskRunID string, criteria []qualityCriterion, review []qualityReviewItem, observations []turnObservation) {
-	if len(criteria) == 0 {
-		return
-	}
-	qualityState := buildQualityState(criteria, review, observations)
-	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentQualityReview, marshalEventBody(qualityState))
 }
 
 func (agentTurnRunner *AgentTurnRunner) toolInvocationContext(taskContext context.Context, effortContext context.Context, request AgentTurnRequest, toolName string) (context.Context, context.CancelFunc) {
