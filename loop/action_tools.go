@@ -29,6 +29,20 @@ type controlAction struct {
 	omittedArguments []string
 }
 
+func ActionToolsForToolSet(toolSet *toolcontract.ToolSet) ([]model.ChatCompletionTool, error) {
+	menu := actionMenu{canReply: true, canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)}
+	return agentActionTools(menu.offering(toolSet))
+}
+
+func (menu actionMenu) offering(toolSet *toolcontract.ToolSet) actionMenu {
+	if toolSet == nil {
+		return menu
+	}
+	menu.fileDeliverDefinition, _ = toolSet.ToolDefinition(toolcontract.FileDeliverToolName)
+	menu.toolDefinitions = toolSet.ListToolDefinitions()
+	return menu
+}
+
 func isControlActionName(name string) bool {
 	switch strings.TrimSpace(name) {
 	case "reply", "fail", "set_quality_criteria", "delegate":

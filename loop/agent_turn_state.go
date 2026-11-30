@@ -777,11 +777,7 @@ func agentActionMenu(state agentTaskState) actionMenu {
 		canAttachFiles:        isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
 		hasFailureDebt:        len(failureFacts.Attempts) > 0,
 	}
-	if modelToolSet != nil {
-		menu.fileDeliverDefinition, _ = modelToolSet.ToolDefinition(toolcontract.FileDeliverToolName)
-		menu.toolDefinitions = modelToolSet.ListToolDefinitions()
-	}
-	return menu
+	return menu.offering(modelToolSet)
 }
 
 func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMessage {

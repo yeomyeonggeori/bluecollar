@@ -28,11 +28,11 @@ func actionToolsForDefinitions(t *testing.T, toolDefinitions []toolcontract.Tool
 
 func actionToolsForToolSet(t *testing.T, toolSet *toolcontract.ToolSet, menu actionMenu) []model.ChatCompletionTool {
 	t.Helper()
-	if toolSet != nil {
-		menu.fileDeliverDefinition, _ = toolSet.ToolDefinition(toolcontract.FileDeliverToolName)
-		return actionToolsForDefinitions(t, toolSet.ListToolDefinitions(), menu)
+	tools, errorValue := agentActionTools(menu.offering(toolSet))
+	if errorValue != nil {
+		t.Fatalf("expected agent action tools: %v", errorValue)
 	}
-	return actionToolsForDefinitions(t, nil, menu)
+	return tools
 }
 
 func actionToolsDocument(t *testing.T, tools []model.ChatCompletionTool) string {
