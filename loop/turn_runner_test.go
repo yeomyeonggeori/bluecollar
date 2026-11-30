@@ -248,6 +248,81 @@ func TestAgentTurnRunnerCompletesWhenCallerContextExpiresDuringTheChangeCheck(t 
 	}
 }
 
+func TestAProgressNoteAndTheToolItAnnouncesCostOneModelCall(t *testing.T) {
+	languageModel := &sequenceLanguageModel{contents: []string{
+		oneResponse(progressNote("작업 중입니다."), `{"action":"continue","toolName":"alpha","toolInput":{"value":"one"}}`),
+		finishMessageDocument("done"),
+	}}
+	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
+	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
+	sentBeforeTheToolRan := []string{}
+	checkpoints := []AgentCheckpoint{}
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+		for _, checkpoint := range checkpoints {
+			sentBeforeTheToolRan = append(sentBeforeTheToolRan, checkpoint.Message)
+		}
+		return testToolSuccess("alpha result"), nil
+	})
+
+	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "do it",
+		ToolSet:           toolRegistry,
+		PinnedToolNames:   toolRegistry.ListToolNames(),
+		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
+			checkpoints = append(checkpoints, checkpoint)
+			return nil
+		},
+	})
+	if errorValue != nil {
+		t.Fatalf("expected turn to succeed: %v", errorValue)
+	}
+	if result.FinishMessage != "done" {
+		t.Fatalf("expected final reply, got %q", result.FinishMessage)
+	}
+	if len(sentBeforeTheToolRan) != 1 || sentBeforeTheToolRan[0] != "작업 중입니다." {
+		t.Fatalf("the note has to reach the requester before the tool it announces runs, got %v", sentBeforeTheToolRan)
+	}
+	if len(languageModel.requests) != 2 {
+		t.Fatalf("a note sent beside a tool call must not cost a model call of its own, got %d action requests", len(languageModel.requests))
+	}
+}
+
+func TestATaskKeepsWorkingWhenItsProgressNoteCannotBeSent(t *testing.T) {
+	languageModel := &sequenceLanguageModel{contents: []string{
+		oneResponse(progressNote("작업 중입니다."), `{"action":"continue","toolName":"alpha","toolInput":{"value":"one"}}`),
+		finishMessageDocument("done"),
+	}}
+	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
+	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
+	wasToolCalled := false
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+		wasToolCalled = true
+		return testToolSuccess("alpha result"), nil
+	})
+
+	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "do it",
+		ToolSet:           toolRegistry,
+		PinnedToolNames:   toolRegistry.ListToolNames(),
+		CheckpointSender: func(context.Context, AgentCheckpoint) error {
+			return errors.New("send failed")
+		},
+	})
+	if errorValue != nil {
+		t.Fatalf("expected turn to succeed: %v", errorValue)
+	}
+	if !wasToolCalled {
+		t.Fatal("a note that could not be sent must not stop the work it announced")
+	}
+	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), agentcontract.TaskEventAgentReplyFailed, "send failed") {
+		t.Fatal("expected the undelivered note to be recorded")
+	}
+}
+
 func TestAgentTurnRunnerUsesPostEvidenceWording(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		directToolAction("continue", "", "task_add", `{"title":"고객지원 분기 결산","dueDate":"2026-07-17"}`),

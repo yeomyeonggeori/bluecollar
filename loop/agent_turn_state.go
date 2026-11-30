@@ -904,7 +904,7 @@ func parseNativeAgentActionResponse(response model.ChatCompletionResponse, tools
 	firstAction.AssistantText = firstNonEmptyString(firstAction.AssistantText, strings.TrimSpace(response.Message.Content))
 	firstAction.ModelReasoning = response.Message.Reasoning
 	firstAction.ModelReasoningField = response.Message.ReasoningField
-	if errorValue != nil || firstAction.Action != "continue" {
+	if errorValue != nil || !isBatchableAction(firstAction) {
 		return firstAction, errorValue
 	}
 	firstAction.BatchedActions = batchedNativeAgentActions(response.Message.ToolCalls[1:], tools)
@@ -915,12 +915,20 @@ func batchedNativeAgentActions(toolCalls []model.ChatCompletionToolCall, tools [
 	var actions []turnActionDocument
 	for _, toolCall := range toolCalls {
 		action, errorValue := nativeAgentActionFromToolCall(toolCall, tools)
-		if errorValue != nil || action.Action != "continue" {
+		if errorValue != nil || !isBatchableAction(action) {
 			return actions
 		}
 		actions = append(actions, action)
 	}
 	return actions
+}
+
+func isBatchableAction(action turnActionDocument) bool {
+	return action.Action == "continue" || isProgressReply(action)
+}
+
+func isProgressReply(action turnActionDocument) bool {
+	return action.Action == "reply" && !action.ExpectsAnswer
 }
 
 type unreadableModelActionError struct {

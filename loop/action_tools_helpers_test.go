@@ -81,6 +81,11 @@ func answerAgentActionFromScript(ctx context.Context, script looptest.Structured
 	return looptest.AnswerActionChat(ctx, script, request)
 }
 
+var (
+	oneResponse  = looptest.OneResponse
+	progressNote = looptest.ProgressNote
+)
+
 func (languageModel intakeDecisionLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
 	return answerAgentActionFromScript(ctx, languageModel, request)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/blueprotocol/model"
@@ -22,6 +23,15 @@ func AnswerActionChat(ctx context.Context, script StructuredScript, request mode
 		return model.ChatCompletionResponse{}, errorValue
 	}
 	return chatResponseFor(response), nil
+}
+
+func OneResponse(actionDocuments ...string) string {
+	return "[" + strings.Join(actionDocuments, ",") + "]"
+}
+
+func ProgressNote(message string) string {
+	document, _ := json.Marshal(map[string]any{"action": "reply", "final": false, "message": message})
+	return string(document)
 }
 
 func structuredRequestFor(request model.ChatCompletionRequest) model.StructuredResponseRequest {
@@ -53,12 +63,20 @@ func chatResponseFor(response model.StructuredResponse) model.ChatCompletionResp
 }
 
 func toolCallsFor(content string) []model.ChatCompletionToolCall {
-	toolName, arguments := toolCallFor(json.RawMessage(content))
-	return []model.ChatCompletionToolCall{{
-		ID:       "scripted-action",
-		Type:     "function",
-		Function: model.ChatCompletionToolCallFunction{Name: toolName, Arguments: arguments},
-	}}
+	var documents []json.RawMessage
+	if json.Unmarshal([]byte(content), &documents) != nil {
+		documents = []json.RawMessage{json.RawMessage(content)}
+	}
+	toolCalls := make([]model.ChatCompletionToolCall, 0, len(documents))
+	for index, document := range documents {
+		toolName, arguments := toolCallFor(document)
+		toolCalls = append(toolCalls, model.ChatCompletionToolCall{
+			ID:       fmt.Sprintf("scripted-action-%d", index+1),
+			Type:     "function",
+			Function: model.ChatCompletionToolCallFunction{Name: toolName, Arguments: arguments},
+		})
+	}
+	return toolCalls
 }
 
 func toolCallFor(actionDocument json.RawMessage) (string, string) {

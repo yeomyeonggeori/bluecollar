@@ -413,6 +413,10 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			if result, shouldReturn := agentTurnRunner.handleReplyAction(workContext, taskRun.TaskRunID, stepID, iterationRequest, &state, successfulToolCalls, actionDocument); shouldReturn {
 				return result, nil
 			}
+			if len(actionDocument.BatchedActions) > 0 {
+				rememberBatchedActions(&state, actionDocument, iterationRequest.ToolSet.ListToolNames(), iterationRequest.ToolExposure, agentTurnRunner.toolResultLimit())
+				continue
+			}
 			if result, shouldStop := stopForNoProgress(stepID); shouldStop {
 				if elapsedResult, isElapsed, errorValue := agentTurnRunner.stopForElapsedLimitIfReached(taskContext, taskRun.TaskRunID, request, &state, iteration); isElapsed {
 					return elapsedResult, errorValue

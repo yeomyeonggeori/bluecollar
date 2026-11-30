@@ -1,6 +1,10 @@
 package loop
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 const (
 	batchStoppedByFailure       = "an earlier call from the same response failed"
@@ -60,6 +64,10 @@ func withoutRepeatedCalls(actionDocument turnActionDocument) ([]turnActionDocume
 	batch := []turnActionDocument{}
 	repeats := []turnActionDocument{}
 	for _, action := range actionDocument.BatchedActions {
+		if action.Action != "continue" {
+			batch = append(batch, action)
+			continue
+		}
 		key := canonicalToolCallKey(action.ToolName, action.ToolInput)
 		if seenKeys[key] {
 			repeats = append(repeats, action)
@@ -81,9 +89,16 @@ func distinctDroppedCalls(dropped []turnActionDocument) []droppedCall {
 			continue
 		}
 		indexByKey[key] = len(calls)
-		calls = append(calls, droppedCall{text: action.ToolName + " " + toolCallArguments(action.ToolInput), count: 1})
+		calls = append(calls, droppedCall{text: droppedCallText(action), count: 1})
 	}
 	return calls
+}
+
+func droppedCallText(action turnActionDocument) string {
+	if action.Action != "continue" {
+		return action.Action + " " + strconv.Quote(strings.TrimSpace(action.Message))
+	}
+	return action.ToolName + " " + toolCallArguments(action.ToolInput)
 }
 
 func repetitionSuffix(count int) string {
