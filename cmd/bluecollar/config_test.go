@@ -16,7 +16,7 @@ func TestResolveConnectionDefaultsPriority(t *testing.T) {
 	}
 	emptyEnv := func(string) string { return "" }
 
-	endpoint, apiKey, model := resolveConnectionDefaults("", "", "", saved, emptyEnv)
+	endpoint, apiKey, model := resolveConnectionDefaultsWith("", "", "", saved, emptyEnv, false, false)
 	if endpoint != "http://saved.local/v1" || apiKey != "saved-key" || model != "saved-model" {
 		t.Fatalf("expected saved config defaults, got %q %q %q", endpoint, apiKey, model)
 	}
@@ -27,12 +27,12 @@ func TestResolveConnectionDefaultsPriority(t *testing.T) {
 		}
 		return ""
 	}
-	endpoint, apiKey, model = resolveConnectionDefaults("", "", "", savedConfig{}, openRouterEnv)
+	endpoint, apiKey, model = resolveConnectionDefaultsWith("", "", "", savedConfig{}, openRouterEnv, false, false)
 	if endpoint != "https://openrouter.ai/api/v1" || apiKey != "or-key" || model != "" {
 		t.Fatalf("expected OpenRouter env fallback, got %q %q %q", endpoint, apiKey, model)
 	}
 
-	endpoint, apiKey, model = resolveConnectionDefaults("", "", "", savedConfig{}, emptyEnv)
+	endpoint, apiKey, model = resolveConnectionDefaultsWith("", "", "", savedConfig{}, emptyEnv, false, false)
 	if endpoint != defaultLocalEndpointURL || apiKey != "" || model != "" {
 		t.Fatalf("expected local Ollama fallback, got %q %q %q", endpoint, apiKey, model)
 	}
