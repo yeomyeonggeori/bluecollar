@@ -305,7 +305,7 @@ func TestAgentKernelActionSchemaExposesTypedInitialTools(t *testing.T) {
 		t.Fatal("expected action request")
 	}
 	actionSchema := replyLanguageModel.requests[0].StructuredOutputSchema.Document
-	if !strings.Contains(actionSchema, `"toolName":{"enum":["schedule_create"]`) {
+	if !strings.Contains(actionSchema, `"name":"schedule_create"`) {
 		t.Fatalf("expected direct initial schedule_create in action schema, got %s", actionSchema)
 	}
 	if strings.Contains(actionSchema, toolcontract.AskInputToolName) {

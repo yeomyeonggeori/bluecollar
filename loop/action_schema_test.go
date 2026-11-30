@@ -1,9 +1,7 @@
 package loop
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"sort"
 	"strconv"
 	"testing"
@@ -28,9 +26,11 @@ func TestActionSchemasRecursivelyCloseEveryObject(t *testing.T) {
 		}`),
 	}}
 	schemaDocuments := map[string]string{
-		"agent action":      buildActionSchemaFromToolDefinitions(toolDefinitions, nil, true, true),
 		"terminal no tools": terminalNoToolsActionSchema(),
 		"recovery decision": recoveryDecisionSchema(),
+	}
+	for _, tool := range actionToolsForDefinitions(t, toolDefinitions, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: true, hasFailureDebt: true}) {
+		schemaDocuments["agent action tool "+tool.Function.Name] = string(tool.Function.Parameters)
 	}
 
 	for schemaName, schemaDocument := range schemaDocuments {
@@ -44,28 +44,8 @@ func TestActionSchemasRecursivelyCloseEveryObject(t *testing.T) {
 	}
 }
 
-const eightToolActionSchemaByteCeiling = 19050
-
-func TestActionSchemaSharedEnvelopeByteBudget(t *testing.T) {
-	toolDefinitions := eightToolCapabilityCatalogFixture(t)
-
-	schemaDocument := buildActionSchemaFromToolDefinitions(toolDefinitions, nil, true, false)
-
-	t.Logf("action schema byte length for an 8-tool catalog: %d", len(schemaDocument))
-	if len(schemaDocument) >= eightToolActionSchemaByteCeiling {
-		t.Fatalf("expected the deduplicated action schema to stay under %d bytes, got %d", eightToolActionSchemaByteCeiling, len(schemaDocument))
-	}
-	var compiledSchema jsonschema.Schema
-	if errorValue := json.Unmarshal([]byte(schemaDocument), &compiledSchema); errorValue != nil {
-		t.Fatalf("expected the action schema to parse with the santhosh jsonschema library, got %v", errorValue)
-	}
-	if _, errorValue := compiledSchema.Resolve(nil); errorValue != nil {
-		t.Fatalf("expected the action schema to resolve with the santhosh jsonschema library, got %v", errorValue)
-	}
-}
-
 func legacyRootOneOfFinalizerSchema(hasFailureDebt bool) string {
-	return mustMarshalStructuredSchema(map[string]any{"oneOf": []any{replyActionSchema(hasFailureDebt, nil, toolcontract.ToolDefinition{}), failActionSchema()}})
+	return mustMarshalStructuredSchema(map[string]any{"oneOf": []any{replyActionSchema(hasFailureDebt, toolcontract.ToolDefinition{}), failActionSchema()}})
 }
 
 func TestTerminalActionSchemasAreFlatAndSmallerThanTheLegacyRootOneOf(t *testing.T) {
@@ -133,43 +113,6 @@ func assertDocumentValidatesAgainstSchema(t *testing.T, schemaDocument string, i
 	}
 }
 
-func eightToolCapabilityCatalogFixture(t *testing.T) []toolcontract.ToolDefinition {
-	t.Helper()
-	document, errorValue := os.ReadFile("testdata/capability-tools.json")
-	if errorValue != nil {
-		t.Fatal(errorValue)
-	}
-	var catalog struct {
-		Tools []struct {
-			ModelName   string          `json:"modelName"`
-			Description string          `json:"description"`
-			InputSchema json.RawMessage `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	if errorValue := json.Unmarshal(document, &catalog); errorValue != nil {
-		t.Fatal(errorValue)
-	}
-	selectedToolNames := map[string]bool{
-		"task_add": true, "task_update": true, "message_send": true, "message_search": true,
-		"document_read": true, "image_read": true, "web_search": true, "person_list": true,
-	}
-	toolDefinitions := make([]toolcontract.ToolDefinition, 0, len(selectedToolNames))
-	for _, tool := range catalog.Tools {
-		if !selectedToolNames[tool.ModelName] {
-			continue
-		}
-		toolDefinitions = append(toolDefinitions, toolcontract.ToolDefinition{
-			Name:        tool.ModelName,
-			Description: tool.Description,
-			InputSchema: tool.InputSchema,
-		})
-	}
-	if len(toolDefinitions) != len(selectedToolNames) {
-		t.Fatalf("expected %d fixture tools, got %d", len(selectedToolNames), len(toolDefinitions))
-	}
-	return toolDefinitions
-}
-
 func assertEveryObjectSchemaIsClosed(t *testing.T, schemaValue any) {
 	t.Helper()
 	switch typedValue := schemaValue.(type) {
@@ -192,10 +135,12 @@ func TestAStrictActionSchemaRequiresEveryPropertyItDeclares(t *testing.T) {
 
 	for _, allowQualityCriteria := range []bool{false, true} {
 		for _, hasFailureDebt := range []bool{false, true} {
-			document := actionSchemaForToolSet(toolSet, nil, allowQualityCriteria, hasFailureDebt, true, true)
-			missing := propertiesMissingFromRequired(t, document)
-			if len(missing) > 0 {
-				t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (quality=%v debt=%v)", missing, allowQualityCriteria, hasFailureDebt)
+			tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: allowQualityCriteria, hasFailureDebt: hasFailureDebt})
+			for _, tool := range tools {
+				missing := propertiesMissingFromRequired(t, string(tool.Function.Parameters))
+				if len(missing) > 0 {
+					t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (tool=%s quality=%v debt=%v)", missing, tool.Function.Name, allowQualityCriteria, hasFailureDebt)
+				}
 			}
 		}
 	}
@@ -254,104 +199,9 @@ func asStrings(value any) []string {
 	return names
 }
 
-func TestFinishCanOnlyCiteEvidenceThatExists(t *testing.T) {
-	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
-
-	document := actionSchemaForToolSet(toolSet, []string{"obs-001", "obs-003"}, false, false, true, true)
-
-	var schema any
-	if errorValue := json.Unmarshal([]byte(document), &schema); errorValue != nil {
-		t.Fatal(errorValue)
-	}
-	allowed := completionEvidenceEnumInSchema(t, schema)
-	if len(allowed) != 2 || allowed[0] != "obs-001" || allowed[1] != "obs-003" {
-		t.Fatalf("a model that can name an observation the run never made will be refused every turn until the run dies, got %v", allowed)
-	}
-}
-
-func TestFinishCitesFreelyWhenThereIsNoEvidenceToName(t *testing.T) {
-	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
-
-	document := actionSchemaForToolSet(toolSet, nil, false, false, true, true)
-
-	var schema any
-	if errorValue := json.Unmarshal([]byte(document), &schema); errorValue != nil {
-		t.Fatal(errorValue)
-	}
-	if allowed := completionEvidenceEnumInSchema(t, schema); allowed != nil {
-		t.Fatalf("an empty enum is not a schema any model can satisfy, got %v", allowed)
-	}
-}
-
-func completionEvidenceEnumInSchema(t *testing.T, node any) []string {
-	t.Helper()
-	object, isObject := node.(map[string]any)
-	if !isObject {
-		list, isList := node.([]any)
-		if !isList {
-			return nil
-		}
-		for _, item := range list {
-			if found := completionEvidenceEnumInSchema(t, item); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	properties, hasProperties := object["properties"].(map[string]any)
-	if hasProperties {
-		if evidence, hasEvidence := properties["completionEvidenceIDs"].(map[string]any); hasEvidence {
-			items, hasItems := evidence["items"].(map[string]any)
-			if hasItems {
-				return stringSliceFromAny(items["enum"])
-			}
-		}
-	}
-	for _, child := range object {
-		if found := completionEvidenceEnumInSchema(t, child); found != nil {
-			return found
-		}
-	}
-	return nil
-}
-
-func TestAContinueVariantAsksOnlyForWhatTheLoopReads(t *testing.T) {
-	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
-	var schema struct {
-		OneOf []struct {
-			Properties map[string]json.RawMessage `json:"properties"`
-			Required   []string                   `json:"required"`
-		} `json:"oneOf"`
-	}
-	if json.Unmarshal([]byte(ActionSchemaForToolSet(toolSet, false, false)), &schema) != nil {
-		t.Fatal("the action schema is not JSON")
-	}
-
-	readByTheLoop := map[string]bool{
-		"action": true, "toolName": true, "toolInput": true,
-		"message":              true,
-		"goalStatus":           true,
-		"goalSatisfied":        true,
-		"hasRemainingWork":     true,
-		"executionStateUpdate": true,
-	}
-	for _, variant := range schema.OneOf {
-		if !bytes.Contains(variant.Properties["action"], []byte(`"continue"`)) {
-			continue
-		}
-		for _, field := range variant.Required {
-			if !readByTheLoop[field] {
-				t.Fatalf("a continue call must fill in %q and nothing in this package reads it, so every step of every task writes it and throws it away", field)
-			}
-		}
-		return
-	}
-	t.Fatal("no continue variant in the schema")
-}
-
 func TestAFinishHasOnePlaceForTheReply(t *testing.T) {
 	schemas := map[string]map[string]any{
-		"reply":    replyActionSchema(false, nil, toolcontract.ToolDefinition{}),
+		"reply":    replyActionSchema(false, toolcontract.ToolDefinition{}),
 		"terminal": terminalActionUnifiedSchema(false),
 	}
 	for name, schema := range schemas {

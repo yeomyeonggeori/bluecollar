@@ -109,7 +109,7 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		contextBuilder.runtimeContext(contextInput),
 		contextBuilder.artifactManifestContext(contextInput.ArtifactManifest),
 	}), "\n\n"))
-	userMessage := userMessageFromPromptAndParts(request.Prompt, request.InputParts)
+	userMessage := userMessageFromPromptAndParts(request.PromptAsBriefed(), request.InputParts)
 	changingText := contextBuilder.BuildNativeStepContext(contextInput)
 	imageMessage := toolResultImageContextMessage(observations)
 	return staticSystem, userMessage, changingText, imageMessage

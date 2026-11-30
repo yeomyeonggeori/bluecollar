@@ -33,8 +33,10 @@ func TestThePromptNeverNamesTheMachineryThatAssemblesIt(t *testing.T) {
 func modelFacingPromptStrings() map[string]string {
 	promptStrings := map[string]string{}
 	for stateName, state := range promptStatesReachingTheModel() {
-		request := buildAgentActionRequest(state, true, false)
-		promptStrings[stateName+" action schema"] = string(request.StructuredOutputSchema.Document)
+		request, _ := nativeAgentActionRequest(state)
+		for _, tool := range request.Tools {
+			promptStrings[stateName+" action tool "+tool.Function.Name] = tool.Function.Description + string(tool.Function.Parameters)
+		}
 		for index, message := range request.Messages {
 			promptStrings[stateName+" message "+strconv.Itoa(index)] = message.Content
 		}

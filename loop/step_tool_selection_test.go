@@ -37,21 +37,21 @@ func TestConsecutiveIterationsOfOneStepSendTheSameInstructionAndToolCatalog(t *t
 	state := buildInitialAgentTaskState(request, TurnOptions{}, "task-step-1")
 
 	firstIteration := services.runner.requestForStep(context.Background(), request, &state)
-	firstPrompt := buildAgentActionRequest(services.runner.actionStateForIteration(firstIteration, state, false), true, false)
+	firstPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(firstIteration, state, false))
 
 	state.Observations = append(state.Observations, newContentObservation("obs-001", "continue", "deal_update", "moved the deal"))
 	state.IterationCount = 1
 	state.ToolCallCount = 1
 	secondIteration := services.runner.requestForStep(context.Background(), request, &state)
-	secondPrompt := buildAgentActionRequest(services.runner.actionStateForIteration(secondIteration, state, false), true, false)
+	secondPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(secondIteration, state, false))
 
 	if firstPrompt.Messages[0].Content != secondPrompt.Messages[0].Content {
 		t.Fatalf("expected a byte-identical system instruction within one step.\nfirst:\n%s\nsecond:\n%s", firstPrompt.Messages[0].Content, secondPrompt.Messages[0].Content)
 	}
-	firstCatalog := buildAgentToolDescription(modelCallableToolSet(firstIteration.ToolSet, false))
-	secondCatalog := buildAgentToolDescription(modelCallableToolSet(secondIteration.ToolSet, false))
+	firstCatalog := actionToolsDocument(t, firstPrompt.Tools)
+	secondCatalog := actionToolsDocument(t, secondPrompt.Tools)
 	if firstCatalog != secondCatalog {
-		t.Fatalf("expected a byte-identical tool catalog within one step.\nfirst:\n%s\nsecond:\n%s", firstCatalog, secondCatalog)
+		t.Fatalf("expected byte-identical action tools within one step.\nfirst:\n%s\nsecond:\n%s", firstCatalog, secondCatalog)
 	}
 	if firstPrompt.Messages[1].Content != secondPrompt.Messages[1].Content {
 		t.Fatalf("expected a byte-identical unchanging context within one step.\nfirst:\n%s\nsecond:\n%s", firstPrompt.Messages[1].Content, secondPrompt.Messages[1].Content)

@@ -26,35 +26,21 @@ func toolSetDeliveringFiles(t *testing.T) *toolcontract.ToolSet {
 	return toolSet
 }
 
-type attachmentDescribingSchema struct {
-	OneOf []struct {
-		Properties map[string]struct {
-			Items struct {
-				Properties map[string]struct {
-					Description string `json:"description"`
-				} `json:"properties"`
-			} `json:"items"`
-		} `json:"properties"`
-	} `json:"oneOf"`
-}
-
-func replyAttachmentPathDescription(t *testing.T, schemaDocument string) string {
+func replyAttachmentPathDescription(t *testing.T, toolSet *toolcontract.ToolSet) string {
 	t.Helper()
-	var schema attachmentDescribingSchema
-	if json.Unmarshal([]byte(schemaDocument), &schema) != nil {
-		t.Fatal("the action schema is not JSON")
+	tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)})
+	replyProperties := mapFromAny(actionToolParameters(t, tools, "reply")["properties"])
+	attachmentItems := mapFromAny(mapFromAny(replyProperties["attachments"])["items"])
+	pathSchema := mapFromAny(mapFromAny(attachmentItems["properties"])["path"])
+	description, isText := pathSchema["description"].(string)
+	if !isText {
+		t.Fatalf("expected the reply's attachment path to be described, got %+v", replyProperties)
 	}
-	for _, variant := range schema.OneOf {
-		if attachments, hasAttachments := variant.Properties["attachments"]; hasAttachments {
-			return attachments.Items.Properties["path"].Description
-		}
-	}
-	t.Fatal("expected a reply variant carrying attachments")
-	return ""
+	return description
 }
 
 func TestAReplysAttachmentPathMeansWhatTheDeliveringToolSaysItMeans(t *testing.T) {
-	description := replyAttachmentPathDescription(t, ActionSchemaForToolSet(toolSetDeliveringFiles(t), false, false))
+	description := replyAttachmentPathDescription(t, toolSetDeliveringFiles(t))
 
 	if description != deliveringToolPathMeaning {
 		t.Fatalf("a reply's attachment is delivered by %s, so its path must be described the way that tool describes it, got %q", toolcontract.FileDeliverToolName, description)

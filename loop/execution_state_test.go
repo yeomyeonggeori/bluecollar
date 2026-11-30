@@ -25,8 +25,8 @@ func TestBuildAgentActionRequestIncludesExecutionStateAndTerminalTail(t *testing
 		Observations: []turnObservation{terminalFailureObservation("obs-001", "tmp/deck", "NAME=deck build.sh", longTerminalOutput("Error: presentation.md not found"))},
 	}
 
-	request := BuildAgentActionRequest(state)
-	body := messagesText(request.Messages)
+	request := nativeAgentActionRequestFor(t, state)
+	body := joinChatMessageContent(request.Messages)
 
 	if !strings.Contains(body, "Compact ExecutionState") || !strings.Contains(body, "build cannot see presentation.md") {
 		t.Fatalf("expected execution state in prompt, got %s", body)
@@ -196,22 +196,4 @@ func messagesText(messages []model.Message) string {
 		parts = append(parts, message.Content)
 	}
 	return strings.Join(parts, "\n")
-}
-
-func TestExecutionStateSchemaIsPresentOnToolCalls(t *testing.T) {
-	schemaDocument := buildActionSchemaFromToolDefinitions([]toolcontract.ToolDefinition{{Name: "bash"}}, nil, false, false)
-	var schema struct {
-		OneOf []map[string]any `json:"oneOf"`
-	}
-	if errorValue := json.Unmarshal([]byte(schemaDocument), &schema); errorValue != nil {
-		t.Fatal(errorValue)
-	}
-	for _, variant := range schema.OneOf {
-		properties := mapFromAny(variant["properties"])
-		if action := mapFromAny(properties["action"]); containsString(stringSliceFromAny(action["enum"]), "continue") {
-			if _, exists := properties["executionStateUpdate"]; !exists {
-				t.Fatalf("expected executionStateUpdate on continue schema: %s", schemaDocument)
-			}
-		}
-	}
 }

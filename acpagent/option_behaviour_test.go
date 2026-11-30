@@ -175,11 +175,12 @@ func TestAHandedBackLedgerReplaysIntoTheRunTheHostNamed(t *testing.T) {
 	}
 }
 
-func TestAMidTurnCheckpointReachesAStandardClientAsAThoughtChunk(t *testing.T) {
+func TestAProgressNoteReachesAStandardClientAsAThoughtChunk(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	languageModel := &scriptedLanguageModel{level: "medium", contents: []string{
-		`{"action":"continue","toolName":"note_write","toolInput":{"text":"회의록"},"message":"노트를 남기는 중입니다"}`,
-		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":false,"message":"노트를 남기는 중입니다"}`,
+		`{"action":"continue","toolName":"note_write","toolInput":{"text":"회의록"}}`,
+		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-002"]}`,
 	}}
 	client := &recordingHost{}
 
@@ -188,12 +189,15 @@ func TestAMidTurnCheckpointReachesAStandardClientAsAThoughtChunk(t *testing.T) {
 		t.Fatalf("session/prompt: %v", errorValue)
 	}
 
-	checkpoints := checkpointChunksOf(client.keptUpdates())
-	if len(checkpoints) != 1 || checkpoints[0].Content.Text == nil || checkpoints[0].Content.Text.Text != "노트를 남기는 중입니다" {
-		t.Fatalf("the checkpoint's words have to arrive as a thought chunk marked in _meta, got %+v", checkpoints)
+	notes := checkpointChunksOf(client.keptUpdates())
+	if len(notes) != 1 || notes[0].Content.Text == nil || notes[0].Content.Text.Text != "노트를 남기는 중입니다" {
+		t.Fatalf("the note's words have to arrive as a thought chunk marked in _meta, got %+v", notes)
 	}
 	if client.agentMessage != "" {
-		t.Fatalf("a checkpoint is not the answer, so it must not join the message the client renders as the reply, got %q", client.agentMessage)
+		t.Fatalf("a progress note is not the answer, so it must not join the message the client renders as the reply, got %q", client.agentMessage)
+	}
+	if len(hostCalls) != 1 {
+		t.Fatalf("the tool the note announced has to run after it, got %d calls", len(hostCalls))
 	}
 }
 

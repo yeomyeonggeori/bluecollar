@@ -142,7 +142,7 @@ func (agentTurnRunner *AgentTurnRunner) sendReply(ctx context.Context, taskRunID
 	if request.CheckpointSender == nil {
 		return agentTurnRunner.recordReplyReceipt(taskRunID, state, replyReceipt{Status: replyStatusNotDelivered, Reason: "missing_sender", Detail: "this run has no reply channel, so the words stayed here", Message: message, AttachmentCount: len(attachments)})
 	}
-	if !checkpointMessageAllowed(message, state.Observations) {
+	if !progressReplyAllowed(message, state.Observations) {
 		return agentTurnRunner.recordReplyReceipt(taskRunID, state, replyReceipt{Status: replyStatusNotDelivered, Reason: "rate_limited_or_duplicate", Detail: "this task has already sent its progress updates, or this one repeats one of them", Message: message, AttachmentCount: len(attachments)})
 	}
 	message = agentTurnRunner.prepareFinishMessageForPlatform(ctx, request, message)

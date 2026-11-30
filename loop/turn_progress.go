@@ -23,7 +23,6 @@ type TurnProgress struct {
 	Goal                          string                `json:"goal"`
 	CompletedSteps                []ProgressObservation `json:"completedSteps,omitempty"`
 	FailedOrBlockedSteps          []ProgressObservation `json:"failedOrBlockedSteps,omitempty"`
-	CheckpointMessages            []string              `json:"checkpointMessages,omitempty"`
 	RecentFiles                   []ProgressFileContext `json:"recentFiles,omitempty"`
 	LastSuccessfulObservationID   string                `json:"lastSuccessfulObservationID,omitempty"`
 	LastSuccessfulObservationTool string                `json:"lastSuccessfulObservationTool,omitempty"`
@@ -100,7 +99,6 @@ func buildTurnProgress(observations []turnObservation) TurnProgress {
 		Goal:          "Answer the current user request.",
 		RemainingWork: "Continue from the latest observation and complete the user's request.",
 	}
-	progress.CheckpointMessages = checkpointMessages(observations)
 	for _, observation := range compactProgressObservations(observations) {
 		if observation.Status == "success" {
 			progress.CompletedSteps = append(progress.CompletedSteps, observation)
@@ -125,24 +123,10 @@ func buildTurnProgress(observations []turnObservation) TurnProgress {
 	return progress
 }
 
-func checkpointMessages(observations []turnObservation) []string {
-	messages := []string{}
-	for _, observation := range observations {
-		if observation.Action != "checkpoint" {
-			continue
-		}
-		message := strings.TrimSpace(checkpointObservationMessage(observation))
-		if message != "" {
-			messages = append(messages, message)
-		}
-	}
-	return messages
-}
-
 func compactProgressObservations(observations []turnObservation) []ProgressObservation {
 	compactedObservations := []ProgressObservation{}
 	for _, observation := range observations {
-		if observation.Action == "checkpoint" || observation.Action == "recovery_guidance" {
+		if observation.Action == "recovery_guidance" {
 			continue
 		}
 		progressObservation := summarizeObservation(observation)

@@ -779,15 +779,15 @@ func TestRequestForStepNarrowsActionPaletteAtNinetyTwoPercentElapsed(t *testing.
 		t.Fatalf("expected the delivery-required tool retained at the narrow_palette stage, got %v", narrowedToolNames)
 	}
 
-	actionSchema := ActionSchemaForToolSet(afterNarrowing.ToolSet, false, false)
-	if !strings.Contains(actionSchema, `"enum":["reply"]`) {
-		t.Fatalf("expected the reply action to remain available at the narrow_palette stage, got %s", actionSchema)
+	actionTools := actionToolsForToolSet(t, afterNarrowing.ToolSet, actionMenu{canReply: true, canFail: true})
+	if !hasActionTool(actionTools, "reply") {
+		t.Fatalf("expected the reply action to remain available at the narrow_palette stage, got %s", actionToolsDocument(t, actionTools))
 	}
-	if !strings.Contains(actionSchema, `"enum":["fail"]`) {
-		t.Fatalf("expected the fail action to remain available at the narrow_palette stage, got %s", actionSchema)
+	if !hasActionTool(actionTools, "fail") {
+		t.Fatalf("expected the fail action to remain available at the narrow_palette stage, got %s", actionToolsDocument(t, actionTools))
 	}
-	if strings.Contains(actionSchema, `"file_read"`) {
-		t.Fatalf("expected no continue variant for the dropped exploration tool, got %s", actionSchema)
+	if hasActionTool(actionTools, "file_read") {
+		t.Fatalf("expected no tool for the dropped exploration tool, got %s", actionToolsDocument(t, actionTools))
 	}
 }
 

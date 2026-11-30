@@ -90,11 +90,7 @@ func TestBuildAgentActionChatRequestExposesDirectToolsAndTerminalControls(t *tes
 		Temperature: &temperature,
 		MaxTokens:   &maxTokens,
 	}
-	structuredRequest := BuildAgentActionRequest(state)
-	chatRequest, isRepresentable := buildAgentActionChatCompletionRequest(structuredRequest, nil)
-	if !isRepresentable {
-		t.Fatal("expected text action request to be representable as chat")
-	}
+	chatRequest := nativeAgentActionRequestFor(t, state)
 	if len(chatRequest.Tools) != 4 {
 		t.Fatalf("expected one callable tool and three terminal controls, got %+v", chatRequest.Tools)
 	}
@@ -116,8 +112,8 @@ func TestBuildAgentActionChatRequestExposesDirectToolsAndTerminalControls(t *tes
 	if !chatRequest.ParallelToolCalls {
 		t.Fatal("expected parallel native tool calls to be enabled")
 	}
-	if chatRequest.GenerationOptions != structuredRequest.GenerationOptions {
-		t.Fatalf("expected native chat generation options to reuse structured request options, got %+v and %+v", chatRequest.GenerationOptions, structuredRequest.GenerationOptions)
+	if chatRequest.GenerationOptions != state.Options.GenerationOptions {
+		t.Fatalf("expected native chat generation options to reuse the turn options, got %+v and %+v", chatRequest.GenerationOptions, state.Options.GenerationOptions)
 	}
 	if chatRequest.GenerationOptions.Seed == nil || *chatRequest.GenerationOptions.Seed != seed {
 		t.Fatalf("expected native chat seed to be preserved, got %+v", chatRequest.GenerationOptions)
@@ -133,20 +129,10 @@ func TestBuildAgentActionChatRequestExposesDirectToolsAndTerminalControls(t *tes
 	}
 }
 
-func TestBuildAgentActionRequestKeepsTextToolCatalogForStructuredFallback(t *testing.T) {
-	request := BuildAgentActionRequest(nativeAgentActionTestState())
-	if !strings.Contains(joinMessageContent(request.Messages), "Available tool catalog") {
-		t.Fatalf("expected structured request to retain textual tool catalog, got %s", joinMessageContent(request.Messages))
-	}
+func TestAnActionStepLeavesTheOutputBudgetUnset(t *testing.T) {
+	request := nativeAgentActionRequestFor(t, nativeAgentActionTestState())
 	if request.GenerationOptions.MaxTokens != nil {
 		t.Fatalf("an action step must leave the output budget unset, got %+v", request.GenerationOptions)
-	}
-	chatRequest, isRepresentable := buildAgentActionChatCompletionRequest(request, nil)
-	if !isRepresentable {
-		t.Fatal("expected action request to be representable as chat")
-	}
-	if chatRequest.GenerationOptions != request.GenerationOptions {
-		t.Fatalf("expected structured and native action output budgets to match, got %+v and %+v", request.GenerationOptions, chatRequest.GenerationOptions)
 	}
 }
 
@@ -667,16 +653,16 @@ func TestDecideAgentActionNativeChatPropagatesProviderErrorAndCancellation(t *te
 	}
 }
 
-func TestDecideAgentActionUsesStructuredProviderWithoutChatCapability(t *testing.T) {
+func TestDecideAgentActionNamesAProviderWithoutChatCompletion(t *testing.T) {
 	provider := structuredOnlyAgentActionLanguageModel{
 		response: model.StructuredResponse{Content: `{"action":"reply","final":true,"message":"done"}`},
 	}
-	action, errorValue := DecideAgentAction(context.Background(), &provider, agentTaskState{})
-	if errorValue != nil || action.Action != "finish" {
-		t.Fatalf("expected structured action fallback for provider without chat, got %+v, %v", action, errorValue)
+	_, errorValue := DecideAgentAction(context.Background(), &provider, agentTaskState{})
+	if errorValue == nil || !strings.Contains(errorValue.Error(), "structuredOnlyAgentActionLanguageModel") {
+		t.Fatalf("a provider that cannot be offered tools has to be named when the action cannot be chosen, got %v", errorValue)
 	}
-	if provider.structuredCalls != 1 {
-		t.Fatalf("expected one structured call, got %d", provider.structuredCalls)
+	if provider.structuredCalls != 0 {
+		t.Fatalf("expected no structured call, got %d", provider.structuredCalls)
 	}
 }
 
@@ -884,13 +870,10 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 		}},
 	}
 
-	request := BuildAgentActionRequest(state)
+	request := nativeAgentActionRequestFor(t, state)
 
-	if request.StructuredOutputSchema.Name != "bluecollar_agent_turn_action" {
-		t.Fatalf("expected agent action schema name, got %q", request.StructuredOutputSchema.Name)
-	}
-	if !request.StructuredOutputSchema.IsStrictlyEnforced {
-		t.Fatal("expected agent action schema to be strictly enforced")
+	if request.SchemaName != "bluecollar_agent_turn_action" {
+		t.Fatalf("expected agent action schema name, got %q", request.SchemaName)
 	}
 	if request.GenerationOptions.Seed == nil || *request.GenerationOptions.Seed != seed {
 		t.Fatalf("expected seed to be preserved, got %+v", request.GenerationOptions)
@@ -898,65 +881,38 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	if request.GenerationOptions.Temperature == nil || *request.GenerationOptions.Temperature != temperature {
 		t.Fatalf("expected temperature to be preserved, got %+v", request.GenerationOptions)
 	}
-	var schemaDocument struct {
-		OneOf []map[string]any `json:"oneOf"`
-	}
-	if errorValue := json.Unmarshal([]byte(request.StructuredOutputSchema.Document), &schemaDocument); errorValue != nil {
-		t.Fatalf("expected action schema JSON: %v", errorValue)
-	}
-	if len(schemaDocument.OneOf) == 0 {
-		t.Fatal("expected action schema oneOf variants")
-	}
-	for _, variant := range schemaDocument.OneOf {
-		properties := mapFromAny(variant["properties"])
-		actionValues := stringSliceFromAny(mapFromAny(properties["action"])["enum"])
-		if len(actionValues) != 1 {
-			t.Fatalf("expected one action discriminator per variant, got %+v", actionValues)
-		}
-		if actionValues[0] != "continue" {
-			continue
-		}
-		toolNameValues := stringSliceFromAny(mapFromAny(properties["toolName"])["enum"])
-		if len(toolNameValues) != 1 {
-			t.Fatalf("expected one toolName discriminator per continue variant, got %+v", toolNameValues)
+	toolsDocument := actionToolsDocument(t, request.Tools)
+	for _, legacyName := range []string{"call_tool", "final_reply", "finalReply", "tool.request", "continue"} {
+		if hasActionTool(request.Tools, legacyName) {
+			t.Fatalf("expected model-facing tools to omit the legacy action %q, got %s", legacyName, toolsDocument)
 		}
 	}
-	if !strings.Contains(request.StructuredOutputSchema.Document, `"action":{"enum":["continue"]`) {
-		t.Fatalf("expected continue action variant, got %s", request.StructuredOutputSchema.Document)
+	if !hasActionTool(request.Tools, toolcontract.BashToolName) {
+		t.Fatalf("expected the kernel tool to be offered, got %s", toolsDocument)
 	}
-	if strings.Contains(request.StructuredOutputSchema.Document, `"call_tool"`) || strings.Contains(request.StructuredOutputSchema.Document, `"final_reply"`) || strings.Contains(request.StructuredOutputSchema.Document, `"finalReply"`) {
-		t.Fatalf("expected model-facing schema to omit legacy action aliases, got %s", request.StructuredOutputSchema.Document)
+	if !hasActionTool(request.Tools, "task_update") {
+		t.Fatalf("expected selected domain operation to remain among the model-facing tools, got %s", toolsDocument)
 	}
-	if !strings.Contains(request.StructuredOutputSchema.Document, `"toolName":{"enum":["bash"]`) {
-		t.Fatalf("expected kernel toolName enum to be preserved, got %s", request.StructuredOutputSchema.Document)
+	for _, omittedField := range []string{"nextStepPlan", "requestTools", "finishMessage", "require_capabilities"} {
+		if strings.Contains(toolsDocument, `"`+omittedField+`"`) {
+			t.Fatalf("expected model-facing tools to omit %s, got %s", omittedField, toolsDocument)
+		}
 	}
-	if !strings.Contains(request.StructuredOutputSchema.Document, `"toolName":{"enum":["task_update"]`) {
-		t.Fatalf("expected selected domain operation to remain in the model-facing schema, got %s", request.StructuredOutputSchema.Document)
-	}
-	if !strings.Contains(request.StructuredOutputSchema.Document, `"toolInput"`) {
-		t.Fatalf("expected toolInput to be preserved, got %s", request.StructuredOutputSchema.Document)
-	}
-	if strings.Contains(request.StructuredOutputSchema.Document, `"nextStepPlan"`) {
-		t.Fatalf("expected continue action to omit nextStepPlan, got %s", request.StructuredOutputSchema.Document)
-	}
-	if strings.Contains(request.StructuredOutputSchema.Document, `"requestTools"`) {
-		t.Fatalf("expected continue action to omit requestTools, got %s", request.StructuredOutputSchema.Document)
-	}
-	finishVariant := actionSchemaVariant(t, request.StructuredOutputSchema.Document, "reply")
-	requiredFields := stringSliceFromAny(finishVariant["required"])
-	for _, fieldName := range []string{"message", "completionEvidenceIDs", "qualityReview"} {
+	replyParameters := actionToolParameters(t, request.Tools, "reply")
+	requiredFields := stringSliceFromAny(replyParameters["required"])
+	for _, fieldName := range []string{"message", "qualityReview"} {
 		if !containsString(requiredFields, fieldName) {
-			t.Fatalf("expected finish schema to require %s, got %+v", fieldName, requiredFields)
+			t.Fatalf("expected reply to require %s, got %+v", fieldName, requiredFields)
 		}
 	}
 	if !containsString(requiredFields, "executionStateUpdate") {
 		t.Fatalf("strict structured output rejects a schema whose required list omits a declared property, got %+v", requiredFields)
 	}
-	finishProperties := mapFromAny(finishVariant["properties"])
-	if !containsString(stringSliceFromAny(mapFromAny(finishProperties["executionStateUpdate"])["type"]), "null") {
+	replyProperties := mapFromAny(replyParameters["properties"])
+	if !containsString(stringSliceFromAny(mapFromAny(replyProperties["executionStateUpdate"])["type"]), "null") {
 		t.Fatal("a terminal action still need not carry an execution state update, which strict output expresses as nullable rather than absent")
 	}
-	qualityReviewItems := mapFromAny(mapFromAny(finishProperties["qualityReview"])["items"])
+	qualityReviewItems := mapFromAny(mapFromAny(replyProperties["qualityReview"])["items"])
 	if qualityReviewItems["additionalProperties"] != false {
 		t.Fatalf("expected quality review items to reject undeclared fields, got %+v", qualityReviewItems)
 	}
@@ -967,16 +923,7 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	if _, isPresent := qualityReviewProperties["evidence"]; isPresent {
 		t.Fatalf("expected quality review items to omit legacy evidence, got %+v", qualityReviewProperties)
 	}
-	if strings.Contains(request.StructuredOutputSchema.Document, `"finishMessage"`) {
-		t.Fatalf("expected model-facing schema to omit legacy finishMessage, got %s", request.StructuredOutputSchema.Document)
-	}
-	if strings.Contains(request.StructuredOutputSchema.Document, `"action":{"enum":["tool.request"]`) {
-		t.Fatalf("expected tool.request action to stay hidden, got %s", request.StructuredOutputSchema.Document)
-	}
-	if strings.Contains(request.StructuredOutputSchema.Document, "require_capabilities") {
-		t.Fatalf("expected model-facing schema to omit require_capabilities, got %s", request.StructuredOutputSchema.Document)
-	}
-	if !messagesContain(request.Messages, "This conversation so far") {
+	if !strings.Contains(joinChatMessageContent(request.Messages), "This conversation so far") {
 		t.Fatalf("expected visible context in model messages, got %+v", request.Messages)
 	}
 }
@@ -990,35 +937,33 @@ func TestBuildAgentActionRequestPreservesTypedInteractionTool(t *testing.T) {
 		return testToolSuccess("waiting"), nil
 	})
 
-	request := BuildAgentActionRequest(agentTaskState{Request: AgentTurnRequest{ToolSet: toolSet}})
+	tools := actionToolsForState(t, agentTaskState{Request: AgentTurnRequest{ToolSet: toolSet}})
 
-	if !strings.Contains(request.StructuredOutputSchema.Document, `"toolName":{"enum":["ask_input"]`) {
-		t.Fatalf("expected typed ask_input exposure to remain in the action schema, got %s", request.StructuredOutputSchema.Document)
+	if !hasActionTool(tools, toolcontract.AskInputToolName) {
+		t.Fatalf("expected typed ask_input exposure to remain among the action tools, got %s", actionToolsDocument(t, tools))
 	}
 }
 
 func TestDirectActionSchemaPreservesToolRequiredFields(t *testing.T) {
-	schemaDocument := buildActionSchemaFromToolDefinitions([]toolcontract.ToolDefinition{{
+	tools := actionToolsForDefinitions(t, []toolcontract.ToolDefinition{{
 		Name:        "calendar_add",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}`),
-	}}, nil, false, false, false)
+	}}, actionMenu{})
 
-	continueVariant := actionSchemaVariant(t, schemaDocument, "continue")
-	properties := mapFromAny(continueVariant["properties"])
-	toolInput := mapFromAny(properties["toolInput"])
+	toolInput := actionToolParameters(t, tools, "calendar_add")
 	requiredFields := stringSliceFromAny(toolInput["required"])
 	if !containsString(requiredFields, "title") {
-		t.Fatalf("expected direct tool input fields to stay required, got %+v in %s", requiredFields, schemaDocument)
+		t.Fatalf("expected direct tool input fields to stay required, got %+v in %s", requiredFields, actionToolsDocument(t, tools))
 	}
 }
 
 func TestActionSchemaOmitsToolsWithoutAnObjectInputSchema(t *testing.T) {
-	schemaDocument := buildActionSchemaFromToolDefinitions([]toolcontract.ToolDefinition{
+	schemaDocument := actionToolsDocument(t, actionToolsForDefinitions(t, []toolcontract.ToolDefinition{
 		{Name: "missing_schema"},
 		{Name: "invalid_schema", InputSchema: json.RawMessage(`{"type":`)},
 		{Name: "scalar_schema", InputSchema: json.RawMessage(`{"type":"string"}`)},
 		{Name: "valid_schema", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`)},
-	}, nil, false, false, false)
+	}, actionMenu{}))
 
 	if strings.Contains(schemaDocument, "missing_schema") {
 		t.Fatalf("expected missing schema tool to be omitted, got %s", schemaDocument)
@@ -1035,14 +980,13 @@ func TestActionSchemaOmitsToolsWithoutAnObjectInputSchema(t *testing.T) {
 }
 
 func TestActionSchemaPreservesRequiredFieldsOnArrayOfNestedObjects(t *testing.T) {
-	schemaDocument := buildActionSchemaFromToolDefinitions([]toolcontract.ToolDefinition{{
+	tools := actionToolsForDefinitions(t, []toolcontract.ToolDefinition{{
 		Name:        "calendar_add",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},"required":["items"]}`),
-	}}, nil, false, false, false)
+	}}, actionMenu{})
+	schemaDocument := actionToolsDocument(t, tools)
 
-	continueVariant := actionSchemaVariant(t, schemaDocument, "continue")
-	properties := mapFromAny(continueVariant["properties"])
-	toolInput := mapFromAny(properties["toolInput"])
+	toolInput := actionToolParameters(t, tools, "calendar_add")
 	topLevelRequired := stringSliceFromAny(toolInput["required"])
 	if !containsString(topLevelRequired, "items") {
 		t.Fatalf("expected top-level required to include items, got %+v in %s", topLevelRequired, schemaDocument)
@@ -1072,13 +1016,13 @@ func TestBuildAgentActionRequestGenerationOptionsDoNotChangeSchema(t *testing.T)
 	seededState := state
 	seededState.Options.GenerationOptions = model.GenerationOptions{Seed: &seed, Temperature: &temperature}
 
-	request := BuildAgentActionRequest(state)
-	seededRequest := BuildAgentActionRequest(seededState)
+	request := nativeAgentActionRequestFor(t, state)
+	seededRequest := nativeAgentActionRequestFor(t, seededState)
 
-	if request.StructuredOutputSchema.Document != seededRequest.StructuredOutputSchema.Document {
-		t.Fatalf("expected generation options not to change schema document\nwithout=%s\nwith=%s", request.StructuredOutputSchema.Document, seededRequest.StructuredOutputSchema.Document)
+	if actionToolsDocument(t, request.Tools) != actionToolsDocument(t, seededRequest.Tools) {
+		t.Fatalf("expected generation options not to change the action tools\nwithout=%s\nwith=%s", actionToolsDocument(t, request.Tools), actionToolsDocument(t, seededRequest.Tools))
 	}
-	if request.StructuredOutputSchema.Name != seededRequest.StructuredOutputSchema.Name {
+	if request.SchemaName != seededRequest.SchemaName {
 		t.Fatalf("expected generation options not to change schema name")
 	}
 }
@@ -1524,9 +1468,9 @@ func TestAResultCarriedNativelyIsNotAlsoRetoldInTheSystemSection(t *testing.T) {
 
 func nativeAgentActionRequestFor(t *testing.T, state agentTaskState) model.ChatCompletionRequest {
 	t.Helper()
-	request, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("expected native action request")
+	request, errorValue := nativeAgentActionRequest(state)
+	if errorValue != nil {
+		t.Fatalf("expected native action request: %v", errorValue)
 	}
 	return request
 }
@@ -1644,10 +1588,7 @@ func TestNativeActionRequestOmitsDuplicateKnownFileContext(t *testing.T) {
 	}
 	state.Observations = []turnObservation{fileObservation}
 
-	request, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("expected native request to be representable")
-	}
+	request := nativeAgentActionRequestFor(t, state)
 	for _, message := range request.Messages {
 		if strings.Contains(message.Content, "Known file context.") {
 			t.Fatalf("expected native request to omit duplicate known file context, got %q", message.Content)
@@ -1663,10 +1604,7 @@ func TestNativeActionRequestOmitsDuplicateKnownFileContext(t *testing.T) {
 
 func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.T) {
 	state := nativeAgentActionTestState()
-	stepZero, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("expected step zero request to be representable")
-	}
+	stepZero := nativeAgentActionRequestFor(t, state)
 	if len(stepZero.Messages) != 2 || stepZero.Messages[0].Role != "system" || stepZero.Messages[1].Role != "user" {
 		t.Fatalf("expected step zero to have [system, user], got %+v", stepZero.Messages)
 	}
@@ -1676,20 +1614,14 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	state.Observations = []turnObservation{firstObservation}
 	state.IterationCount = 1
 	state.ToolCallCount = 1
-	stepOne, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("expected step one request to be representable")
-	}
+	stepOne := nativeAgentActionRequestFor(t, state)
 
 	secondObservation := newContentObservation("obs-002", "continue", toolcontract.BashToolName, "world")
 	secondObservation.ToolInput = json.RawMessage(`{"command":"echo world"}`)
 	state.Observations = append(state.Observations, secondObservation)
 	state.IterationCount = 2
 	state.ToolCallCount = 2
-	stepTwo, isRepresentable := nativeAgentActionRequest(state)
-	if !isRepresentable {
-		t.Fatal("expected step two request to be representable")
-	}
+	stepTwo := nativeAgentActionRequestFor(t, state)
 
 	stepZeroTools, _ := json.Marshal(stepZero.Tools)
 	stepOneTools, _ := json.Marshal(stepOne.Tools)
@@ -1730,10 +1662,9 @@ func TestATranscriptEntryWithNoReasoningCarriesNone(t *testing.T) {
 
 func TestEveryNativeActionCarriesAReasoningSlot(t *testing.T) {
 	toolSet := toolcontract.NewToolSet([]string{toolcontract.BashToolName})
-	schemaDocument := ActionSchemaForToolSet(toolSet, false, false)
-	tools, errorValue := nativeAgentActionTools(schemaDocument)
-	if errorValue != nil || len(tools) == 0 {
-		t.Fatalf("tools: %v (%d)", errorValue, len(tools))
+	tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true})
+	if len(tools) == 0 {
+		t.Fatal("expected action tools")
 	}
 	for _, tool := range tools {
 		parameters, _ := json.Marshal(tool.Function.Parameters)
@@ -1864,10 +1795,10 @@ func TestRestoreBringsBackTheRepliesAlreadySent(t *testing.T) {
 	if len(state.Observations) != 2 {
 		t.Fatalf("expected both reply receipts to come back, got %+v", state.Observations)
 	}
-	if sentMessage, wasSent := midTaskMessageSent(state.Observations[0]); !wasSent || sentMessage != "초안을 먼저 보냅니다." {
+	if sentMessage, wasSent := deliveredReplyMessage(state.Observations[0]); !wasSent || sentMessage != "초안을 먼저 보냅니다." {
 		t.Fatalf("expected the delivered reply to be recognizable after restore, got %q", sentMessage)
 	}
-	if _, wasSent := midTaskMessageSent(state.Observations[1]); wasSent {
+	if _, wasSent := deliveredReplyMessage(state.Observations[1]); wasSent {
 		t.Fatal("expected an undelivered reply not to count as a message the requester saw")
 	}
 	if len(state.DeliveredAttachmentPaths) != 1 {

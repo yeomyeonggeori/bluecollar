@@ -292,9 +292,9 @@ func TestReplyWithoutFileDeliverToolOmitsAttachmentsAndCompletesCleanly(t *testi
 		return testToolSuccess("wrote cweed-report.md"), nil
 	})
 
-	schemaDocument := actionSchemaForToolSet(toolRegistry, nil, false, false, true, true, false, isToolCallable(toolRegistry, toolcontract.FileDeliverToolName))
-	if strings.Contains(schemaDocument, `"attachments"`) {
-		t.Fatalf("expected reply schema without file_deliver to omit attachments, got %s", schemaDocument)
+	replyParameters := actionToolParameters(t, actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true, canAttachFiles: isToolCallable(toolRegistry, toolcontract.FileDeliverToolName)}), "reply")
+	if _, hasAttachments := mapFromAny(replyParameters["properties"])["attachments"]; hasAttachments {
+		t.Fatalf("expected reply without file_deliver to omit attachments, got %+v", replyParameters)
 	}
 
 	languageModel := &sequenceLanguageModel{contents: []string{

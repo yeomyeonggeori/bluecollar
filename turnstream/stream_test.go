@@ -46,7 +46,7 @@ func collectEvents(stream *Stream) []Event {
 
 func TestAnyHarnessThatWritesTheLedgerIsStreamedWithoutImplementingAStreamingPort(t *testing.T) {
 	streamer := streamerFixture(t, func(taskRunStore taskstate.TaskRunStore, taskRunID string) {
-		taskRunStore.AppendTaskEvent(taskRunID, agentcontract.TaskEventAgentCheckpointSent, `{"message":"작업 시작합니다"}`)
+		taskRunStore.AppendTaskEvent(taskRunID, agentcontract.TaskEventAgentReplySent, `{"status":"delivered","message":"작업 시작합니다"}`)
 		taskRunStore.AppendTaskEvent(taskRunID, "tool.file_read.result", `{"tool":"file_read"}`)
 		taskRunStore.AppendTaskEvent(taskRunID, agentcontract.TaskEventApprovalHoldOpened, `{"toolName":"calendar_delete","confirmation":"지울까요?"}`)
 	})
@@ -58,7 +58,7 @@ func TestAnyHarnessThatWritesTheLedgerIsStreamedWithoutImplementingAStreamingPor
 		t.Fatalf("expected the ledger to be the stream, got %v", collected)
 	}
 	if collected[0].Kind != EventReply || collected[0].Message != "작업 시작합니다" {
-		t.Fatalf("expected a checkpoint to reach the client as a reply, got %+v", collected[0])
+		t.Fatalf("expected a progress note to reach the client as a reply, got %+v", collected[0])
 	}
 	if collected[1].Kind != EventTool || collected[1].ToolName != "file_read" {
 		t.Fatalf("expected a tool result to name its tool, got %+v", collected[1])

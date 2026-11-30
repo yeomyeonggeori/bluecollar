@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"strings"
 	"testing"
@@ -69,6 +70,8 @@ func TestRecoveryAttemptCountOnlyIncludesSpentInterventions(t *testing.T) {
 	}
 }
 
+var openObjectInputSchema = json.RawMessage(`{"type":"object"}`)
+
 func TestAgentTurnRunnerAllowsInspectionAfterAdjacentRecoveryBudgetExhausted(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_update","toolInput":{"taskID":"task-1"}}`,
@@ -86,7 +89,7 @@ func TestAgentTurnRunnerAllowsInspectionAfterAdjacentRecoveryBudgetExhausted(t *
 		},
 	})
 	toolRegistry := newHybridKernelCapabilityToolSet([]string{"file_read", "edit"}, []string{"task_update"})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "task_update"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "task_update", InputSchema: openObjectInputSchema}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
 		return toolcontract.ToolResult{
 			Output: toolcontract.ToolOutput{Content: "source failed"},
 			Failure: &toolcontract.ToolFailure{
@@ -102,11 +105,11 @@ func TestAgentTurnRunnerAllowsInspectionAfterAdjacentRecoveryBudgetExhausted(t *
 		}, nil
 	})
 	fileReadCount := 0
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "file_read", SideEffectClass: toolcontract.ToolSideEffectRead}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "file_read", SideEffectClass: toolcontract.ToolSideEffectRead, InputSchema: openObjectInputSchema}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
 		fileReadCount++
 		return testToolSuccess(`{"path":"home/reports/report-1/draft/src/App.tsx","content":"broken"}`), nil
 	})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "edit"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "edit", InputSchema: openObjectInputSchema}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
 		return testToolSuccess(`{"path":"home/reports/report-1/draft/src/App.tsx","matchCount":1}`), nil
 	})
 

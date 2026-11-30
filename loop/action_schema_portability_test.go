@@ -55,13 +55,10 @@ func TestSchemasSentWithoutTheirDefinitionsCarryNoReference(t *testing.T) {
 
 	state := nativeAgentActionTestStateWithTools("task_add", toolcontract.BashToolName)
 	state.Observations = []turnObservation{newContentObservation("obs-001", "continue", "task_add", "added")}
-	tools, errorValue := nativeAgentActionTools(BuildAgentActionRequest(state).StructuredOutputSchema.Document)
-	if errorValue != nil {
-		t.Fatalf("expected native action tools: %v", errorValue)
-	}
+	tools := actionToolsForState(t, state)
 	terminalToolCount := 0
 	for _, tool := range tools {
-		if isNativeTerminalAction(tool.Function.Name) {
+		if isControlActionName(tool.Function.Name) {
 			terminalToolCount++
 		}
 		if references := schemaReferencePaths(t, tool.Function.Name, unmarshaledSchema(t, string(tool.Function.Parameters))); len(references) > 0 {

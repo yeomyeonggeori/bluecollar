@@ -428,56 +428,6 @@ func TestAgentKernelQuickReplyAllowsToolFreeReplyWithoutAskInput(t *testing.T) {
 	}
 }
 
-func TestAgentKernelRunTurnPreservesCheckpointSender(t *testing.T) {
-	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"route":"start_task","classification":"bounded_task","taskShape":"maintenance_task","level":"low","requestedOutputFormats":null,"initialToolNames":["alpha"],"reason":"needs tool","userFacingReply":""}`,
-	}}
-	replyLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","message":"확인 중입니다.","toolName":"alpha","toolInput":{"value":"one"}}`,
-		finishMessageCiting("done", "obs-002"),
-	}}
-	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return testToolSuccess("alpha result"), nil
-	})
-	checkpoints := []AgentCheckpoint{}
-
-	precomputedDecision := TurnDecision{
-		Route:            TurnRouteStartTask,
-		Classification:   IntakeClassificationBoundedTask,
-		TaskShape:        TaskShapeMaintenanceTask,
-		TaskLevel:        TaskLevelLow,
-		Reason:           "needs tool",
-		UserFacingReply:  "",
-		InitialToolNames: []string{"alpha"},
-	}
-	result, errorValue := services.kernel.RunPlannedTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID: "conversation-1",
-		Prompt:         "확인해줘",
-		ToolSet:        toolRegistry,
-		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
-			checkpoints = append(checkpoints, checkpoint)
-			return nil
-		},
-	}, turnclassification.Routing{Decision: &precomputedDecision, IsExact: true})
-	if errorValue != nil {
-		t.Fatalf("expected task to complete: %v", errorValue)
-	}
-	if result.TaskRun.Status != agentcontract.TaskStatusCompleted {
-		t.Fatalf("expected completed task, got %s", result.TaskRun.Status)
-	}
-	if len(checkpoints) != 1 || checkpoints[0].Message != "확인 중입니다." {
-		t.Fatalf("expected checkpoint sender to be preserved, got %+v", checkpoints)
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.checkpoint.sent", "alpha") {
-		t.Fatal("expected checkpoint sent event")
-	}
-}
-
 func TestAgentKernelEasyWorkPromotesToolFailureToRecovery(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"route":"start_task","classification":"bounded_task","taskShape":"research_task","level":"low","requestedOutputFormats":null,"initialToolNames":["primary_lookup","backup_lookup"],"reason":"quick with useful tool","userFacingReply":""}`,
@@ -775,4 +725,49 @@ func newKernelIntakeTestServices(replyLanguageModel model.LanguageModelProvider,
 		DefaultTaskLevel: TaskLevelLow,
 	})
 	return kernelIntakeTestServices{kernel: kernel, taskRunService: taskRunService, taskEventService: taskEventService}
+}
+
+func TestAgentKernelRunTurnPreservesCheckpointSender(t *testing.T) {
+	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
+		`{"route":"start_task","classification":"bounded_task","taskShape":"maintenance_task","level":"low","requestedOutputFormats":null,"initialToolNames":["alpha"],"reason":"needs tool","userFacingReply":""}`,
+	}}
+	replyLanguageModel := &sequenceLanguageModel{contents: []string{
+		`{"action":"reply","final":false,"message":"확인 중입니다."}`,
+		`{"action":"continue","toolName":"alpha","toolInput":{"value":"one"}}`,
+		finishMessageCiting("done", "obs-002"),
+	}}
+	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
+	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
+	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
+		return testToolSuccess("alpha result"), nil
+	})
+	checkpoints := []AgentCheckpoint{}
+
+	precomputedDecision := TurnDecision{
+		Route:            TurnRouteStartTask,
+		Classification:   IntakeClassificationBoundedTask,
+		TaskShape:        TaskShapeMaintenanceTask,
+		TaskLevel:        TaskLevelLow,
+		Reason:           "needs tool",
+		InitialToolNames: []string{"alpha"},
+	}
+	result, errorValue := services.kernel.RunPlannedTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "확인해줘",
+		ToolSet:           toolRegistry,
+		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
+			checkpoints = append(checkpoints, checkpoint)
+			return nil
+		},
+	}, turnclassification.Routing{Decision: &precomputedDecision, IsExact: true})
+	if errorValue != nil {
+		t.Fatalf("expected task to complete: %v", errorValue)
+	}
+	if result.TaskRun.Status != agentcontract.TaskStatusCompleted {
+		t.Fatalf("expected completed task, got %s", result.TaskRun.Status)
+	}
+	if len(checkpoints) != 1 || checkpoints[0].Message != "확인 중입니다." {
+		t.Fatalf("expected checkpoint sender to be preserved, got %+v", checkpoints)
+	}
 }
