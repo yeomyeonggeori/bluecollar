@@ -937,6 +937,10 @@ func toolCallArguments(toolInput json.RawMessage) string {
 	return string(toolInput)
 }
 
+func agentActionTools(fileDeliverDefinition toolcontract.ToolDefinition, toolDefinitions []toolcontract.ToolDefinition, citableEvidenceIDs []string, allowQualityCriteria bool, hasFailureDebt bool, allowAttachments bool, terminalActionValues ...bool) ([]model.ChatCompletionTool, error) {
+	return nativeAgentActionTools(buildActionSchemaDeliveringThroughWithAttachments(fileDeliverDefinition, toolDefinitions, citableEvidenceIDs, allowQualityCriteria, hasFailureDebt, allowAttachments, terminalActionValues...))
+}
+
 func nativeAgentActionTools(schemaDocument string) ([]model.ChatCompletionTool, error) {
 	var schema struct {
 		OneOf []json.RawMessage `json:"oneOf"`
