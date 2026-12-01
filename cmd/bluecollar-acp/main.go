@@ -15,7 +15,6 @@ import (
 	"github.com/yeomyeonggeori/bluecollar/decisionconfig"
 	"github.com/yeomyeonggeori/bluecollar/turnoptions"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
-	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/model/openaicompatible"
 )
 
@@ -24,7 +23,6 @@ func main() {
 	apiKey := flag.String("api-key", "", "API key for that endpoint; default $BLUECOLLAR_LLM_API_KEY")
 	modelName := flag.String("model", os.Getenv("BLUECOLLAR_LLM_MODEL"), "model name to request")
 	agentName := flag.String("name", envOrDefault("BLUECOLLAR_AGENT_NAME", "bluecollar"), "the name this agent answers to")
-	isStructuredOutputOnly := flag.Bool("structured-output-only", os.Getenv("BLUECOLLAR_LLM_STRUCTURED_OUTPUT_ONLY") != "", "reason through structured responses only, never native tool-calling chat; default set by $BLUECOLLAR_LLM_STRUCTURED_OUTPUT_ONLY")
 	contextWindowTokens := flag.Int("context-window-tokens", environmentInteger("BLUECOLLAR_CONTEXT_WINDOW_TOKENS"), "the model's context window; default the endpoint's own answer, $BLUECOLLAR_CONTEXT_WINDOW_TOKENS")
 	generation := generationFlags{}
 	flag.Func("seed", "sampling seed sent with every action call; default $BLUECOLLAR_SEED", generation.setSeed)
@@ -37,13 +35,9 @@ func main() {
 	}
 
 	endpointModel := openaicompatible.NewProvider(*endpointURL, flagOrEnvironment(*apiKey, "BLUECOLLAR_LLM_API_KEY"), *modelName).WithAttribution(attribution.Self)
-	var languageModel model.LanguageModelProvider = endpointModel
-	if *isStructuredOutputOnly {
-		languageModel = structuredOutputOnly{languageModel}
-	}
 	errorValue := acpagent.Serve(acpagent.Options{
 		AgentName:      *agentName,
-		LanguageModels: agentcontract.TaskTierLanguageModels{Low: languageModel},
+		LanguageModels: agentcontract.TaskTierLanguageModels{Low: endpointModel},
 		DecisionModel:  decisionconfig.ConfiguredDecisionModel(os.Stderr),
 		TurnOptions: turnoptions.TurnOptions{
 			ContextWindowTokens: windowTokens(*contextWindowTokens, endpointModel),
@@ -54,8 +48,6 @@ func main() {
 		log.Fatal(errorValue)
 	}
 }
-
-type structuredOutputOnly struct{ model.LanguageModelProvider }
 
 func windowTokens(configured int, endpointModel *openaicompatible.Provider) int {
 	if configured > 0 {
