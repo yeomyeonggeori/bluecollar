@@ -181,7 +181,7 @@ func TestContextSelectionProtectsFailureEffectsAndRecordedDependencies(t *testin
 	for index := 6; index < len(observations); index++ {
 		observations[index].ToolIsReadOnly = true
 	}
-	pinned := pinnedPromptObservationIDs(observations, nil)
+	pinned := pinnedPromptObservationIDs(observations)
 	candidates := toolSelectionCandidates(observations[:14], TaskContextSummary{}, pinned)
 	for _, observation := range candidates {
 		if observation.ObservationID == "obs-003" || observation.ObservationID == "obs-006" || observation.ObservationID == "obs-014" {

@@ -54,12 +54,12 @@ func TestCompletionFactsRequireExactObservedURLInReply(t *testing.T) {
 	toolSet, observation := canonicalLinkObservation("document_share", "https://portfolio.example")
 	request := AgentTurnRequest{ToolSet: toolSet}
 
-	wrongURL := validateCompletionFacts(request, []turnObservation{observation}, satisfiedFinishDocument("Shared it: https://different.example"))
+	wrongURL := validateCompletionFacts(request, []turnObservation{observation}, nil, satisfiedFinishDocument("Shared it: https://different.example"))
 	if wrongURL.IsSatisfied || !strings.Contains(wrongURL.Message, "https://portfolio.example") {
 		t.Fatalf("expected exact observed URL requirement, got %+v", wrongURL)
 	}
 
-	exactURL := validateCompletionFacts(request, []turnObservation{observation}, satisfiedFinishDocument("Shared it: https://portfolio.example/"))
+	exactURL := validateCompletionFacts(request, []turnObservation{observation}, nil, satisfiedFinishDocument("Shared it: https://portfolio.example/"))
 	if !exactURL.IsSatisfied {
 		t.Fatalf("expected normalized exact URL to pass, got %+v", exactURL)
 	}

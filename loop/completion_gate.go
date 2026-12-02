@@ -2,7 +2,6 @@ package loop
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -11,26 +10,6 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
-
-type completionEvidenceReference struct {
-	ObservationID   string `json:"observationID"`
-	ToolName        string `json:"toolName"`
-	AttachmentIndex *int   `json:"attachmentIndex,omitempty"`
-}
-
-type qualityCriterion struct {
-	ID          string `json:"id"`
-	Description string `json:"description"`
-	Required    bool   `json:"required"`
-}
-
-type qualityReviewItem struct {
-	ID          string                        `json:"id"`
-	Passed      bool                          `json:"passed"`
-	EvidenceIDs []string                      `json:"evidenceIDs"`
-	Evidence    []completionEvidenceReference `json:"-"`
-	Notes       string                        `json:"notes,omitempty"`
-}
 
 type completionGateResult struct {
 	IsSatisfied         bool
@@ -53,10 +32,8 @@ const policyCodeGoalNotClaimedSatisfied = "goal_not_claimed_satisfied"
 
 const (
 	evidenceKindExpectedResult   = "expected_result_missing"
-	evidenceKindRequiredTool     = "required_tool_missing"
 	evidenceKindAttachment       = "attachment_missing"
 	evidenceKindAttachmentValid  = "attachment_invalid"
-	evidenceKindReference        = "evidence_reference_invalid"
 	completionReplySchemaName    = "bluecollar_completion_reply"
 	unmetChangesReplySchemaName  = "bluecollar_unmet_changes_reply"
 	deliveryNotesReplySchemaName = "bluecollar_delivery_notes_reply"
@@ -132,18 +109,11 @@ func hasAttachmentDevicePath(attachments []toolcontract.FileAttachment, devicePa
 	return false
 }
 
-func validateCompletionFacts(request AgentTurnRequest, observations []turnObservation, actionDocument turnActionDocument) completionGateResult {
+func validateCompletionFacts(request AgentTurnRequest, observations []turnObservation, deliveredPaths []string, actionDocument turnActionDocument) completionGateResult {
 	if result := validateFinishClaim(actionDocument, observations); !result.IsSatisfied {
 		return result
 	}
-	attachments, errorValue := validateCompletionEvidence(request.ToolSet, observations, actionDocument.CompletionEvidence)
-	if errorValue != nil {
-		return completionGateResult{Message: errorValue.Error(), EvidenceKind: evidenceKindReference}
-	}
-	if len(attachments) == 0 {
-		attachments = deliveredAttachments(observations)
-	}
-	attachments = latestDeliveredVersions(observations, attachments)
+	attachments := undeliveredStagedAttachments(observations, deliveredPaths)
 	if failedDelivery, isUndelivered := undeliveredFailedDelivery(observations); isUndelivered {
 		return completionGateResult{Message: undeliveredFailedDeliveryMessage(failedDelivery), EvidenceKind: evidenceKindAttachment}
 	}
@@ -189,8 +159,15 @@ func validateFinishClaim(actionDocument turnActionDocument, observations []turnO
 	if actionDocument.HasRemainingWork {
 		return completionGateResult{Message: "a final reply requires hasRemainingWork=false; recover the work or use fail"}
 	}
-	if _, hasFailureDebt := activeFailureDebt(observations); hasFailureDebt && !isRecoveredFailureDebtResolution(actionDocument.FailureResolution) {
+	failureDebt, hasFailureDebt := activeFailureDebt(observations)
+	if !hasFailureDebt {
+		return completionGateResult{IsSatisfied: true}
+	}
+	if !isRecoveredFailureDebtResolution(actionDocument.FailureResolution) {
 		return completionGateResult{Message: "a tool failure is still outstanding, so a final reply requires failureResolution to be recovered_with_success or no_tool_fallback; when the request could not be done, use fail"}
+	}
+	if strings.TrimSpace(actionDocument.FailureResolution) == failureResolutionRecoveredWithSuccess && !anyCallSucceededAfter(observations, failureDebt.LatestFailure.ObservationID) {
+		return completionGateResult{Message: "failureResolution is recovered_with_success, but no call has succeeded since " + failureDebt.LatestFailure.ObservationID + " failed; recover it first, use no_tool_fallback when the reply needs no tool, or use fail"}
 	}
 	return completionGateResult{IsSatisfied: true}
 }
@@ -332,7 +309,7 @@ func observedRealityStatement(toolSet *toolcontract.ToolSet, observations []turn
 	}
 	return " Recorded reality: these calls already changed something and are not undone by this refusal: " +
 		strings.Join(recordedEffects, ", ") +
-		". Repeating one of them makes the change twice. What is missing is the evidence, not the work."
+		". Repeating one of them makes the change twice."
 }
 
 func invalidValidityPaths(state ValidityState) []string {
@@ -374,111 +351,41 @@ func completionGateEventName(observation turnObservation) string {
 func evidenceMissingGuidance(evidenceKind string, message string) string {
 	switch evidenceKind {
 	case "expected_result_missing":
-		return "The Task expected result is not complete yet. Produce or inspect the missing result, then send a final reply with exact typed delivery evidence. " + message
-	case "required_tool_missing":
-		return "The final reply needs successful tool evidence before completion. Use the required tool if it has not run, or cite an existing successful observation. " + message
+		return "The Task expected result is not complete yet. Produce or inspect the missing result, then send the final reply again. " + message
 	case "attachment_missing":
 		return "The final reply needs an attached artifact before completion. Find or create the artifact, then name its path in the final reply's attachments. " + message
 	case "attachment_invalid":
 		return "The final reply needs valid attachment evidence. Recheck the artifact path and required suffix, then attach a valid file. " + message
-	case "evidence_reference_invalid":
-		return "The final reply cited missing or failed evidence. Cite only existing successful observations, or run the missing tool first. " + message
 	default:
 		return message
 	}
 }
 
-func validateCompletionEvidence(toolSet *toolcontract.ToolSet, observations []turnObservation, references []completionEvidenceReference) ([]toolcontract.FileAttachment, error) {
-	if errorValue := validateCompletionEvidenceReferences(toolSet, observations, references); errorValue != nil {
-		return nil, errorValue
-	}
-	return collectReferenceDeliveryAttachments(observations, references), nil
-}
-
-func validateCompletionEvidenceReferences(toolSet *toolcontract.ToolSet, observations []turnObservation, references []completionEvidenceReference) error {
-	for _, reference := range references {
-		observation, isFound := findSuccessfulObservation(observations, reference)
-		if !isFound || !observationSatisfiesEvidenceCondition(toolSet, observation) {
-			return errors.New("completionEvidence cites " + citedReferenceDescription(reference) +
-				", which is not a successful observation of this task. The observation ledger above says what each of these did; cite one of them: " + strings.Join(citableEvidenceDescriptions(toolSet, observations), ", "))
-		}
-	}
-	return nil
-}
-
-func citedReferenceDescription(reference completionEvidenceReference) string {
-	described := strings.TrimSpace(reference.ObservationID)
-	if described == "" {
-		described = "an observation with no observationID"
-	}
-	if toolName := strings.TrimSpace(reference.ToolName); toolName != "" {
-		described += " from " + toolName
-	}
-	return described
-}
-
-func citableEvidenceDescriptions(toolSet *toolcontract.ToolSet, observations []turnObservation) []string {
-	descriptions := []string{}
-	for _, observation := range observations {
-		if observation.Failed() || !observationSatisfiesEvidenceCondition(toolSet, observation) {
-			continue
-		}
-		descriptions = append(descriptions, strings.TrimSpace(observation.ObservationID)+" from "+strings.TrimSpace(observation.Tool))
-	}
-	if len(descriptions) == 0 {
-		return []string{"no successful observation yet"}
-	}
-	return descriptions
-}
-
-func findSuccessfulObservation(observations []turnObservation, reference completionEvidenceReference) (turnObservation, bool) {
-	for _, observation := range observations {
-		if observation.Failed() {
-			continue
-		}
-		if strings.TrimSpace(observation.ObservationID) != strings.TrimSpace(reference.ObservationID) {
-			continue
-		}
-		if strings.TrimSpace(reference.ToolName) != "" && !toolexposure.ToolNamesMatch(observation.Tool, reference.ToolName) {
-			continue
-		}
-		return observation, true
-	}
-	return turnObservation{}, false
-}
-
-func collectReferenceDeliveryAttachments(observations []turnObservation, references []completionEvidenceReference) []toolcontract.FileAttachment {
-	attachments := []toolcontract.FileAttachment{}
-	for _, reference := range references {
-		observation, isFound := findSuccessfulObservation(observations, reference)
-		if !isFound || !toolexposure.IsArtifactDeliveryTool(observation.Tool) {
-			continue
-		}
-		attachments = appendUniqueAttachments(attachments, attachmentsForReference(observation, reference))
-	}
-	return attachments
-}
-
-func deliveredAttachments(observations []turnObservation) []toolcontract.FileAttachment {
-	attachments := []toolcontract.FileAttachment{}
+func undeliveredStagedAttachments(observations []turnObservation, deliveredPaths []string) []toolcontract.FileAttachment {
+	staged := []toolcontract.FileAttachment{}
 	for _, observation := range observations {
 		if observation.Failed() || !toolexposure.IsArtifactDeliveryTool(observation.Tool) {
 			continue
 		}
-		attachments = appendUniqueAttachments(attachments, observation.Attachments)
+		for _, attachment := range observation.Attachments {
+			staged = withLatestVersion(staged, attachment)
+		}
 	}
-	return attachments
+	return attachmentsNotYetDelivered(staged, deliveredPaths)
 }
 
-func attachmentsForReference(observation turnObservation, reference completionEvidenceReference) []toolcontract.FileAttachment {
-	if reference.AttachmentIndex == nil {
-		return observation.Attachments
+func withLatestVersion(staged []toolcontract.FileAttachment, attachment toolcontract.FileAttachment) []toolcontract.FileAttachment {
+	devicePath := strings.TrimSpace(attachment.DevicePath)
+	if devicePath == "" {
+		return staged
 	}
-	index := *reference.AttachmentIndex
-	if index < 0 || index >= len(observation.Attachments) {
-		return nil
+	for index, existing := range staged {
+		if strings.TrimSpace(existing.DevicePath) == devicePath {
+			staged[index] = attachment
+			return staged
+		}
 	}
-	return []toolcontract.FileAttachment{observation.Attachments[index]}
+	return append(staged, attachment)
 }
 
 func observationActionCounts(observations []turnObservation) map[string]int {

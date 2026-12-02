@@ -39,7 +39,7 @@ func (languageModel *batchingLanguageModel) GenerateChatCompletion(_ context.Con
 	if languageModel.actionRequests == 1 {
 		return model.ChatCompletionResponse{FinishReason: "tool_calls", Message: model.ChatCompletionMessage{Role: "assistant", ToolCalls: languageModel.firstBatch}}, nil
 	}
-	return nativeAgentActionChatResponse("reply", `{"final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false,"completionEvidenceIDs":[],"qualityReview":[]}`), nil
+	return nativeAgentActionChatResponse("reply", `{"final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false}`), nil
 }
 
 func probeCalls(count int) []model.ChatCompletionToolCall {

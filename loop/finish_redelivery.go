@@ -8,29 +8,27 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func (agentTurnRunner *AgentTurnRunner) deliverFinishAttachments(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) (turnActionDocument, bool) {
-	deliveredDocument, _, isDelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, actionDocument)
-	if !isDelivered {
-		return deliveredDocument, false
+func (agentTurnRunner *AgentTurnRunner) deliverFinishAttachments(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) bool {
+	if _, isDelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, actionDocument); !isDelivered {
+		return false
 	}
-	return agentTurnRunner.redeliverFilesChangeableSinceDelivery(ctx, taskRunID, request, state, successfulToolCalls, deliveredDocument)
+	return agentTurnRunner.redeliverFilesChangeableSinceDelivery(ctx, taskRunID, request, state, successfulToolCalls, actionDocument)
 }
 
-func (agentTurnRunner *AgentTurnRunner) redeliverFilesChangeableSinceDelivery(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) (turnActionDocument, bool) {
+func (agentTurnRunner *AgentTurnRunner) redeliverFilesChangeableSinceDelivery(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, successfulToolCalls map[string]turnObservation, actionDocument turnActionDocument) bool {
 	changeable := stagedFilesChangeableSinceDelivery(state.Request.ToolSet, state.Observations, state.DeliveredAttachmentPaths)
 	if len(changeable) == 0 {
-		return actionDocument, true
+		return true
 	}
 	redelivery := actionDocument
 	redelivery.Attachments = replyAttachmentsOf(changeable)
-	redeliveredDocument, _, isRedelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, redelivery)
-	redeliveredDocument.Attachments = actionDocument.Attachments
-	return redeliveredDocument, isRedelivered
+	_, isRedelivered := agentTurnRunner.deliverReplyAttachments(ctx, taskRunID, request, state, successfulToolCalls, redelivery)
+	return isRedelivered
 }
 
 func stagedFilesChangeableSinceDelivery(toolSet *toolcontract.ToolSet, observations []turnObservation, deliveredPaths []string) []toolcontract.FileAttachment {
 	changeable := []toolcontract.FileAttachment{}
-	for _, attachment := range attachmentsNotYetDelivered(deliveredAttachments(observations), deliveredPaths) {
+	for _, attachment := range undeliveredStagedAttachments(observations, deliveredPaths) {
 		deliveryIndex := latestDeliveryIndex(observations, attachment.DevicePath)
 		if anyChangeableCallAfter(toolSet, observations, deliveryIndex) {
 			changeable = append(changeable, attachment)
@@ -76,25 +74,4 @@ func replyAttachmentsOf(attachments []toolcontract.FileAttachment) []replyAttach
 		files = append(files, replyAttachment{Path: strings.TrimSpace(attachment.DevicePath), Filename: strings.TrimSpace(attachment.Filename)})
 	}
 	return files
-}
-
-func latestDeliveredVersions(observations []turnObservation, attachments []toolcontract.FileAttachment) []toolcontract.FileAttachment {
-	latest := make([]toolcontract.FileAttachment, 0, len(attachments))
-	for _, attachment := range attachments {
-		latest = append(latest, latestDeliveredVersion(observations, attachment))
-	}
-	return latest
-}
-
-func latestDeliveredVersion(observations []turnObservation, attachment toolcontract.FileAttachment) toolcontract.FileAttachment {
-	delivery, isFound := latestDeliveryOf(observations, attachment.DevicePath)
-	if !isFound {
-		return attachment
-	}
-	for _, delivered := range delivery.Attachments {
-		if strings.TrimSpace(delivered.DevicePath) == strings.TrimSpace(attachment.DevicePath) {
-			return delivered
-		}
-	}
-	return attachment
 }

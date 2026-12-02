@@ -104,7 +104,7 @@ func (client *recordingHost) keptUpdates() []acp.SessionUpdate {
 func noteWriteTurnScript() *scriptedLanguageModel {
 	return &scriptedLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"note_write","toolInput":{"text":"회의록"}}`,
-		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+		`{"action":"reply","final":true,"message":"노트를 남겼습니다","goalSatisfied":true}`,
 	}}
 }
 

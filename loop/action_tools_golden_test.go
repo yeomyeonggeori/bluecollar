@@ -17,16 +17,14 @@ var updateActionToolsGolden = flag.Bool("update-action-tools", false, "rewrite t
 const actionToolsGoldenPath = "testdata/agent-action-tools.golden.json"
 
 type actionToolsCase struct {
-	allowQualityCriteria bool
-	hasFailureDebt       bool
-	allowFail            bool
-	allowReply           bool
-	allowAttachments     bool
+	hasFailureDebt   bool
+	allowFail        bool
+	allowReply       bool
+	allowAttachments bool
 }
 
 func (testCase actionToolsCase) name() string {
-	return "quality=" + strconv.FormatBool(testCase.allowQualityCriteria) +
-		" debt=" + strconv.FormatBool(testCase.hasFailureDebt) +
+	return "debt=" + strconv.FormatBool(testCase.hasFailureDebt) +
 		" fail=" + strconv.FormatBool(testCase.allowFail) +
 		" reply=" + strconv.FormatBool(testCase.allowReply) +
 		" attachments=" + strconv.FormatBool(testCase.allowAttachments)
@@ -34,13 +32,12 @@ func (testCase actionToolsCase) name() string {
 
 func everyActionToolsCase() []actionToolsCase {
 	cases := []actionToolsCase{}
-	for flags := 0; flags < 32; flags++ {
+	for flags := 0; flags < 16; flags++ {
 		testCase := actionToolsCase{
-			allowQualityCriteria: flags&1 != 0,
-			hasFailureDebt:       flags&2 != 0,
-			allowFail:            flags&4 != 0,
-			allowReply:           flags&8 != 0,
-			allowAttachments:     flags&16 != 0,
+			hasFailureDebt:   flags&1 != 0,
+			allowFail:        flags&2 != 0,
+			allowReply:       flags&4 != 0,
+			allowAttachments: flags&8 != 0,
 		}
 		cases = append(cases, testCase)
 	}
@@ -93,7 +90,6 @@ func goldenActionTools(t *testing.T, toolDefinitions []toolcontract.ToolDefiniti
 	tools, errorValue := agentActionTools(actionMenu{
 		canReply:              testCase.allowReply,
 		canFail:               testCase.allowFail,
-		canSetQualityCriteria: testCase.allowQualityCriteria,
 		canAttachFiles:        testCase.allowAttachments,
 		hasFailureDebt:        testCase.hasFailureDebt,
 		fileDeliverDefinition: goldenFileDeliverDefinition(),

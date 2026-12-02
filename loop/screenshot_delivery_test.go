@@ -16,16 +16,9 @@ func screenshotDeliveryObservations() []turnObservation {
 
 func TestScreenshotEvidenceCarriesOnlyTheExplicitReplyFile(t *testing.T) {
 	observations := screenshotDeliveryObservations()
-	for _, references := range [][]completionEvidenceReference{
-		nil,
-		{{ObservationID: "obs-001"}, {ObservationID: "obs-002"}},
-	} {
-		finish := finishClaimingSatisfied("Repository screenshot attached.")
-		finish.CompletionEvidence = references
-		result := validateCompletionFacts(AgentTurnRequest{}, observations, finish)
-		if !result.IsSatisfied || len(result.Attachments) != 1 || result.Attachments[0].Filename != "repository.png" {
-			t.Fatalf("expected only the staged file, got %+v", result)
-		}
+	result := validateCompletionFacts(AgentTurnRequest{}, observations, nil, finishClaimingSatisfied("Repository screenshot attached."))
+	if !result.IsSatisfied || len(result.Attachments) != 1 || result.Attachments[0].Filename != "repository.png" {
+		t.Fatalf("expected only the staged file, got %+v", result)
 	}
 }
 
@@ -46,7 +39,7 @@ func TestScreenshotCaptureStaysAvailableAsModelEvidence(t *testing.T) {
 	if len(progressAttachments(capture)) != 1 {
 		t.Fatal("expected the capture to remain available to the model")
 	}
-	if len(deliveredAttachments([]turnObservation{capture})) != 0 {
+	if len(undeliveredStagedAttachments([]turnObservation{capture}, nil)) != 0 {
 		t.Fatal("expected a capture alone to stage no reply files")
 	}
 }

@@ -58,7 +58,6 @@ type ProgressFailureDebt struct {
 
 type ProgressAttachment struct {
 	ObservationID    string `json:"observationID"`
-	AttachmentIndex  int    `json:"attachmentIndex"`
 	Filename         string `json:"filename,omitempty"`
 	ContentType      string `json:"contentType,omitempty"`
 	SizeBytes        int64  `json:"sizeBytes,omitempty"`
@@ -677,10 +676,9 @@ func summarizeJSONValue(value any, fieldNames []string) string {
 
 func progressAttachments(observation turnObservation) []ProgressAttachment {
 	attachments := []ProgressAttachment{}
-	for index, attachment := range observation.Attachments {
+	for _, attachment := range observation.Attachments {
 		attachments = append(attachments, ProgressAttachment{
 			ObservationID:    observation.ObservationID,
-			AttachmentIndex:  index,
 			Filename:         attachment.Filename,
 			ContentType:      attachment.ContentType,
 			SizeBytes:        attachment.SizeBytes,

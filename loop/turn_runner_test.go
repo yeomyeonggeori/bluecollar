@@ -199,7 +199,7 @@ func (languageModel *contextCancelingTurnLanguageModel) GenerateChatCompletion(_
 	languageModel.requestIndex++
 	toolCall := nativeAgentActionToolCall("task_delete", `{"taskID":"task-1"}`)
 	if languageModel.requestIndex > 1 {
-		toolCall = nativeAgentActionToolCall("reply", `{"final":true,"message":"오래된 작업을 삭제했습니다.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`)
+		toolCall = nativeAgentActionToolCall("reply", `{"final":true,"message":"오래된 작업을 삭제했습니다.","goalStatus":"satisfied","goalSatisfied":true}`)
 	}
 	return model.ChatCompletionResponse{
 		FinishReason: "tool_calls",
@@ -326,7 +326,7 @@ func TestATaskKeepsWorkingWhenItsProgressNoteCannotBeSent(t *testing.T) {
 func TestAgentTurnRunnerUsesPostEvidenceWording(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		directToolAction("continue", "", "task_add", `{"title":"고객지원 분기 결산","dueDate":"2026-07-17"}`),
-		`{"action":"reply","final":true,"message":"고객지원 분기 결산 업무를 7월 17일 마감으로 등록했습니다.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`,
+		`{"action":"reply","final":true,"message":"고객지원 분기 결산 업무를 7월 17일 마감으로 등록했습니다.","goalStatus":"satisfied","goalSatisfied":true}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
 	toolRegistry := newTestCapabilityToolSet([]string{"task_add"})
@@ -364,7 +364,7 @@ func TestADuplicateRejectionLeavesTheToolsInTheAgentsHands(t *testing.T) {
 		directToolAction("continue", "일정을 갱신합니다.", "calendar_update", `{"eventID":"evt-1","title":"Standup"}`),
 		directToolAction("continue", "다시 갱신합니다.", "calendar_update", `{"eventID":"evt-1","title":"Standup"}`),
 		finishMessageDocument("아직 확인 중입니다."),
-		`{"action":"reply","final":true,"message":"완료했습니다.","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`,
+		`{"action":"reply","final":true,"message":"완료했습니다.","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 6})
 	toolRegistry := newTestCapabilityToolSet([]string{"calendar_update"})
@@ -871,7 +871,7 @@ func TestAgentTurnRunnerTerminalNoToolsRejectsFailWithoutReason(t *testing.T) {
 func TestAgentTurnRunnerCompletesBrowserOpenWithPostEvidenceReply(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		directToolAction("continue", "브라우저를 열었습니다. 완료했습니다.", "browser_open", `{"url":"https://www.google.com"}`),
-		`{"action":"reply","final":true,"message":"구글 홈페이지를 브라우저에서 열었습니다.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`,
+		`{"action":"reply","final":true,"message":"구글 홈페이지를 브라우저에서 열었습니다.","goalStatus":"satisfied","goalSatisfied":true}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
 	toolRegistry := newTestCapabilityToolSet([]string{"browser_open"})
@@ -905,7 +905,7 @@ func TestAgentTurnRunnerCompletesBrowserOpenWithPostEvidenceReply(t *testing.T) 
 func TestAgentTurnRunnerLeavesBrowserTargetValidationToTheTool(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		directToolAction("continue", "Clicking.", "browser_click", `{}`),
-		`{"action":"reply","final":true,"message":"Done.","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"],"qualityReview":[]}`,
+		`{"action":"reply","final":true,"message":"Done.","goalStatus":"satisfied","goalSatisfied":true}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
 	toolRegistry := newTestCapabilityToolSet([]string{"browser_click"})
@@ -948,7 +948,7 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 			return toolcontract.ToolResult{}, nil
 		})
 	}
-	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true, canSetQualityCriteria: true})
+	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true})
 	schemaDocument := actionToolsDocument(t, tools)
 
 	if strings.Contains(schemaDocument, "anyOf") {
@@ -1135,7 +1135,7 @@ func TestAgentTurnRunnerFinishesReadAfterCorrectedInputRecovery(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_list","toolInput":{"query":"invalid"}}`,
 		`{"action":"continue","toolName":"task_list","toolInput":{"weekFrom":0,"weekTo":0}}`,
-		recoveredFinishMessageCiting("업무가 있습니다.", "obs-003"),
+		recoveredFinishMessageDocument("업무가 있습니다."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
 	toolRegistry := newTestToolSet([]string{"task_list"})
@@ -1734,11 +1734,11 @@ func writeAgentTestFile(t *testing.T, path string, content string) {
 }
 
 func finishMessageDocument(reply string) string {
-	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":[],"qualityReview":[]}`
+	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true}`
 }
 
 func noToolFallbackFinishMessageDocument(reply string) string {
-	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":[],"qualityReview":[],"failureResolution":"no_tool_fallback"}`
+	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"failureResolution":"no_tool_fallback"}`
 }
 
 func failDocument(reason string) string {
@@ -1757,14 +1757,8 @@ func terminalNoToolRecoveryBudgetForTest() RecoveryBudget {
 	return RecoveryBudget{CorrectedRetry: 0, AlternateRoute: 0, AdjacentTool: 0, NoToolFallback: 1}
 }
 
-func finishMessageCiting(reply string, observationIDs ...string) string {
-	citedIDs, _ := json.Marshal(observationIDs)
-	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":` + string(citedIDs) + `,"qualityReview":[]}`
-}
-
-func recoveredFinishMessageCiting(reply string, observationIDs ...string) string {
-	citedIDs, _ := json.Marshal(observationIDs)
-	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":` + string(citedIDs) + `,"qualityReview":[],"failureResolution":"recovered_with_success"}`
+func recoveredFinishMessageDocument(reply string) string {
+	return `{"action":"reply","final":true,"message":` + strconv.Quote(reply) + `,"goalStatus":"satisfied","goalSatisfied":true,"failureResolution":"recovered_with_success"}`
 }
 
 func TestApprovalObservationUserFacingMessageReadsConfirmQuestion(t *testing.T) {

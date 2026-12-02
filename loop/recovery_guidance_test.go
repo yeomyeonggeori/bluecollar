@@ -14,7 +14,7 @@ func TestAgentTurnRunnerAllowsCorrectedRetryAfterSafeFailure(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Dana","message":"please take a look"}}`,
 		`{"action":"continue","toolName":"message_send","toolInput":{"targetType":"directMessage","personHint":"Dana Lee","message":"please take a look"}}`,
-		finishMessageCiting("sent", "obs-003"),
+		finishMessageDocument("sent"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{RecoveryAttemptLimit: 3})
 	toolRegistry := newTestCapabilityToolSet([]string{"message_send"})

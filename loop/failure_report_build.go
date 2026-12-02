@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
@@ -45,27 +44,8 @@ type limitFiles struct {
 func filesAtLimit(state agentTaskState) limitFiles {
 	return limitFiles{
 		Delivered: attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths),
-		Carried:   attachmentsNotYetDelivered(filesHandedToDelivery(state.Observations), state.DeliveredAttachmentPaths),
+		Carried:   undeliveredStagedAttachments(state.Observations, state.DeliveredAttachmentPaths),
 	}
-}
-
-func filesHandedToDelivery(observations []turnObservation) []toolcontract.FileAttachment {
-	files := []toolcontract.FileAttachment{}
-	seenPaths := map[string]bool{}
-	for _, observation := range successfulToolObservations(observations) {
-		if !toolexposure.IsArtifactDeliveryTool(observation.Tool) {
-			continue
-		}
-		for _, attachment := range observation.Attachments {
-			path := strings.TrimSpace(attachment.DevicePath)
-			if path == "" || seenPaths[path] {
-				continue
-			}
-			seenPaths[path] = true
-			files = append(files, attachment)
-		}
-	}
-	return files
 }
 
 func (files limitFiles) staged() []toolcontract.FileAttachment {

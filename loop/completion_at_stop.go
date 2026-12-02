@@ -17,7 +17,7 @@ func (agentTurnRunner *AgentTurnRunner) completeAtStop(ctx context.Context, task
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentCompletionPersistFailed, marshalEventBody(map[string]string{"error": errorValue.Error()}))
 		return AgentTurnResult{}, false
 	}
-	carried := attachmentsNotYetDelivered(state.Attachments, state.DeliveredAttachmentPaths)
+	carried := undeliveredStagedAttachments(state.Observations, state.DeliveredAttachmentPaths)
 	reply := agentTurnRunner.writeCompletionReply(ctx, taskRunID, request, state.Observations, carried)
 	detachedContext, cancelDetached := context.WithTimeout(context.WithoutCancel(ctx), completionPersistenceTimeout)
 	defer cancelDetached()
@@ -41,7 +41,7 @@ func (agentTurnRunner *AgentTurnRunner) workIsDoneAtStop(ctx context.Context, ta
 	if _, isUndelivered := undeliveredFailedDelivery(state.Observations); isUndelivered {
 		return false
 	}
-	if !buildAttachmentValidityState(request.WorkspaceRootPath, state.Attachments).Passed {
+	if !buildAttachmentValidityState(request.WorkspaceRootPath, undeliveredStagedAttachments(state.Observations, state.DeliveredAttachmentPaths)).Passed {
 		return false
 	}
 	changeResult := agentTurnRunner.evaluateExpectedChanges(ctx, taskRunID, request, state.Observations)

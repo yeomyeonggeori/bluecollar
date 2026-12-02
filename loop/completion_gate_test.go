@@ -49,15 +49,14 @@ func TestCompletionGateRejectsSatisfiedFinishWithUnresolvedFailureDebt(t *testin
 		[]turnObservation{
 			newFailureObservation("obs-001", "continue", "file_read", "permission denied", toolcontract.FailurePermissionDenied, toolcontract.FailureCodes.AccessDenied, "file_read"),
 		},
+		nil,
 		turnActionDocument{
-			Action:             "finish",
-			Message:            "버튼 기능을 직접 구현할 수 있는 상태가 아닙니다.",
-			FailureResolution:  failureResolutionNoToolFallback,
-			GoalStatus:         "satisfied",
-			GoalSatisfied:      &goalSatisfied,
-			HasRemainingWork:   true,
-			CompletionEvidence: []completionEvidenceReference{},
-			QualityReview:      []qualityReviewItem{},
+			Action:            "finish",
+			Message:           "버튼 기능을 직접 구현할 수 있는 상태가 아닙니다.",
+			FailureResolution: failureResolutionNoToolFallback,
+			GoalStatus:        "satisfied",
+			GoalSatisfied:     &goalSatisfied,
+			HasRemainingWork:  true,
 		},
 	)
 	if result.IsSatisfied {
@@ -70,64 +69,22 @@ func TestCompletionGateRejectsSatisfiedFinishWithUnresolvedFailureDebt(t *testin
 
 func TestCompletionGateAcceptsZeroRemainingWork(t *testing.T) {
 	goalSatisfied := true
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, turnActionDocument{
-		Action:             "finish",
-		Message:            "작업을 완료했습니다.",
-		GoalStatus:         "satisfied",
-		GoalSatisfied:      &goalSatisfied,
-		HasRemainingWork:   false,
-		CompletionEvidence: []completionEvidenceReference{},
-		QualityReview:      []qualityReviewItem{},
+	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, turnActionDocument{
+		Action:           "finish",
+		Message:          "작업을 완료했습니다.",
+		GoalStatus:       "satisfied",
+		GoalSatisfied:    &goalSatisfied,
+		HasRemainingWork: false,
 	})
 	if !result.IsSatisfied {
 		t.Fatalf("expected zero remaining work to satisfy completion gate, got %q", result.Message)
 	}
 }
 
-func TestCompletionGateRejectsEvidenceThatMissesDeclaredResultCondition(t *testing.T) {
-	goalSatisfied := true
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{{
-		Name:         "artifact_review",
-		InputSchema:  json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-		OutputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-		ResultContract: &toolcontract.ToolResultContract{
-			Schema: json.RawMessage(`{"type":"object","properties":{"passed":{"type":"boolean"}},"required":["passed"],"additionalProperties":false}`),
-			EvidenceCondition: &toolcontract.EvidenceCondition{
-				ResultField: "passed",
-				Equals:      json.RawMessage(`true`),
-			},
-		},
-	}})
-	observation := turnObservation{
-		ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"},
-		Tool:           "artifact_review",
-		Output:         toolcontract.ToolOutput{Data: json.RawMessage(`{"passed":false}`)},
-	}
-
-	result := validateCompletionFacts(AgentTurnRequest{ToolSet: toolSet}, []turnObservation{observation}, turnActionDocument{
-		Action:           "finish",
-		Message:          "검토했습니다.",
-		GoalStatus:       "satisfied",
-		GoalSatisfied:    &goalSatisfied,
-		HasRemainingWork: false,
-		CompletionEvidence: []completionEvidenceReference{{
-			ObservationID: "obs-001",
-			ToolName:      "artifact_review",
-		}},
-	})
-
-	if result.IsSatisfied || result.EvidenceKind != evidenceKindReference {
-		t.Fatalf("expected failed review verdict to be rejected as completion evidence, got %+v", result)
-	}
-	if observation.Failed() {
-		t.Fatal("expected review issues to remain available to the model as successful tool output")
-	}
-}
-
 func TestAgentTurnRunnerAcceptsHtmlRequestWithHtmlAttachment(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"deck.html"}}`,
-		finishMessageCiting("HTML 파일을 전달해 드립니다.", "obs-001"),
+		finishMessageDocument("HTML 파일을 전달해 드립니다."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
 	toolRegistry := newTestToolSet([]string{"file_deliver"})
@@ -164,36 +121,11 @@ func TestAgentTurnRunnerAcceptsHtmlRequestWithHtmlAttachment(t *testing.T) {
 	}
 }
 
-func TestValidateCompletionEvidenceDoesNotDeliverImageReadAttachment(t *testing.T) {
-	attachmentIndex := 0
-	attachments, errorValue := validateCompletionEvidence(nil, []turnObservation{{
-		ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"},
-		Action:         "continue",
-		Tool:           "image_read",
-		Attachments: []toolcontract.FileAttachment{{
-			DevicePath:    "/workspace/inbox/mascot.png",
-			Filename:      "mascot.png",
-			ContentType:   "image/png",
-			ContentBase64: "aW1hZ2U=",
-		}},
-	}}, []completionEvidenceReference{{
-		ObservationID:   "obs-001",
-		ToolName:        "image_read",
-		AttachmentIndex: &attachmentIndex,
-	}})
-	if errorValue != nil {
-		t.Fatalf("expected image_read evidence to validate: %v", errorValue)
-	}
-	if len(attachments) != 0 {
-		t.Fatalf("expected image_read evidence to produce no delivery attachments, got %+v", attachments)
-	}
-}
-
-func TestAgentTurnRunnerDoesNotRequireNonAttachmentToolInCompletionEvidence(t *testing.T) {
+func TestAgentTurnRunnerDoesNotRequireANonAttachmentToolToHaveRun(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"write","toolInput":{"path":"tmp/deck/presentation.md","content":"# Deck"}}`,
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"deck.html"}}`,
-		finishMessageCiting("HTML 파일을 첨부했습니다: deck.html", "obs-002"),
+		finishMessageDocument("HTML 파일을 첨부했습니다: deck.html"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
 	toolRegistry := newTestToolSet([]string{"write", "file_deliver"})
@@ -242,7 +174,7 @@ func TestAgentTurnRunnerAcceptsReadableFileAttachObservation(t *testing.T) {
 	writeAgentTestFile(t, filepath.Join(artifactDirectoryPath, "deck.html"), "<html><body>Hermes Agent 장단점 분석</body></html>")
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"artifacts/deck/deck.html"}}`,
-		finishMessageCiting("deck.html 파일을 첨부했습니다.", "obs-001"),
+		finishMessageDocument("deck.html 파일을 첨부했습니다."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 3})
 	toolRegistry := newTestToolSet([]string{"file_deliver"})
@@ -284,7 +216,7 @@ func TestAgentTurnRunnerAcceptsReadableFileAttachObservation(t *testing.T) {
 
 func TestAgentTurnRunnerRejectsUnsatisfiedFinishMessage(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"reply","final":true,"message":"done","goalStatus":"in_progress","goalSatisfied":false,"completionEvidenceIDs":[]}`,
+		`{"action":"reply","final":true,"message":"done","goalStatus":"in_progress","goalSatisfied":false}`,
 		finishMessageDocument("now done"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{})
@@ -313,10 +245,10 @@ func TestAgentTurnRunnerRejectsUnsatisfiedFinishMessage(t *testing.T) {
 	}
 }
 
-func TestAgentTurnRunnerRejectsCompletionEvidenceFromErrorObservation(t *testing.T) {
+func TestAgentTurnRunnerRefusesARecoveryTheRecordDoesNotShow(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"unstable","toolInput":{}}`,
-		recoveredFinishMessageCiting("done", "obs-001"),
+		recoveredFinishMessageDocument("done"),
 		failDocument("tool failed"),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{RecoveryBudget: exhaustedRecoveryBudgetForTest()})
@@ -326,22 +258,20 @@ func TestAgentTurnRunnerRejectsCompletionEvidenceFromErrorObservation(t *testing
 	})
 
 	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "do it",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "do it",
+		ToolSet:           toolRegistry,
+		PinnedToolNames:   toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected turn to fail safely: %v", errorValue)
 	}
 	if result.TaskRun.Status != agentcontract.TaskStatusFailed {
-		t.Fatalf("expected failed task, got %s", result.TaskRun.Status)
+		t.Fatalf("a finish claiming recovery from a failure nothing recovered completed the task: %s", result.TaskRun.Status)
 	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.completion_required", "not a successful observation") {
-		t.Fatal("expected failed evidence gate event")
+	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.completion_required", "no call has succeeded since obs-001") {
+		t.Fatal("the refusal has to name the failure nothing recovered")
 	}
 }
 
@@ -377,84 +307,7 @@ func TestAgentTurnRunnerNoToolFallbackWaivesFailedRequiredEvidence(t *testing.T)
 	}
 }
 
-func TestAgentTurnRunnerRemovesQualityCriteriaActionAfterCriteriaAreSet(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"set_quality_criteria","qualityCriteria":["done once: criteria are declared"],"goalStatus":"in_progress","goalSatisfied":false}`,
-		`{"action":"continue","toolName":"alpha","toolInput":{}}`,
-		`{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-002"],"qualityReview":[{"id":"done-once-criteria-are-declared","passed":true,"evidenceIDs":["obs-002"]}]}`,
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
-	toolRegistry := newTestCapabilityToolSet([]string{"alpha"})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "alpha"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return testToolSuccess("alpha result"), nil
-	})
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "make an artifact",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		OutcomeContract: OutcomeContract{ArtifactRequirement: ArtifactRequirementPreferred},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected turn to succeed: %v", errorValue)
-	}
-	if result.FinishMessage != "done" {
-		t.Fatalf("expected final reply, got %q", result.FinishMessage)
-	}
-	if len(languageModel.requests) < 2 {
-		t.Fatalf("expected at least two model requests, got %d", len(languageModel.requests))
-	}
-	if !strings.Contains(languageModel.requests[0].StructuredOutputSchema.Document, "set_quality_criteria") {
-		t.Fatalf("expected initial schema to allow quality criteria, got %s", languageModel.requests[0].StructuredOutputSchema.Document)
-	}
-	if strings.Contains(languageModel.requests[1].StructuredOutputSchema.Document, "set_quality_criteria") {
-		t.Fatalf("expected next schema to remove quality criteria, got %s", languageModel.requests[1].StructuredOutputSchema.Document)
-	}
-}
-
-func TestAgentTurnRunnerDoesNotBlockFinishedExpectedResultForMissingQualityReview(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"set_quality_criteria","qualityCriteria":["visual review: review the artifact"],"goalStatus":"in_progress","goalSatisfied":false}`,
-		`{"action":"continue","toolName":"document_share","toolInput":{"documentID":"document-1"},"nextStepPlan":{"objective":"finish with the public URL","expectedTools":[],"expectedNextResults":["public URL"],"doneCriteria":["public URL is available"],"risk":"none","workingSetReason":"publish satisfies the link expected result"}}`,
-		`{"action":"reply","final":true,"message":"공유했습니다: https://portfolio.example","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-002"]}`,
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 5})
-	toolRegistry := newTestCapabilityToolSet([]string{"document_share"})
-	registerTestTool(toolRegistry, canonicalLinkToolDefinition("document_share"), func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return canonicalLinkToolResult("https://portfolio.example"), nil
-	})
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:  "conversation-1",
-		Prompt:          "문서를 공유해줘",
-		ToolSet:         toolRegistry,
-		PinnedToolNames: toolRegistry.ListToolNames(),
-		OutcomeContract: OutcomeContract{ExpectedResults: []ExpectedResult{{
-			ID:          "document-public-link",
-			Type:        ExpectedResultTypeLink,
-			Description: "사용자가 열 수 있는 public URL의 문서",
-			Required:    true,
-		}}},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected finish to pass without qualityReview hard gate: %v", errorValue)
-	}
-	if result.FinishMessage != "공유했습니다: https://portfolio.example" {
-		t.Fatalf("expected final publish message, got %q", result.FinishMessage)
-	}
-	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.completion_required", "qualityReview") {
-		t.Fatal("expected missing qualityReview to remain a review hint, not a completion blocker")
-	}
-}
-
-func TestCompletionGateUsesAttachmentsFromCompletionEvidence(t *testing.T) {
+func TestCompletionGateCarriesTheFileHandedToDelivery(t *testing.T) {
 	goalSatisfied := true
 	observation := newContentObservation("obs-001", "continue", toolcontract.FileDeliverToolName, "file attached")
 	observation.Attachments = []toolcontract.FileAttachment{{
@@ -464,19 +317,51 @@ func TestCompletionGateUsesAttachmentsFromCompletionEvidence(t *testing.T) {
 	}}
 	result := validateCompletionFacts(AgentTurnRequest{
 		ToolSet: newTestToolSet([]string{toolcontract.FileDeliverToolName}),
-	}, []turnObservation{observation}, turnActionDocument{
+	}, []turnObservation{observation}, nil, turnActionDocument{
 		Action:        "finish",
 		Message:       "JSON 파일을 첨부했습니다.",
 		GoalStatus:    "satisfied",
 		GoalSatisfied: &goalSatisfied,
-		CompletionEvidence: []completionEvidenceReference{{
-			ObservationID: "obs-001",
-			ToolName:      toolcontract.FileDeliverToolName,
-		}},
 	})
 
 	if !result.IsSatisfied || len(result.Attachments) != 1 {
-		t.Fatalf("expected completion evidence attachment to satisfy verification, got %+v", result)
+		t.Fatalf("a file handed to delivery is what the final reply carries, got %+v", result)
+	}
+}
+
+func TestCompletionGateDoesNotCarryAFileAnEarlierReplyAlreadySent(t *testing.T) {
+	goalSatisfied := true
+	sentEarlier := newContentObservation("obs-001", "continue", toolcontract.FileDeliverToolName, "file attached")
+	sentEarlier.Attachments = []toolcontract.FileAttachment{{DevicePath: "/workspace/draft.pdf", Filename: "draft.pdf"}}
+	stagedNow := newContentObservation("obs-002", "continue", toolcontract.FileDeliverToolName, "file attached")
+	stagedNow.Attachments = []toolcontract.FileAttachment{{DevicePath: "/workspace/final.pdf", Filename: "final.pdf"}}
+
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{sentEarlier, stagedNow}, []string{"/workspace/draft.pdf"}, turnActionDocument{
+		Action:        "finish",
+		Message:       "최종본을 첨부했습니다.",
+		GoalStatus:    "satisfied",
+		GoalSatisfied: &goalSatisfied,
+	})
+
+	if !result.IsSatisfied || len(result.Attachments) != 1 || result.Attachments[0].Filename != "final.pdf" {
+		t.Fatalf("a file a progress reply already sent is sent again, or checked again on disk, when the final reply carries it: %+v", result)
+	}
+}
+
+func TestCompletionGateCarriesNothingAToolOnlyRead(t *testing.T) {
+	goalSatisfied := true
+	read := newContentObservation("obs-001", "continue", "image_read", "image read")
+	read.Attachments = []toolcontract.FileAttachment{{DevicePath: "/workspace/inbox/mascot.png", Filename: "mascot.png", ContentType: "image/png", ContentBase64: "aW1hZ2U="}}
+
+	result := validateCompletionFacts(AgentTurnRequest{}, []turnObservation{read}, nil, turnActionDocument{
+		Action:        "finish",
+		Message:       "이미지를 확인했습니다.",
+		GoalStatus:    "satisfied",
+		GoalSatisfied: &goalSatisfied,
+	})
+
+	if !result.IsSatisfied || len(result.Attachments) != 0 {
+		t.Fatalf("an image the agent only read was attached to its reply: %+v", result)
 	}
 }
 
@@ -484,7 +369,7 @@ func TestAgentTurnRunnerExpectedResultsRequireTheirTypedToolEvidence(t *testing.
 	languageModel := &sequenceLanguageModel{
 		contents: []string{
 			`{"action":"continue","toolName":"document_share","toolInput":{"documentID":"document-1","message":"Publish"},"nextStepPlan":{"objective":"finish with public URL","expectedTools":[],"expectedNextResults":["public URL exists"],"doneCriteria":["public URL exists"],"risk":"none","workingSetReason":"publish should satisfy the expected result"}}`,
-			`{"action":"reply","final":true,"message":"공유했습니다: https://portfolio.example","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+			`{"action":"reply","final":true,"message":"공유했습니다: https://portfolio.example","goalStatus":"satisfied","goalSatisfied":true}`,
 		},
 	}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
@@ -531,7 +416,7 @@ func TestAgentTurnRunnerResolvesFinalReplyAttachmentBehindTheReply(t *testing.T)
 	languageModel := &sequenceLanguageModel{
 		contents: []string{
 			`{"action":"continue","toolName":"file.promote","toolInput":{"path":"tmp/deck/build/deck.pptx","destinationDirectoryPath":"artifacts/deck","overwrite":true},"nextStepPlan":{"objective":"attach promoted file","expectedTools":["file_deliver"],"expectedNextResults":["attached pptx"],"doneCriteria":["file attached"],"risk":"none","workingSetReason":"file deliverable requires attachment"}}`,
-			`{"action":"reply","final":true,"message":"PPTX를 첨부했습니다.","attachments":[{"path":"artifacts/deck/deck.pptx","filename":"deck.pptx"}],"goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-001"]}`,
+			`{"action":"reply","final":true,"message":"PPTX를 첨부했습니다.","attachments":[{"path":"artifacts/deck/deck.pptx","filename":"deck.pptx"}],"goalStatus":"satisfied","goalSatisfied":true}`,
 		},
 	}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 6})
@@ -586,7 +471,7 @@ func TestAgentTurnRunnerResolvesFinalReplyAttachmentBehindTheReply(t *testing.T)
 func TestAgentTurnRunnerFinalizesOneShotEvidenceToolAfterSuccess(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"calendar_add","toolInput":{"title":"휴가","startISO":"2026-05-10T00:00:00+09:00","endISO":"2026-05-13T00:00:00+09:00","timeZone":"Asia/Seoul","isAllDay":true}}`,
-		finishMessageCiting("휴가 일정을 등록했습니다.", "obs-001"),
+		finishMessageDocument("휴가 일정을 등록했습니다."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4, MaxToolCallCount: 4})
 	toolCallCount := 0
@@ -629,7 +514,7 @@ func TestAgentTurnRunnerFinalizesOneShotEvidenceToolAfterSuccess(t *testing.T) {
 func TestAgentTurnRunnerFinalizesScheduleCreateAfterSuccess(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"schedule_create","toolInput":{"taskInstruction":"현재 대화에 \"죄송합니다\"라고 보낸다.","kind":"interval","intervalSecond":60,"maxRunCount":10,"repeatPolicy":"finite","timeZone":"Asia/Seoul"}}`,
-		finishMessageCiting("반복 일정을 만들었습니다.", "obs-001"),
+		finishMessageDocument("반복 일정을 만들었습니다."),
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4, MaxToolCallCount: 4})
 	toolCallCount := 0
@@ -774,7 +659,7 @@ func TestAgentTurnRunnerDoesNotBlockTerminalBeforeRequiredFileWrite(t *testing.T
 		`{"action":"continue","toolName":"bash","toolInput":{"command":"NAME=deck ./build.sh"}}`,
 		`{"action":"continue","toolName":"write","toolInput":{"path":"tmp/deck/presentation.md","content":"# Deck"}}`,
 		`{"action":"continue","toolName":"bash","toolInput":{"command":"NAME=deck ./build.sh"}}`,
-		`{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"completionEvidenceIDs":["obs-002"]}`,
+		`{"action":"reply","final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true}`,
 	}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 5, MaxToolCallCount: 5})
 	terminalCallCount := 0
@@ -818,7 +703,7 @@ func TestAgentTurnRunnerDoesNotBlockTerminalBeforeRequiredFileWrite(t *testing.T
 }
 
 func TestCompletionGateObservationStatesZeroToolRealityForFirstTurnFinish(t *testing.T) {
-	result := completionGateResult{Message: "completionEvidence references an unknown observation", EvidenceKind: "evidence_reference_invalid"}
+	result := completionGateResult{Message: "the requested change is not done", EvidenceKind: evidenceKindExpectedResult}
 	observation := completionGateObservation(1, result, nil, nil)
 	if !strings.Contains(observation.ContentText(), "ZERO successful tool observations") {
 		t.Fatalf("expected recorded-reality statement, got: %s", observation.ContentText())
@@ -831,7 +716,7 @@ func TestCompletionGateObservationStatesZeroToolRealityForFirstTurnFinish(t *tes
 }
 
 func TestFinishHiddenAfterEvidenceMissingRejectionWithoutToolEvidence(t *testing.T) {
-	rejection := completionGateObservation(1, completionGateResult{Message: "no evidence", EvidenceKind: "evidence_reference_invalid"}, nil, nil)
+	rejection := completionGateObservation(1, completionGateResult{Message: "no evidence", EvidenceKind: evidenceKindExpectedResult}, nil, nil)
 	if !finishWasRejectedWithoutAnyToolEvidence([]turnObservation{rejection}) {
 		t.Fatalf("expected finish hidden after gate rejection with zero tool evidence")
 	}
@@ -909,40 +794,6 @@ func TestEveryCopyOfTheContractIsReducedToWhatTheTaskCanCall(t *testing.T) {
 	}
 }
 
-func TestARejectedCitationNamesTheOnesThatWouldHaveDone(t *testing.T) {
-	observations := []turnObservation{
-		{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001", Summary: "listed the workspace"}, Action: "continue", Tool: "bash"},
-		{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-002", Summary: "wrote avg_temp.txt"}, Action: "continue", Tool: "bash"},
-	}
-
-	errorValue := validateCompletionEvidenceReferences(nil, observations, []completionEvidenceReference{{ObservationID: "obs-009"}})
-
-	if errorValue == nil {
-		t.Fatal("citing an observation that does not exist has to fail")
-	}
-	message := errorValue.Error()
-	for _, expected := range []string{"obs-009", "obs-001", "obs-002", "ledger"} {
-		if !strings.Contains(message, expected) {
-			t.Fatalf("an agent cannot correct a citation without the bad one, the good ones, and where to read what they did; %q missing from %q", expected, message)
-		}
-	}
-	if strings.Contains(message, "listed the workspace") {
-		t.Fatalf("repeating each summary here put a plan document into the message eight times over and cost 8x the prompt: %q", message)
-	}
-}
-
-func TestCitingAnObservationTheTaskNeverMadeIsNotEvidence(t *testing.T) {
-	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
-	observations := []turnObservation{
-		newContentObservation("obs-001", "continue", toolcontract.BashToolName, "ok"),
-	}
-	citesNothingReal := []completionEvidenceReference{{ObservationID: "obs-999"}}
-
-	if _, errorValue := validateCompletionEvidence(toolSet, observations, citesNothingReal); errorValue == nil {
-		t.Error("a finish citing an observation the task never made is not evidence")
-	}
-}
-
 func TestARefusalNamesWhatAlreadyChangedSomething(t *testing.T) {
 	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{{
 		Name:            "money_send",
@@ -981,7 +832,7 @@ func TestARefusalWithNothingChangedNamesNothing(t *testing.T) {
 
 func TestDecliningToClaimSuccessPutsTheExitOnTheMenu(t *testing.T) {
 	goalNotSatisfied := false
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalNotSatisfied})
+	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalNotSatisfied})
 	refusal := completionGateObservation(2, result, nil, nil)
 
 	if !shouldExposeFailAction(agentTaskState{Observations: []turnObservation{refusal}}) {
@@ -991,7 +842,7 @@ func TestDecliningToClaimSuccessPutsTheExitOnTheMenu(t *testing.T) {
 
 func TestAFinishClaimingSuccessLeavesTheExitOffTheMenu(t *testing.T) {
 	goalSatisfied := true
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalSatisfied})
+	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalSatisfied})
 	refusal := completionGateObservation(2, result, nil, nil)
 
 	if shouldExposeFailAction(agentTaskState{Observations: []turnObservation{refusal}}) {

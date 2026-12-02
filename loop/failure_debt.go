@@ -477,6 +477,20 @@ func failureDebtActionContractMessage(facts failureReportFacts) string {
 	}, "\n")
 }
 
+func anyCallSucceededAfter(observations []turnObservation, failedObservationID string) bool {
+	hasPassedFailure := false
+	for _, observation := range observations {
+		if observation.ObservationID == failedObservationID {
+			hasPassedFailure = true
+			continue
+		}
+		if hasPassedFailure && observation.Action == "continue" && !observation.Failed() {
+			return true
+		}
+	}
+	return false
+}
+
 func isRecoveredFailureDebtResolution(failureResolution string) bool {
 	switch strings.TrimSpace(failureResolution) {
 	case failureResolutionRecoveredWithSuccess, failureResolutionNoToolFallback:

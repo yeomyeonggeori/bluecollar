@@ -17,14 +17,12 @@ func replyFailureResolutionValues(hasFailureDebt bool) []string {
 
 func replyVariantProperties(hasFailureDebt bool) map[string]any {
 	return map[string]any{
-		"message":               stringSchema(),
-		"final":                 booleanSchema(),
-		"failureResolution":     enumValuesStringSchema(replyFailureResolutionValues(hasFailureDebt)),
-		"goalSatisfied":         booleanSchema(),
-		"hasRemainingWork":      booleanSchema(),
-		"completionEvidenceIDs": completionEvidenceSchema(),
-		"qualityReview":         qualityReviewSchema(),
-		"executionStateUpdate":  executionStateSchema(),
+		"message":              stringSchema(),
+		"final":                booleanSchema(),
+		"failureResolution":    enumValuesStringSchema(replyFailureResolutionValues(hasFailureDebt)),
+		"goalSatisfied":        booleanSchema(),
+		"hasRemainingWork":     booleanSchema(),
+		"executionStateUpdate": executionStateSchema(),
 	}
 }
 
@@ -89,17 +87,6 @@ func delegateActionSchema() map[string]any {
 		"action":         enumStringSchema("delegate"),
 		"instruction":    stringSchema(),
 		"expectedResult": stringSchema(),
-	})
-}
-
-func setQualityCriteriaActionSchema() map[string]any {
-	return closedObjectSchema(map[string]any{
-		"action":               enumStringSchema("set_quality_criteria"),
-		"qualityCriteria":      qualityCriteriaSchema(),
-		"reason":               stringSchema(),
-		"goalStatus":           enumValuesStringSchema([]string{"in_progress"}),
-		"goalSatisfied":        booleanSchema(),
-		"executionStateUpdate": executionStateSchema(),
 	})
 }
 
@@ -194,26 +181,6 @@ func sortedPropertyNames(properties map[string]any) []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-func completionEvidenceSchema() map[string]any {
-	return stringArraySchema(0)
-}
-
-func qualityCriteriaSchema() map[string]any {
-	return stringArraySchema(0)
-}
-
-func qualityReviewSchema() map[string]any {
-	return map[string]any{
-		"type": "array",
-		"items": closedObjectSchema(map[string]any{
-			"id":          stringSchema(),
-			"passed":      booleanSchema(),
-			"evidenceIDs": completionEvidenceSchema(),
-			"notes":       stringSchema(),
-		}),
-	}
 }
 
 func terminalActionUnifiedSchema(hasFailureDebt bool) map[string]any {

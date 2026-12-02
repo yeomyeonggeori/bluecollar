@@ -15,7 +15,6 @@ const reasoningSlotName = "reasoning"
 type actionMenu struct {
 	canReply              bool
 	canFail               bool
-	canSetQualityCriteria bool
 	canDelegate           bool
 	canAttachFiles        bool
 	hasFailureDebt        bool
@@ -24,9 +23,8 @@ type actionMenu struct {
 }
 
 type controlAction struct {
-	name             string
-	schema           map[string]any
-	omittedArguments []string
+	name   string
+	schema map[string]any
 }
 
 func ActionToolsForToolSet(toolSet *toolcontract.ToolSet) ([]model.ChatCompletionTool, error) {
@@ -45,7 +43,7 @@ func (menu actionMenu) offering(toolSet *toolcontract.ToolSet) actionMenu {
 
 func isControlActionName(name string) bool {
 	switch strings.TrimSpace(name) {
-	case "reply", "fail", "set_quality_criteria", "delegate":
+	case "reply", "fail", "delegate":
 		return true
 	default:
 		return false
@@ -76,13 +74,10 @@ func offeredControlActions(menu actionMenu) []controlAction {
 	actions := []controlAction{}
 	if menu.canReply {
 		replySchema := replyActionSchemaWithOptions(menu.hasFailureDebt, menu.fileDeliverDefinition, menu.canAttachFiles)
-		actions = append(actions, controlAction{name: "reply", schema: replySchema, omittedArguments: []string{"completionEvidenceIDs"}})
+		actions = append(actions, controlAction{name: "reply", schema: replySchema})
 	}
 	if menu.canFail {
 		actions = append(actions, controlAction{name: "fail", schema: failActionSchema()})
-	}
-	if menu.canSetQualityCriteria {
-		actions = append(actions, controlAction{name: "set_quality_criteria", schema: setQualityCriteriaActionSchema()})
 	}
 	if menu.canDelegate {
 		actions = append(actions, controlAction{name: "delegate", schema: delegateActionSchema()})
@@ -116,9 +111,6 @@ func controlActionParameters(action controlAction) map[string]any {
 		properties[name] = schema
 	}
 	delete(properties, "action")
-	for _, name := range action.omittedArguments {
-		delete(properties, name)
-	}
 	parameters := map[string]any{}
 	for key, value := range action.schema {
 		parameters[key] = value

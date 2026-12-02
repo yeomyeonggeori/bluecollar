@@ -13,8 +13,8 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func (agentTurnRunner *AgentTurnRunner) validateCompletionGateWithChanges(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, actionDocument turnActionDocument) completionGateResult {
-	completionGateResult := validateCompletionFacts(request, observations, actionDocument)
+func (agentTurnRunner *AgentTurnRunner) validateCompletionGateWithChanges(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, deliveredPaths []string, actionDocument turnActionDocument) completionGateResult {
+	completionGateResult := validateCompletionFacts(request, observations, deliveredPaths, actionDocument)
 	if !completionGateResult.IsSatisfied || ctx.Err() != nil {
 		return completionGateResult
 	}

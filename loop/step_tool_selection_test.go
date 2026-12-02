@@ -37,13 +37,13 @@ func TestConsecutiveIterationsOfOneStepSendTheSameInstructionAndToolCatalog(t *t
 	state := buildInitialAgentTaskState(request, TurnOptions{}, "task-step-1")
 
 	firstIteration := services.runner.requestForStep(context.Background(), request, &state)
-	firstPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(firstIteration, state, false))
+	firstPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(firstIteration, state))
 
 	state.Observations = append(state.Observations, newContentObservation("obs-001", "continue", "deal_update", "moved the deal"))
 	state.IterationCount = 1
 	state.ToolCallCount = 1
 	secondIteration := services.runner.requestForStep(context.Background(), request, &state)
-	secondPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(secondIteration, state, false))
+	secondPrompt := nativeAgentActionRequestFor(t, services.runner.actionStateForIteration(secondIteration, state))
 
 	if firstPrompt.Messages[0].Content != secondPrompt.Messages[0].Content {
 		t.Fatalf("expected a byte-identical system instruction within one step.\nfirst:\n%s\nsecond:\n%s", firstPrompt.Messages[0].Content, secondPrompt.Messages[0].Content)
@@ -263,7 +263,7 @@ func (languageModel *batchedPlanExposureLanguageModel) GenerateChatCompletion(_ 
 			nativeAgentActionToolCall("deal_list", `{}`),
 		}}}, nil
 	}
-	return nativeAgentActionChatResponse("reply", `{"final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false,"completionEvidenceIDs":[],"qualityReview":[]}`), nil
+	return nativeAgentActionChatResponse("reply", `{"final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false}`), nil
 }
 
 func chatRequestIncludesTool(request model.ChatCompletionRequest, toolName string) bool {

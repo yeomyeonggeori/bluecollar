@@ -29,7 +29,7 @@ func revisingTurn(t *testing.T, isHostRunOpenedForThisTurn bool) revisedTurn {
 	}})
 	agentKernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"task_add","toolInput":{"title":"새 업무"}}`,
-		finishMessageCiting("새 업무를 추가했습니다.", "obs-001"),
+		finishMessageDocument("새 업무를 추가했습니다."),
 	}})
 	taskAddDefinition := testToolDescriptor("task_add")
 	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{taskAddDefinition})

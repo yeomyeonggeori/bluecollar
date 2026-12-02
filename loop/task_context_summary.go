@@ -72,7 +72,7 @@ func taskContextSummaryFromTaskEvents(events []agentcontract.TaskEvent) TaskCont
 func (agentTurnRunner *AgentTurnRunner) promptStateForAction(ctx context.Context, taskRunID string, state agentTaskState) agentTaskState {
 	taskEvents := agentTurnRunner.taskRunService.ListTaskEvent(taskRunID)
 	currentSummary := latestTaskContextSummary(state.ContextSummary, taskEvents)
-	pinnedObservationIDs := pinnedPromptObservationIDs(state.Observations, taskEvents)
+	pinnedObservationIDs := pinnedPromptObservationIDs(state.Observations)
 	promptState := stateWithContextSummary(state, currentSummary, pinnedObservationIDs)
 	estimatedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(promptState)
 	if estimatedTokenCount <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
@@ -390,8 +390,8 @@ func summaryObservation(summary TaskContextSummary) turnObservation {
 	}
 }
 
-func pinnedPromptObservationIDs(observations []turnObservation, events []agentcontract.TaskEvent) map[string]bool {
-	pinnedObservationIDs := completionEvidenceObservationIDs(events)
+func pinnedPromptObservationIDs(observations []turnObservation) map[string]bool {
+	pinnedObservationIDs := map[string]bool{}
 	pinActiveFailureDebtObservations(pinnedObservationIDs, observations)
 	for _, observation := range observations {
 		if len(observation.Effects) > 0 || toolexposure.IsArtifactDeliveryTool(observation.Tool) {
@@ -415,33 +415,6 @@ func pinActiveFailureDebtObservations(pinnedObservationIDs map[string]bool, obse
 		}
 		return
 	}
-}
-
-func completionEvidenceObservationIDs(events []agentcontract.TaskEvent) map[string]bool {
-	observationIDs := map[string]bool{}
-	for _, event := range events {
-		if strings.TrimSpace(event.Name) != agentcontract.TaskEventAgentAction {
-			continue
-		}
-		var actionDocument turnActionDocument
-		if json.Unmarshal([]byte(event.Body), &actionDocument) != nil {
-			continue
-		}
-		actionDocument = normalizeParsedEvidence(actionDocument)
-		for _, reference := range actionDocument.CompletionEvidence {
-			if observationID := strings.TrimSpace(reference.ObservationID); observationID != "" {
-				observationIDs[observationID] = true
-			}
-		}
-		for _, reviewItem := range actionDocument.QualityReview {
-			for _, reference := range reviewItem.Evidence {
-				if observationID := strings.TrimSpace(reference.ObservationID); observationID != "" {
-					observationIDs[observationID] = true
-				}
-			}
-		}
-	}
-	return observationIDs
 }
 
 func (agentTurnRunner *AgentTurnRunner) generateTaskContextSummary(ctx context.Context, state agentTaskState, currentSummary TaskContextSummary) (TaskContextSummary, bool) {
