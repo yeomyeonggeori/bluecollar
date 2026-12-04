@@ -706,9 +706,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	}
 	messages = append(messages, chatMessageFromModelMessage(userMessage))
 	messages = append(messages, transcript...)
-	if trailingMessage, hasTrailing := trailingNativeRuntimeMessage(changingText, failureFacts, hasFailureDebt, imageMessage, len(transcript) > 0); hasTrailing {
-		messages = append(messages, trailingMessage)
-	}
+	messages = append(messages, trailingNativeRuntimeMessages(changingText, failureFacts, hasFailureDebt, imageMessage, len(transcript) > 0)...)
 	return messages
 }
 
@@ -733,33 +731,29 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessage(changingText string, failureFacts failureReportFacts, hasFailureDebt bool, imageMessage model.Message, hasTranscript bool) (model.ChatCompletionMessage, bool) {
-	hasImages := len(imageMessage.Parts) > 0
-	if !hasTranscript && !hasFailureDebt && !hasImages {
-		return model.ChatCompletionMessage{}, false
+func trailingNativeRuntimeMessages(changingText string, failureFacts failureReportFacts, hasFailureDebt bool, imageMessage model.Message, hasTranscript bool) []model.ChatCompletionMessage {
+	messages := []model.ChatCompletionMessage{}
+	if !hasTranscript && !hasFailureDebt {
+		return append(messages, toolResultImageMessages(imageMessage)...)
 	}
-	sections := []string{}
-	if trimmed := strings.TrimSpace(changingText); trimmed != "" {
-		sections = append(sections, trimmed)
-	}
+	sections := nonEmptyStrings([]string{strings.TrimSpace(changingText)})
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}
-	if hasImages && strings.TrimSpace(imageMessage.Content) != "" {
-		sections = append(sections, strings.TrimSpace(imageMessage.Content))
-	}
-	if len(sections) == 0 && !hasImages {
-		return model.ChatCompletionMessage{}, false
-	}
-	content := ""
 	if len(sections) > 0 {
-		content = "<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>"
+		messages = append(messages, model.ChatCompletionMessage{
+			Role:    "system",
+			Content: "<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>",
+		})
 	}
-	return model.ChatCompletionMessage{
-		Role:    "user",
-		Content: content,
-		Parts:   append([]model.MessagePart{}, imageMessage.Parts...),
-	}, true
+	return append(messages, toolResultImageMessages(imageMessage)...)
+}
+
+func toolResultImageMessages(imageMessage model.Message) []model.ChatCompletionMessage {
+	if len(imageMessage.Parts) == 0 {
+		return nil
+	}
+	return []model.ChatCompletionMessage{chatMessageFromModelMessage(imageMessage)}
 }
 
 // A result the model reads as loose text says nothing about where it came from.

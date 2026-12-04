@@ -1585,8 +1585,8 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	}
 	lastStepOne := stepOne.Messages[len(stepOne.Messages)-1]
 	lastStepTwo := stepTwo.Messages[len(stepTwo.Messages)-1]
-	if lastStepOne.Role != "user" || lastStepTwo.Role != "user" {
-		t.Fatalf("expected trailing runtime state to use standard user role, got %q and %q", lastStepOne.Role, lastStepTwo.Role)
+	if lastStepOne.Role != "system" || lastStepTwo.Role != "system" {
+		t.Fatalf("expected trailing runtime state to use the system role, got %q and %q", lastStepOne.Role, lastStepTwo.Role)
 	}
 	if !strings.Contains(lastStepTwo.Content, "<runtime_state>") || !strings.Contains(lastStepTwo.Content, "Progress ledger") {
 		t.Fatalf("expected trailing runtime state block, got %q", lastStepTwo.Content)
