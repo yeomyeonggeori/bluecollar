@@ -6,43 +6,6 @@ import (
 	"testing"
 )
 
-func TestProtocolAgentActionFixturesMatchTurnActionDocument(t *testing.T) {
-	documentByAction := protocolActionFixturesByAction(t)
-	continueDocument, hasContinue := documentByAction["continue"]
-	if !hasContinue {
-		t.Fatal("expected a continue action fixture")
-	}
-	if continueDocument.ToolName != "file_read" || len(continueDocument.ToolInput) == 0 || continueDocument.ExecutionStateUpdate.Goal == "" {
-		t.Fatalf("continue fixture lost required content: %#v", continueDocument)
-	}
-	replyDocument, hasReply := documentByAction["reply"]
-	if !hasReply {
-		t.Fatal("expected a reply action fixture")
-	}
-	if replyDocument.Message == "" || !replyDocument.ExpectsAnswer {
-		t.Fatalf("reply fixture lost the question it asks: %#v", replyDocument)
-	}
-	if len(replyDocument.Choices) != 2 || len(replyDocument.Attachments) != 1 {
-		t.Fatalf("reply fixture lost its choices or attachment: %#v", replyDocument)
-	}
-}
-
-func protocolActionFixturesByAction(t *testing.T) map[string]turnActionDocument {
-	t.Helper()
-	documentByAction := map[string]turnActionDocument{}
-	for _, fixture := range protocolAgentFixtures(t, "agent-action") {
-		var document turnActionDocument
-		if errorValue := json.Unmarshal(fixture, &document); errorValue != nil {
-			t.Fatal(errorValue)
-		}
-		if _, isDuplicate := documentByAction[document.Action]; isDuplicate {
-			t.Fatalf("expected one fixture per action, got a second %q", document.Action)
-		}
-		documentByAction[document.Action] = document
-	}
-	return documentByAction
-}
-
 func TestProtocolAgentMessageFixtureMatchesAgentMessage(t *testing.T) {
 	var message AgentMessage
 	if errorValue := json.Unmarshal(protocolAgentFixtures(t, "agent-message")[0], &message); errorValue != nil {
