@@ -6,7 +6,7 @@ source "$(dirname "$0")/../environment-file"
 loadEnvironmentFile
 
 dataset="${BENCH_DATASET:-terminal-bench-core==0.1.1}"
-model="${BENCH_MODEL:-openai/gpt-5.6-luna}"
+model="${BENCH_MODEL:-meta/muse-ember}"
 endpoint="$BENCH_ENDPOINT"
 endpointOrigin="$(python3 -c 'import os, urllib.parse; parts = urllib.parse.urlsplit(os.environ["BENCH_ENDPOINT"]); print(f"{parts.scheme}://{parts.netloc}")')"
 endpointPath="$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlsplit(os.environ["BENCH_ENDPOINT"]).path.rstrip("/"))')"
