@@ -10,7 +10,7 @@ source "$(dirname "$0")/environment-file"
 loadEnvironmentFile
 
 
-model="${BENCH_MODEL:-openai/gpt-5.6-luna}"
+model="${BENCH_MODEL:-meta/muse-ember}"
 prefixWordCount="${PROBE_PREFIX_WORDS:-3000}"
 
 requestFile="$(mktemp)"
