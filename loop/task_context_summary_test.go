@@ -104,7 +104,10 @@ func TestTaskContextCompactionPinsActiveFailureDebt(t *testing.T) {
 }
 
 func TestTaskContextSummaryTruncationIsNonFatal(t *testing.T) {
-	observations := numberedContextSummaryObservations(12, 2000, "OLD_MARKER")
+	observations := numberedConversationSummaryObservations(12, 2000, "OLD_MARKER")
+	for index := range observations {
+		observations[index].Action = "assistant_message"
+	}
 	languageModel := &truncatingSummaryLanguageModel{}
 	services := newContextCompactionTestServices(languageModel, TurnOptions{ContextWindowTokens: 1000})
 

@@ -32,6 +32,7 @@ func main() {
 	workspacePath := flag.String("workspace", ".", "directory the agent's shell commands run in")
 	environmentNow := flag.String("environment-now", "", "the date the environment being worked on keeps, RFC3339 or 2006-01-02, when it is not the machine's")
 	withoutTools := flag.Bool("without-tools", false, "answer from reasoning alone, giving the agent no shell")
+	minimalTools := flag.Bool("minimal-tools", false, "expose only bash (and plan) for shell-first frontier runs")
 	execPrefix := flag.String("exec-prefix", "", "run every shell command through this wrapper, such as \"docker exec -i <container>\"")
 	metricsPath := flag.String("metrics", "", "write what this turn cost, as JSON, to this path")
 	withoutIntake := flag.Bool("without-intake", false, "skip the intake classifier, losing the outcome contract it builds")
@@ -107,6 +108,7 @@ func main() {
 		workspacePath:  *workspacePath,
 		environmentNow: parseEnvironmentNow(*environmentNow),
 		withoutTools:   *withoutTools,
+		minimalTools:   *minimalTools,
 		execPrefix:     *execPrefix,
 		metricsPath:    *metricsPath,
 		withoutIntake:  *withoutIntake,
@@ -163,6 +165,7 @@ type runOptions struct {
 	workspacePath  string
 	environmentNow time.Time
 	withoutTools   bool
+	minimalTools   bool
 	execPrefix     string
 	metricsPath    string
 	withoutIntake  bool
@@ -272,6 +275,9 @@ func turnShellWithInterpreter(ctx context.Context, options runOptions) shell {
 func turnToolSet(options runOptions, runningShell shell, toolSelector agentcontract.ToolSelector) *toolcontract.ToolSet {
 	if options.withoutTools {
 		return nil
+	}
+	if options.minimalTools {
+		return newMinimalWorkspaceToolSet(runningShell)
 	}
 	return newWorkspaceToolSet(runningShell, toolSelector)
 }

@@ -37,7 +37,7 @@ var shellInputSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
     "command": {"type": "string", "minLength": 1},
-    "timeoutSecond": {"type": "integer"}
+    "timeoutSecond": {"type": "integer", "minimum": 1, "description": "optional command timeout in seconds (default 120); choose shorter timeouts (15-30) for quick probes and longer ones (300-600) for builds or test suites"}
   },
   "required": ["command"],
   "additionalProperties": false
@@ -109,16 +109,40 @@ func (runningShell shell) resolvedWorkingDirectoryPath(ctx context.Context) stri
 	return resolvedPath
 }
 
+func newMinimalWorkspaceToolSet(runningShell shell) *toolcontract.ToolSet {
+	toolSet := toolcontract.NewToolSet([]string{toolcontract.BashToolName})
+	registerBashTool(toolSet, runningShell, false)
+	registerPlanTool(toolSet)
+	return toolSet
+}
+
 func newWorkspaceToolSet(runningShell shell, toolSelector agentcontract.ToolSelector) *toolcontract.ToolSet {
 	toolSet := toolcontract.NewToolSet(workspaceToolNames(toolSelector))
+	registerBashTool(toolSet, runningShell, true)
+	registerFileTools(toolSet, runningShell)
+	registerPlanTool(toolSet)
+	registerImageTool(toolSet, runningShell)
+	if toolSelector != nil {
+		registerEquipTool(toolSet, toolSelector)
+	}
+	return toolSet
+}
+
+func registerBashTool(toolSet *toolcontract.ToolSet, runningShell shell, hasFileTools bool) {
+	whenToUse := "anything in the workspace: reading, editing, searching, building, testing, installing, inspecting the machine."
+	whenNotToUse := ""
+	if hasFileTools {
+		whenToUse = "anything the file tools do not cover: building, testing, searching, installing, inspecting the machine."
+		whenNotToUse = "reading or writing a file whose path you already have; file_read, write and edit do that with nothing to quote and nothing to escape."
+	}
 	toolcontract.RegisterToolFunction(toolSet, toolcontract.ToolFunction[shellInput, toolcontract.ToolResult]{
 		Definition: toolcontract.ToolDefinition{
 			ID:              "bluecollar/bash",
 			ProviderID:      toolcontract.BuiltInToolProviderID,
 			Name:            toolcontract.BashToolName,
 			Description:     "Run one shell command in the working directory and read back its combined output and exit code. This is a full machine you control: a missing package is something to install and try again, not a reason the work cannot be done.",
-			WhenToUse:       "anything the file tools do not cover: building, testing, searching, installing, inspecting the machine.",
-			WhenNotToUse:    "reading or writing a file whose path you already have; file_read, write and edit do that with nothing to quote and nothing to escape.",
+			WhenToUse:       whenToUse,
+			WhenNotToUse:    whenNotToUse,
 			Visibility:      toolcontract.ToolVisibilityModel,
 			InputSchema:     shellInputSchema,
 			OutputSchema:    shellOutputSchema,
@@ -130,13 +154,6 @@ func newWorkspaceToolSet(runningShell shell, toolSelector agentcontract.ToolSele
 		},
 		Result: toolcontract.IdentityToolResult,
 	})
-	registerFileTools(toolSet, runningShell)
-	registerPlanTool(toolSet)
-	registerImageTool(toolSet, runningShell)
-	if toolSelector != nil {
-		registerEquipTool(toolSet, toolSelector)
-	}
-	return toolSet
 }
 
 func workspaceToolNames(toolSelector agentcontract.ToolSelector) []string {
@@ -164,13 +181,45 @@ func runShellCommand(ctx context.Context, runningShell shell, input shellInput) 
 	shellCommand := runningShell.command(commandContext, command)
 	shellCommand.Stdout = capturedOutput
 	shellCommand.Stderr = capturedOutput
+	shellCommand.WaitDelay = 500 * time.Millisecond
 	runError := shellCommand.Run()
 
 	if errors.Is(commandContext.Err(), context.DeadlineExceeded) {
-		return toolcontract.ToolFailureResult(toolcontract.FailureDependencyUnavailable, toolcontract.FailureCodes.Unavailable, "bash",
-			"the command was still running after "+commandTimeout(input.TimeoutSecond).String()+" and was stopped")
+		return timedOutShellResult(ctx, runningShell, commandTimeout(input.TimeoutSecond), capturedOutput.String())
 	}
 	return shellResult(ctx, runningShell, shellCommand.ProcessState.ExitCode(), capturedOutput.String(), runError)
+}
+
+func timedOutShellResult(ctx context.Context, runningShell shell, timeout time.Duration, output string) toolcontract.ToolResult {
+	summary := "the command was still running after " + timeout.String() + " and was stopped"
+	truncatedOutput, wasTruncated := truncateOutput(output)
+	outputPath := ""
+	if wasTruncated {
+		outputPath = runningShell.spilledOutputPath(ctx, output)
+	}
+	document, _ := json.Marshal(shellOutput{
+		ExitCode:   -1,
+		Output:     truncatedOutput,
+		Truncated:  wasTruncated,
+		Completed:  false,
+		OutputPath: outputPath,
+	})
+	result := toolcontract.ToolFailureWithOutput(
+		toolcontract.FailureDependencyUnavailable,
+		toolcontract.FailureCodes.Unavailable,
+		"bash",
+		summary,
+		document,
+	)
+	contentText := summary
+	if trimmedOutput := strings.TrimSpace(truncatedOutput); trimmedOutput != "" {
+		contentText += "\n\nPartial output before timeout:\n" + truncatedOutput
+		if wasTruncated {
+			contentText += truncationFooter(len(output), outputPath)
+		}
+	}
+	result.Output.Content = contentText
+	return result
 }
 
 func shellResult(ctx context.Context, runningShell shell, exitCode int, output string, runError error) toolcontract.ToolResult {

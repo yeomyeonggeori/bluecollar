@@ -416,3 +416,37 @@ func TestASpillThatCannotBeWrittenIsNotPromisedToTheModel(t *testing.T) {
 		t.Fatalf("the cut still has to be announced, and without a location nobody can read: %q", result.Output.Content[len(result.Output.Content)-120:])
 	}
 }
+
+func TestTimedOutCommandPreservesPartialOutput(t *testing.T) {
+	result := invokeTerminalRun(t, t.TempDir(), `{"command":"echo PARTIAL_MARKER_BEFORE_TIMEOUT; sleep 5","timeoutSecond":1}`)
+
+	if !result.Failed() {
+		t.Fatalf("expected timeout failure, got %+v", result)
+	}
+	if !strings.Contains(result.Failure.UserSafeSummary, "still running after 1s") {
+		t.Fatalf("expected timeout summary, got %q", result.Failure.UserSafeSummary)
+	}
+	if !strings.Contains(result.Output.Content, "PARTIAL_MARKER_BEFORE_TIMEOUT") {
+		t.Fatalf("expected partial output to survive timeout, got %q", result.Output.Content)
+	}
+	output := decodedOutput(t, result)
+	if !strings.Contains(output.Output, "PARTIAL_MARKER_BEFORE_TIMEOUT") {
+		t.Fatalf("expected structured output to retain partial output, got %+v", output)
+	}
+}
+
+func TestMinimalWorkspaceToolSetExposesBashOnly(t *testing.T) {
+	runningShell := shell{workingDirectoryPath: t.TempDir()}.withInterpreterFound(context.Background())
+	toolSet := turnToolSet(runOptions{minimalTools: true}, runningShell, nil)
+	if toolSet == nil {
+		t.Fatal("expected minimal tool set")
+	}
+	if !toolSet.CanInvoke("bash") {
+		t.Fatal("expected bash tool in minimal workspace tool set")
+	}
+	for _, excluded := range []string{"file_read", "write", "edit", "glob", "grep"} {
+		if toolSet.IsRegistered(excluded) {
+			t.Fatalf("expected %s to be omitted from minimal workspace tool set", excluded)
+		}
+	}
+}

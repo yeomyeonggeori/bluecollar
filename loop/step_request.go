@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -30,7 +31,7 @@ func (agentTurnRunner *AgentTurnRunner) requestForStep(ctx context.Context, requ
 	if pressureStage == limitPressureStageNarrowPalette && len(state.PendingBatchedActions) == 0 {
 		iterationRequest.ToolSet = iterationRequest.ToolSet.WithAllowedToolNames(wrapUpDeliveryToolNames(plannedRequest))
 	}
-	iterationRequest.StepBudgetContext = agentTurnRunner.stepBudgetContext(*state)
+	iterationRequest.StepBudgetContext = agentTurnRunner.stepBudgetContextWithMeter(*state, elapsed)
 	iterationRequest.RestrictActionToTerminalOnly = state.ShouldRestrictNextActionToTerminal
 	return iterationRequest
 }
@@ -92,6 +93,10 @@ func wrapUpDeliveryToolNames(request AgentTurnRequest) []string {
 }
 
 func (agentTurnRunner *AgentTurnRunner) stepBudgetContext(state agentTaskState) string {
+	return agentTurnRunner.stepBudgetContextWithMeter(state, 0)
+}
+
+func (agentTurnRunner *AgentTurnRunner) stepBudgetContextWithMeter(state agentTaskState, elapsed time.Duration) string {
 	limits := agentTurnRunner.reachableLimits(state)
 	maxToolCallCount := limits.MaxToolCallCount
 	remainingToolCallCount := maxToolCallCount - state.ToolCallCount
@@ -103,13 +108,50 @@ func (agentTurnRunner *AgentTurnRunner) stepBudgetContext(state agentTaskState) 
 	if remainingIterationCount < 0 {
 		remainingIterationCount = 0
 	}
-	return strings.Join([]string{
+	lines := []string{
 		"Step budget:",
 		fmt.Sprintf("Tool calls: %d/%d used, %d remaining.", state.ToolCallCount, maxToolCallCount, remainingToolCallCount),
 		fmt.Sprintf("Steps: %d/%d used, %d remaining.", state.IterationCount, maxIterationCount, remainingIterationCount),
+	}
+	if meterLine := runtimeMeterLine(state, limits, elapsed); meterLine != "" {
+		lines = append(lines, meterLine)
+	}
+	lines = append(lines,
 		"Use the shortest path to the expected result. Avoid extra inspection when the next edit, build, publish, file delivery, or final action is already clear.",
 		"Keep at least two tool calls for delivery when the requested link or file has not been delivered yet.",
-	}, "\n")
+	)
+	return strings.Join(lines, "\n")
+}
+
+func runtimeMeterLine(state agentTaskState, limits reachableLimits, elapsed time.Duration) string {
+	parts := []string{}
+	if windowTokens := state.Options.ContextWindowTokens; windowTokens > 0 && len(state.Observations) > 0 {
+		usedTokens := estimateObservedContextTokens(state.Observations)
+		percent := min(usedTokens*100/windowTokens, 100)
+		parts = append(parts, fmt.Sprintf("context ~%s/%s tokens (%d%%)", formatMeterTokenCount(usedTokens), formatMeterTokenCount(windowTokens), percent))
+	}
+	if elapsed >= time.Second && limits.MaxWorkDuration > 0 {
+		parts = append(parts, fmt.Sprintf("elapsed %ds/%ds", int(elapsed.Seconds()), int(limits.MaxWorkDuration.Seconds())))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Meter: " + strings.Join(parts, " · ") + "."
+}
+
+func estimateObservedContextTokens(observations []turnObservation) int {
+	totalBytes := 0
+	for _, observation := range observations {
+		totalBytes += len(observation.ContentText()) + len(observation.ToolInput) + len(observation.AssistantText) + len(observation.ModelReasoning)
+	}
+	return (totalBytes + charactersPerToken - 1) / charactersPerToken
+}
+
+func formatMeterTokenCount(tokens int) string {
+	if tokens >= 1000 {
+		return fmt.Sprintf("%.1fk", float64(tokens)/1000)
+	}
+	return fmt.Sprintf("%d", tokens)
 }
 
 func requestWithStepWorkingSetTools(request AgentTurnRequest, state agentTaskState) AgentTurnRequest {
