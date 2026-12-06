@@ -80,7 +80,17 @@ func TestContextSelectionKeepsConversationWhenToolOmissionIsEnough(t *testing.T)
 	}
 	request := AgentTurnRequest{Prompt: "inspect the collection", VisibleContext: agentcontract.VisibleContext{Messages: []agentcontract.VisibleContextMessage{{Speaker: "user", Text: "preserve the chosen format"}}}}
 	state := agentTaskState{Request: request, Options: services.runner.options, Observations: observations}
-	selected := services.runner.promptStateForAction(t.Context(), "run-1", state)
+	pinnedIDs := pinnedPromptObservationIDs(state.Observations)
+	plan, shouldCompact := buildTaskContextCompactionPlan(state.Observations, TaskContextSummary{}, pinnedIDs)
+	if !shouldCompact {
+		t.Fatal("expected compactable observations for selection")
+	}
+	plan.AttemptKey = contextCompactionBoundary(state)
+	summary, ok := services.runner.generateTaskContextSummary(t.Context(), state, TaskContextSummary{})
+	if !ok {
+		t.Fatal("expected valid task context summary")
+	}
+	selected := services.runner.selectContextForAction(t.Context(), "run-1", state, state, TaskContextSummary{}, summary, plan, pinnedIDs, nil)
 	if len(provider.requests) != 1 || len(decisionModel.requests) != 1 || len(decisionModel.requests[0].Questions) != 14 {
 		t.Fatalf("expected one summary and one batched decision for 14 older records, got %d summaries and %+v", len(provider.requests), decisionModel.requests)
 	}
@@ -219,9 +229,9 @@ func TestContextCompactionBelowBudgetMakesNoModelCalls(t *testing.T) {
 func TestContextSelectionCheckpointPreservesToolAndIterationCounts(t *testing.T) {
 	provider := &contextSummaryLanguageModel{content: completeSummaryResponseForTest(`{"goal":"inspect"}`)}
 	services := newContextCompactionTestServices(provider, TurnOptions{ContextWindowTokens: 100000})
-	observations := numberedContextSummaryObservations(24, 18000, "record")
+	observations := numberedContextSummaryObservations(24, 2000, "record")
 	for index := range observations {
-		observations[index].AssistantText = "Inspecting a record."
+		observations[index].AssistantText = strings.Repeat("Inspecting a record. ", 700)
 	}
 	taskRun := services.taskRunService.CreateTaskRun("person-sample", "conversation-sample", "inspect")
 	for _, observation := range observations {
@@ -264,7 +274,7 @@ func TestConversationCompactionWithoutDecisionModelRemainsAvailable(t *testing.T
 func TestInvalidSummaryReferencesPreserveRecordsAndDoNotRepeat(t *testing.T) {
 	provider := &contextSummaryLanguageModel{content: completeSummaryResponseForTest(`{"goal":"inspect","evidence":[{"fact":"a claim","observationIDs":["invented-observation"]}]}`)}
 	services := newContextCompactionTestServices(provider, TurnOptions{ContextWindowTokens: 1000})
-	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect"}, Options: services.runner.options, Observations: numberedContextSummaryObservations(24, 2000, "record")}
+	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect"}, Options: services.runner.options, Observations: numberedConversationSummaryObservations(24, 2000, "record")}
 	for index := 0; index < 2; index++ {
 		selected := services.runner.promptStateForAction(t.Context(), "invalid-summary", state)
 		if marshalEventBody(selected.Observations) != marshalEventBody(state.Observations) {

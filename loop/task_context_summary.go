@@ -78,22 +78,21 @@ func (agentTurnRunner *AgentTurnRunner) promptStateForAction(ctx context.Context
 	if estimatedTokenCount <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
 		return promptState
 	}
-	if agentTurnRunner.decisionModel == nil {
-		promptState.Observations, estimatedTokenCount = agentTurnRunner.promptObservationsWithLongToolResultsPruned(taskRunID, promptState, promptState.Observations, pinnedObservationIDs, estimatedTokenCount)
-		if estimatedTokenCount <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
-			return promptState
-		}
+	quickpactedObservations, quickpactedTokens := agentTurnRunner.quickpactPromptObservations(taskRunID, promptState, promptState.Observations, pinnedObservationIDs, estimatedTokenCount)
+	quickpactedState := withPromptObservations(promptState, quickpactedObservations)
+	if quickpactedTokens <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
+		return quickpactedState
 	}
 	plan, shouldCompact := buildTaskContextCompactionPlan(promptState.Observations, currentSummary, pinnedObservationIDs)
 	shouldCompact = shouldCompact || hasCompactableConversation(promptState)
 	plan.AttemptKey = contextCompactionBoundary(promptState)
 	if !shouldCompact || compactionAlreadyFreedNothing(taskEvents, plan.AttemptKey) {
-		return promptState
+		return quickpactedState
 	}
 	summary, ok := agentTurnRunner.generateTaskContextSummary(ctx, promptState, currentSummary)
 	if !ok {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]string{"compactedThroughObservationID": plan.AttemptKey, "stage": "summary", "error": "no valid task-state summary was produced"}))
-		return promptState
+		return quickpactedState
 	}
 	return agentTurnRunner.selectContextForAction(ctx, taskRunID, state, promptState, currentSummary, summary, plan, pinnedObservationIDs, taskEvents)
 }
@@ -171,24 +170,6 @@ func compactionAlreadyFreedNothing(events []agentcontract.TaskEvent, compactedTh
 		}
 	}
 	return false
-}
-
-// A pass that does not actually shrink the prompt is discarded, so a turn never reports
-// progress it did not make and never sends a summarizer a projection it did not improve.
-func (agentTurnRunner *AgentTurnRunner) promptObservationsWithLongToolResultsPruned(taskRunID string, state agentTaskState, promptObservations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokenCount int) ([]turnObservation, int) {
-	prunedObservations, didPrune := observationsWithLongToolResultsPruned(promptObservations, pinnedObservationIDs)
-	if !didPrune {
-		return promptObservations, estimatedTokenCount
-	}
-	prunedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(withPromptObservations(state, prunedObservations))
-	if prunedTokenCount >= estimatedTokenCount {
-		return promptObservations, estimatedTokenCount
-	}
-	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(map[string]any{
-		"estimatedTokensBefore": estimatedTokenCount,
-		"estimatedTokensAfter":  prunedTokenCount,
-	}))
-	return prunedObservations, prunedTokenCount
 }
 
 func summaryAccountingForCompactedObservations(summary TaskContextSummary, previousSummary TaskContextSummary, compactedObservations []turnObservation, plan taskContextCompactionPlan, events []agentcontract.TaskEvent) TaskContextSummary {
