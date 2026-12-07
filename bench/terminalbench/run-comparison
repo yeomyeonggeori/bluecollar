@@ -67,12 +67,13 @@ privateDatasetPath="$outputRoot/dataset"
 bluecollarMeterPort="${BENCH_METER_PORT_BLUECOLLAR:-8317}"
 piMeterPort="${BENCH_METER_PORT_PI:-8318}"
 codexMeterPort="${BENCH_METER_PORT_CODEX:-8319}"
+freehandMeterPort="${BENCH_METER_PORT_FREEHAND:-8320}"
 
 # stopPromptMeters only reaches this shell's own jobs, so an invocation that is killed leaves its
 # meters holding the ports and the next run dies on bind before it starts a task.
 removeAbandonedPromptMeters() {
   local holder port
-  for port in "$bluecollarMeterPort" "$piMeterPort" "$codexMeterPort"; do
+  for port in "$bluecollarMeterPort" "$piMeterPort" "$codexMeterPort" "$freehandMeterPort"; do
     holder="$(lsof -ti "tcp:$port" || true)"
     if [ -n "$holder" ]; then
       echo "port $port was still held by a previous run; releasing it" >&2
@@ -88,6 +89,7 @@ startPromptMeters() {
   PROMPT_METER_LEDGER="$promptMeterLedger" BENCH_ENDPOINT="$endpointOrigin" "$(dirname "$0")/prompt-meter" serve bluecollar "$bluecollarMeterPort" &
   PROMPT_METER_LEDGER="$promptMeterLedger" BENCH_ENDPOINT="$endpointOrigin" "$(dirname "$0")/prompt-meter" serve pi "$piMeterPort" &
   PROMPT_METER_LEDGER="$promptMeterLedger" BENCH_ENDPOINT="$endpointOrigin" "$(dirname "$0")/prompt-meter" serve codex "$codexMeterPort" &
+  PROMPT_METER_LEDGER="$promptMeterLedger" BENCH_ENDPOINT="$endpointOrigin" "$(dirname "$0")/prompt-meter" serve freehand "$freehandMeterPort" &
   sleep 1
 }
 
@@ -105,7 +107,7 @@ go build -o /tmp/bluecollar ./cmd/bluecollar
 # missing task.yaml. A private copy is what keeps two of them apart.
 copyDatasetForThisRun() {
   local sharedTask
-  sharedTask="$(find "$HOME/.cache/terminal-bench" -type f -name task.yaml -print -quit 2> /dev/null)"
+  sharedTask="$(find "$HOME/.cache/terminal-bench/${dataset%%==*}" -type f -name task.yaml -print -quit 2> /dev/null)"
   if [ -z "$sharedTask" ]; then return 0; fi
   mkdir -p "$privateDatasetPath"
   cp -R "$(dirname "$(dirname "$sharedTask")")/." "$privateDatasetPath/"
@@ -130,6 +132,10 @@ runHarness() {
   CODEX_BASE_URL="http://host.docker.internal:$codexMeterPort$endpointPath" \
   CODEX_MODEL_ID="$model" \
   CODEX_API_KEY="$BENCH_API_KEY" \
+  FREEHAND_PACKAGE="${FREEHAND_PACKAGE:-}" \
+  FREEHAND_MODEL="$model" \
+  FREEHAND_BASE_URL="http://host.docker.internal:$freehandMeterPort$endpointPath" \
+  FREEHAND_API_KEY="$BENCH_API_KEY" \
     uvx --from terminal-bench --with 'litellm==1.77.0' tb run \
       ${datasetArguments[@]+"${datasetArguments[@]}"} \
       --agent-import-path "$importPath" \
@@ -148,6 +154,7 @@ if [ -d "$privateDatasetPath" ]; then datasetArguments=(--dataset-path "$private
 runHarness bluecollar bench.terminalbench.bluecollar_agent:BluecollarAgent
 runHarness pi bench.terminalbench.pi_agent:PiAgent
 runHarness codex bench.terminalbench.codex_agent:CodexAgent
+runHarness freehand bench.terminalbench.freehand_agent:FreehandAgent
 
 python3 "$(dirname "$0")/summarize-comparison" "$outputRoot" "$dataset" "$model"
 PROMPT_METER_LEDGER="$promptMeterLedger" "$(dirname "$0")/prompt-meter" report
