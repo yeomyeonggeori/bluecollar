@@ -27,6 +27,7 @@ class BluecollarAgent(BaseAgent):
         )
         self._timeout_second = int(os.environ.get("BLUECOLLAR_TIMEOUT_SECOND", "900"))
         self._api_key = os.environ.get("BLUECOLLAR_API_KEY", "")
+        self._is_minimal_tools = os.environ.get("BLUECOLLAR_MINIMAL_TOOLS") == "1"
 
     @staticmethod
     def name() -> str:
@@ -58,6 +59,7 @@ class BluecollarAgent(BaseAgent):
                 f"docker exec -i {session.container.name}",
                 "--timeout",
                 f"{self._timeout_second}s",
+                *(["--minimal-tools"] if self._is_minimal_tools else []),
                 self._render_instruction(instruction),
             ],
             capture_output=True,
@@ -85,4 +87,5 @@ class BluecollarAgent(BaseAgent):
             return
         logging_dir.mkdir(parents=True, exist_ok=True)
         (logging_dir / "bluecollar-ledger.txt").write_text(completed.stderr or "")
+        (logging_dir / "bluecollar-reply.txt").write_text(completed.stdout or "")
         (logging_dir / "bluecollar-metrics.json").write_text(json.dumps(metrics, indent=2))
