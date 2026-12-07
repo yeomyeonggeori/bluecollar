@@ -764,6 +764,39 @@ func TestRepeatedFileReadObservationIgnoresCacheAfterFileEdit(t *testing.T) {
 	}
 }
 
+func TestRepeatedFileReadObservationIgnoresCacheAfterAnyShellCommand(t *testing.T) {
+	path := "~/reports/report-1/draft/DESIGN.md"
+	for _, shellResult := range []toolcontract.ToolOutput{
+		{Content: `{"exitCode":0,"stdout":""}`},
+		{Content: `{"exitCode":1,"stdout":"","stderr":"sed: partial write"}`},
+	} {
+		observations := []turnObservation{
+			{
+				ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"},
+				Action:         "continue",
+				Tool:           toolcontract.FileReadToolName,
+				Output:         toolcontract.ToolOutput{Content: `{"path":"` + path + `","content":"TODO(design)","startLine":1,"endLine":20,"totalLines":20,"sizeBytes":1000}`},
+			},
+			{
+				ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-002"},
+				Action:         "continue",
+				Tool:           toolcontract.BashToolName,
+				Output:         shellResult,
+			},
+		}
+		actionDocument := turnActionDocument{
+			ToolName:  toolcontract.FileReadToolName,
+			ToolInput: json.RawMessage(`{"path":"` + path + `","startLine":1,"lineCount":20}`),
+		}
+
+		_, isRepeated := repeatedFileReadObservation(observations, actionDocument, "obs-003")
+
+		if isRepeated {
+			t.Fatalf("a shell command can change any file, so a read after it must not be served from cache; shell result %s", shellResult.Content)
+		}
+	}
+}
+
 func TestRepeatedFileReadObservationMatchesMutationPathAcrossTildeSpelling(t *testing.T) {
 	observations := []turnObservation{
 		{

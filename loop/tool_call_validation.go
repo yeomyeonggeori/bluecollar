@@ -192,6 +192,9 @@ func repeatedFileReadObservation(observations []turnObservation, actionDocument 
 func hasNewerFileMutationObservation(observations []turnObservation, path string) bool {
 	normalizedPath := tildeInsensitivePath(path)
 	for _, observation := range observations {
+		if mayHaveChangedAnyFile(observation) {
+			return true
+		}
 		if observation.Failed() || !isFileMutationTool(observation.Tool) {
 			continue
 		}
@@ -206,6 +209,10 @@ func hasNewerFileMutationObservation(observations []turnObservation, path string
 
 func tildeInsensitivePath(path string) string {
 	return strings.TrimPrefix(strings.TrimSpace(path), "~/")
+}
+
+func mayHaveChangedAnyFile(observation turnObservation) bool {
+	return strings.TrimSpace(observation.Tool) == toolcontract.BashToolName
 }
 
 func isFileMutationTool(toolName string) bool {
