@@ -226,12 +226,12 @@ func canRecordAChange(toolSet *toolcontract.ToolSet) bool {
 	if toolSet == nil {
 		return false
 	}
-	for _, definition := range toolSet.ListRegisteredToolDefinitions() {
-		if definition.ResultContract != nil && len(definition.ResultContract.Effects) > 0 {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(toolSet.ListRegisteredToolDefinitions(), canChangeSomething)
+}
+
+func canChangeSomething(definition toolcontract.ToolDefinition) bool {
+	hasDeclaredEffects := definition.ResultContract != nil && len(definition.ResultContract.Effects) > 0
+	return hasDeclaredEffects || ToolDefinitionRequiresSideEffectEvidence(definition)
 }
 
 func changeKind(objectType string, effect string) string {

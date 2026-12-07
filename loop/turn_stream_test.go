@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/yeomyeonggeori/bluecollar/turnstream"
@@ -99,9 +100,32 @@ func TestStreamTurnPersistsSameEventsAsRunTurn(t *testing.T) {
 	collectTurnEvents(turnstream.New(streamServices.runner, streamServices.taskRunService).StreamTurn(context.Background(), turnRequestWithTool(streamServices)))
 	streamNames := taskEventNames(streamServices.taskEventService.ListTaskEvent(onlyTaskRunID(streamServices.taskRunService)))
 
-	if !equalStringSlices(runTurnNames, streamNames) {
+	if !equalStringSlices(eventsInTurnOrder(runTurnNames), eventsInTurnOrder(streamNames)) {
 		t.Fatalf("observer changed persisted events:\n run-turn: %v\n stream:   %v", runTurnNames, streamNames)
 	}
+	for _, concurrentName := range concurrentlyRecordedEventNames {
+		if countOf(runTurnNames, concurrentName) != countOf(streamNames, concurrentName) {
+			t.Fatalf("observer changed how many %s events were persisted:\n run-turn: %v\n stream:   %v", concurrentName, runTurnNames, streamNames)
+		}
+	}
+}
+
+var concurrentlyRecordedEventNames = []string{"completion.expected_changes", "llm.call"}
+
+func eventsInTurnOrder(names []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		return slices.Contains(concurrentlyRecordedEventNames, name)
+	})
+}
+
+func countOf(names []string, wanted string) int {
+	count := 0
+	for _, name := range names {
+		if name == wanted {
+			count++
+		}
+	}
+	return count
 }
 
 func TestStreamTurnAbandonedConsumerDoesNotPanic(t *testing.T) {

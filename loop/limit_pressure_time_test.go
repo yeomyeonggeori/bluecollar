@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -598,8 +599,8 @@ func (languageModel *elapsedClosingLanguageModel) GenerateResponse(context.Conte
 }
 
 func (languageModel *elapsedClosingLanguageModel) GenerateStructuredResponse(responseContext context.Context, request model.StructuredResponseRequest) (model.StructuredResponse, error) {
-	if request.StructuredOutputSchema.Name == expectedChangesSchemaName && languageModel.expectedChanges != "" {
-		return model.StructuredResponse{Content: languageModel.expectedChanges}, nil
+	if request.StructuredOutputSchema.Name == expectedChangesSchemaName {
+		return model.StructuredResponse{Content: cmp.Or(languageModel.expectedChanges, `{"expectedChanges":[]}`)}, nil
 	}
 	languageModel.structuredCalls++
 	if languageModel.blockStructured {
