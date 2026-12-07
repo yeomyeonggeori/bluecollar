@@ -69,14 +69,15 @@ func TestAgentTurnRunnerCallsToolsUntilFinishMessage(t *testing.T) {
 	if len(languageModel.requests) != 3 {
 		t.Fatalf("expected three action calls, got %d", len(languageModel.requests))
 	}
-	llmCallEventCount := 0
+	actionCallEventCount := 0
 	for _, taskEvent := range services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID) {
-		if taskEvent.Name == "llm.call" {
-			llmCallEventCount++
+		var record llmCallRecord
+		if taskEvent.Name == "llm.call" && json.Unmarshal([]byte(taskEvent.Body), &record) == nil && record.SchemaName == agentActionSchemaName {
+			actionCallEventCount++
 		}
 	}
-	if llmCallEventCount != 3 {
-		t.Fatalf("expected three llm.call ledger events, got %d", llmCallEventCount)
+	if actionCallEventCount != 3 {
+		t.Fatalf("expected three action llm.call ledger events, got %d", actionCallEventCount)
 	}
 	for _, taskEvent := range services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID) {
 		if taskEvent.Name != "llm.call" {

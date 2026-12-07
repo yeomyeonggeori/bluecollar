@@ -8,7 +8,24 @@ import (
 	"time"
 
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
+	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
+
+func TestAShellThatRecordsNoEffectsCanStillChangeWhatTheRequestAsked(t *testing.T) {
+	shellOnly := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
+		{Name: toolcontract.BashToolName, SideEffectClass: toolcontract.ToolSideEffectStateChange},
+	})
+	readOnly := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
+		{Name: "peek", SideEffectClass: toolcontract.ToolSideEffectRead},
+	})
+
+	if !canRecordAChange(shellOnly) {
+		t.Fatal("a run whose only tool is a shell can change anything, so its finish must still be judged against the asked changes")
+	}
+	if canRecordAChange(readOnly) {
+		t.Fatal("a run whose tools only read changes nothing, so it has no asked change to judge")
+	}
+}
 
 func TestExpectedChangesRequestTextDatesEveryMessage(t *testing.T) {
 	seoul, _ := time.LoadLocation("Asia/Seoul")
