@@ -106,7 +106,7 @@ func TestTheGrantedClockSurvivesTheNextIteration(t *testing.T) {
 	runner.noteModelInUse("a/model")
 	runner.recordIterationCost(time.Now().Add(-6 * time.Second))
 
-	if !runner.extendBudgetOneLevelOnce("task-1", state) {
+	if !runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatalf("a task sized from its level has one level of extension to give")
 	}
 	grantedSecond := runner.options.MaxElapsedSecond
@@ -137,7 +137,7 @@ func TestTheGrantIsThereWhateverDeadlineTheCallerSet(t *testing.T) {
 	runner, state := runnerWithLevel(TaskLevelLow)
 	runner.options.DeadlineSecond = 900
 
-	if !runner.extendBudgetOneLevelOnce("task-1", state) {
+	if !runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("a task sized from its level has one level of extension to give, and what the caller will spend does not change what the work costs")
 	}
 }
