@@ -17,6 +17,8 @@ from terminal_bench.agents.base_agent import AgentResult, BaseAgent
 from terminal_bench.agents.failure_mode import FailureMode
 from terminal_bench.terminal.tmux_session import TmuxSession
 
+from bench.terminalbench.run_layout import FINAL_REPLY_FILE_NAME
+
 class BluecollarAgent(BaseAgent):
     def __init__(self, model_name: str | None = None, **kwargs):
         super().__init__(**kwargs)
@@ -87,5 +89,5 @@ class BluecollarAgent(BaseAgent):
             return
         logging_dir.mkdir(parents=True, exist_ok=True)
         (logging_dir / "bluecollar-ledger.txt").write_text(completed.stderr or "")
-        (logging_dir / "bluecollar-reply.txt").write_text(completed.stdout or "")
+        (logging_dir / FINAL_REPLY_FILE_NAME).write_text(completed.stdout or "")
         (logging_dir / "bluecollar-metrics.json").write_text(json.dumps(metrics, indent=2))

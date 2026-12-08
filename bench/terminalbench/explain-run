@@ -17,15 +17,8 @@ import os
 import re
 import sys
 
-
-def harness_names(output_root):
-    names = [os.path.basename(path.rstrip("/")) for path in glob.glob(os.path.join(output_root, "*/"))]
-    return sorted(names)
-
-
-def latest_run_directory(harness_root):
-    directories = sorted(glob.glob(os.path.join(harness_root, "*/")), key=os.path.getmtime)
-    return directories[-1] if directories else None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from run_layout import FINAL_REPLY_FILE_NAME, harness_names, latest_run_directory
 
 
 def ledger_lines(task_directory):
@@ -70,9 +63,11 @@ def test_summary(result):
     return f"{passed}/{len(parsed)} assertions passed", failed
 
 
-def task_directory_for(run_directory, task_id):
-    matches = glob.glob(os.path.join(run_directory, task_id, "*/"))
-    return matches[0] if matches else None
+def final_reply(trial_directory):
+    path = os.path.join(trial_directory, "agent-logs", FINAL_REPLY_FILE_NAME)
+    if not os.path.exists(path):
+        return None
+    return " ".join(open(path, errors="replace").read().split())
 
 
 def explain(run_directory, task_filter):
@@ -86,15 +81,18 @@ def explain(run_directory, task_filter):
             continue
         verdict = "solved" if result.get("is_resolved") else "not solved"
         tests, failed = test_summary(result)
-        print(f"\n  {task_id}  [{verdict}] {tests}")
+        print(f"\n  {result.get('trial_name') or task_id}  [{verdict}] {tests}")
         if failed:
             print(f"      failed: {', '.join(failed[:6])}")
         if result.get("failure_mode") not in (None, "unset", "none"):
             print(f"      harness reported: {result['failure_mode']}")
-        task_directory = task_directory_for(run_directory, task_id)
-        if task_directory is None:
+        trial_directory = os.path.join(run_directory, task_id, result.get("trial_name") or "")
+        if not os.path.isdir(trial_directory):
             continue
-        lines = ledger_lines(task_directory)
+        reply = final_reply(trial_directory)
+        if reply is not None:
+            print(f"      replied: {reply[:600] or '(nothing)'}")
+        lines = ledger_lines(trial_directory)
         if not lines:
             print("      no ledger — this harness does not record what it did")
             continue
@@ -103,7 +101,7 @@ def explain(run_directory, task_filter):
         refused = refusals(lines)
         if refused:
             print(f"      the runtime refused it: {dict(refused)}")
-        print(f"      full ledger: {os.path.join(task_directory, 'agent-logs')}")
+        print(f"      full ledger: {os.path.join(trial_directory, 'agent-logs')}")
 
 
 def main():
