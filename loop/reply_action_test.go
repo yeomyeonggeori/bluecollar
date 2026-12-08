@@ -485,3 +485,55 @@ func TestAQuestionTheHostHoldsForAnAnswerParksTheRunWithoutAFailureDebt(t *testi
 		t.Fatal("a held question is not a failed call")
 	}
 }
+
+func TestAFinalReplyRepeatingADeliveredReplyClosesTheTaskWithoutSendingItAgain(t *testing.T) {
+	languageModel := &sequenceLanguageModel{contents: []string{
+		`{"action":"reply","final":false,"message":"cbc4735ed5b3480387fb11c0e91872ca"}`,
+		finishMessageDocument("cbc4735ed5b3480387fb11c0e91872ca"),
+	}}
+	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
+	sentCheckpoints := []AgentCheckpoint{}
+
+	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "토큰만 답해줘",
+		CheckpointSender: func(_ context.Context, checkpoint AgentCheckpoint) error {
+			sentCheckpoints = append(sentCheckpoints, checkpoint)
+			return nil
+		},
+	})
+	if errorValue != nil {
+		t.Fatalf("expected the turn to complete: %v", errorValue)
+	}
+	if result.TaskRun.Status != agentcontract.TaskStatusCompleted {
+		t.Fatalf("expected the task to complete, got %s", result.TaskRun.Status)
+	}
+	if len(sentCheckpoints) != 1 {
+		t.Fatalf("expected the words to reach the requester once, as the reply, got %+v", sentCheckpoints)
+	}
+	if !result.ReplySuppressed || !strings.Contains(result.ReplySuppressionReason, "already received") {
+		t.Fatalf("expected the final reply not to be sent a second time, got suppressed=%v reason=%q", result.ReplySuppressed, result.ReplySuppressionReason)
+	}
+}
+
+func TestAFinalReplyWithNewWordsIsSentAfterAProgressReply(t *testing.T) {
+	languageModel := &sequenceLanguageModel{contents: []string{
+		`{"action":"reply","final":false,"message":"초안을 먼저 보냅니다."}`,
+		finishMessageDocument("초안을 정리해 보냈습니다."),
+	}}
+	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
+
+	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "초안 보여줘",
+		CheckpointSender:  func(context.Context, AgentCheckpoint) error { return nil },
+	})
+	if errorValue != nil {
+		t.Fatalf("expected the turn to complete: %v", errorValue)
+	}
+	if result.ReplySuppressed {
+		t.Fatalf("expected a final reply with its own words to be sent, got suppressed: %q", result.ReplySuppressionReason)
+	}
+}

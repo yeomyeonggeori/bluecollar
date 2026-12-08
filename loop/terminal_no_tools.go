@@ -100,9 +100,7 @@ func (agentTurnRunner *AgentTurnRunner) completeTerminalNoToolsFinish(ctx contex
 	}
 	reply = agentTurnRunner.prepareFinishMessageForPlatform(ctx, request, reply)
 	agentTurnRunner.saveStep(taskRunID, stepID, agentcontract.TaskStatusCompleted, "terminal_no_tools_finish", reply)
-	result := agentTurnRunner.finishedTurnResult(taskRunID, reply, completionGateResult.Attachments)
-	result.RecoveryActions = recoveryActionsFromObservations(state.Observations)
-	return result, true, ""
+	return agentTurnRunner.finishedTurnResult(taskRunID, reply, completionGateResult.Attachments, state.Observations), true, ""
 }
 
 func (agentTurnRunner *AgentTurnRunner) failTerminalNoToolsFailure(taskRunID string, stepID string, request AgentTurnRequest, state *agentTaskState, actionDocument turnActionDocument) (AgentTurnResult, bool, string) {

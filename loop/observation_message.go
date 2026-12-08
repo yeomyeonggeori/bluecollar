@@ -6,19 +6,31 @@ import (
 )
 
 func progressReplyAllowed(message string, observations []turnObservation) bool {
+	if _, isRepeat := replyDeliveredWithTheSameWords(message, observations); isRepeat {
+		return false
+	}
+	return deliveredReplyCount(observations) < 3
+}
+
+func replyDeliveredWithTheSameWords(message string, observations []turnObservation) (string, bool) {
 	normalizedMessage := normalizeProgressMessage(message)
-	count := 0
 	for _, observation := range observations {
 		sentMessage, wasSent := deliveredReplyMessage(observation)
-		if !wasSent {
-			continue
-		}
-		count++
-		if normalizeProgressMessage(sentMessage) == normalizedMessage {
-			return false
+		if wasSent && normalizeProgressMessage(sentMessage) == normalizedMessage {
+			return observation.ObservationID, true
 		}
 	}
-	return count < 3
+	return "", false
+}
+
+func deliveredReplyCount(observations []turnObservation) int {
+	count := 0
+	for _, observation := range observations {
+		if _, wasSent := deliveredReplyMessage(observation); wasSent {
+			count++
+		}
+	}
+	return count
 }
 
 func normalizeProgressMessage(message string) string {

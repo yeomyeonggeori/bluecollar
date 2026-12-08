@@ -49,9 +49,7 @@ func (agentTurnRunner *AgentTurnRunner) completeTaskRunBestEffort(ctx context.Co
 	defer cancelDetached()
 	finalReply := agentTurnRunner.prepareFinishMessageForPlatform(detachedContext, request, reply)
 	agentTurnRunner.saveStep(taskRunID, taskStepID, agentcontract.TaskStatusCompleted, stepAction, finalReply)
-	result := agentTurnRunner.finishedTurnResult(taskRunID, finalReply, completionGateResult.Attachments)
-	result.RecoveryActions = recoveryActionsFromObservations(observations)
-	return result
+	return agentTurnRunner.finishedTurnResult(taskRunID, finalReply, completionGateResult.Attachments, observations)
 }
 
 func generateCompletionReply(ctx context.Context, chatCompleter model.ChatCompleter, request AgentTurnRequest, observations []turnObservation, carried []toolcontract.FileAttachment) (string, error) {
