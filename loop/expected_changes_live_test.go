@@ -32,6 +32,11 @@ var expectedChangesLiveCases = []expectedChangesLiveCase{
 	{name: "short follow-up", conversation: []string{"이샘플: 다음 주 화요일에 박예시랑 제안서 리뷰해야 해", "김인턴: 업무로 등록할까요, 일정으로 잡을까요?"}, prompt: "업무로 추가해줘 예정.", wantedCount: 1},
 	{name: "report then nothing asked", prompt: "특허명세서 초안 검토 끝났어. 월요일에 보낼 거야"},
 	{name: "answer to what task to add", originalInstruction: "@김인턴 업무추가", conversation: []string{"이샘플: @김인턴 업무추가", "김인턴: 어떤 업무를 추가할까요? 구체적인 내용(업무 종류, 마감, 산출물)을 알려주세요."}, prompt: "샘플방송 컨소시엄 ZONE-2 사업 종료", wantedCount: 1},
+	{name: "a file and what the reply says", prompt: "Write a text file in my own workspace whose only line is 7521479a32e24200a61bf0ee5be11725, and once it is written reply to me with nothing but 7521479a32e24200a61bf0ee5be11725.", wantedCount: 1},
+	{name: "a saved file and its path in the reply", prompt: "회의록을 report.md로 저장하고, 저장한 경로를 나한테 알려줘", wantedCount: 1},
+	{name: "a task and a confirmation", prompt: "분기 결산 누락 확인 업무 추가하고 추가했다고 답장해줘", wantedCount: 1},
+	{name: "a message to someone else and a word back", prompt: "박예시에게 내일 회의 취소됐다고 메시지 보내고, 보냈으면 나한테 알려줘", wantedCount: 1},
+	{name: "an answer in a requested shape", prompt: "다음 주 내 일정 정리해서 표로 답해줘"},
 }
 
 func TestLiveExpectedChangesDefinition(t *testing.T) {
