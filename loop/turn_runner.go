@@ -332,6 +332,9 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusRunning, "agent turn iteration", "")
 
 		if workContext.Err() != nil {
+			if workClockRanOut(workContext, taskContext) {
+				return agentTurnRunner.stopAtElapsedLimit(taskContext, taskRun.TaskRunID, request, &state, iteration-1)
+			}
 			return agentTurnRunner.abandonedTurnResult(taskContext, taskRun.TaskRunID, request, workContext.Err(), "the turn's work context ended before the agent could act: "+errorString(workContext.Err()), state.Attachments), nil
 		}
 		iterationRequest := agentTurnRunner.requestForStep(workContext, request, &state)
@@ -707,7 +710,11 @@ func (agentTurnRunner *AgentTurnRunner) toolInvocationContext(taskContext contex
 	if !toolChangesSomething(request.ToolSet, toolName) {
 		return context.WithCancel(effortContext)
 	}
-	return agentTurnRunner.elapsedClosingContext(taskContext, request.EffortStartedAt)
+	return agentTurnRunner.changeFinishingContext(taskContext, request.EffortStartedAt)
+}
+
+func workClockRanOut(workContext context.Context, taskContext context.Context) bool {
+	return taskContext.Err() == nil && errors.Is(workContext.Err(), context.DeadlineExceeded)
 }
 
 func toolChangesSomething(toolSet *toolcontract.ToolSet, toolName string) bool {
