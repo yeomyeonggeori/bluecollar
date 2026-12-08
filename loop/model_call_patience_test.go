@@ -80,7 +80,7 @@ func TestACallerCancellationIsNotACut(t *testing.T) {
 	}
 }
 
-func TestAToolThatChangesSomethingRunsOnTheClosingClock(t *testing.T) {
+func TestAToolThatChangesSomethingRunsIntoTheClosingClockButLeavesTheReplyItsShare(t *testing.T) {
 	services := newTurnRunnerTestServices(&stallingThenAnsweringLanguageModel{}, TurnOptions{MaxElapsedSecond: 30})
 	startedAt := time.Now()
 	request := AgentTurnRequest{
@@ -103,7 +103,7 @@ func TestAToolThatChangesSomethingRunsOnTheClosingClock(t *testing.T) {
 	if !readDeadline.Equal(startedAt.Add(20 * time.Second)) {
 		t.Fatalf("a read keeps the work clock, got %s", readDeadline.Sub(startedAt))
 	}
-	if !writeDeadline.Equal(startedAt.Add(30 * time.Second)) {
-		t.Fatalf("a write gets the closing clock, got %s", writeDeadline.Sub(startedAt))
+	if !writeDeadline.Equal(startedAt.Add(25 * time.Second)) {
+		t.Fatalf("a write may run into the closing clock but must stop where the closing reply's half begins, got %s", writeDeadline.Sub(startedAt))
 	}
 }

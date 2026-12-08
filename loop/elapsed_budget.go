@@ -129,6 +129,18 @@ func (agentTurnRunner *AgentTurnRunner) elapsedClosingContext(parentContext cont
 	return turnclock.WithActiveBudget(parentContext, effortStartedAt, maximumElapsedDuration)
 }
 
+func (agentTurnRunner *AgentTurnRunner) changeFinishingContext(parentContext context.Context, effortStartedAt time.Time) (context.Context, context.CancelFunc) {
+	if effortStartedAt.IsZero() || agentTurnRunner.options.MaxElapsedSecond <= 0 {
+		return context.WithCancel(parentContext)
+	}
+	maximumElapsedDuration := time.Duration(agentTurnRunner.options.MaxElapsedSecond) * time.Second
+	return turnclock.WithActiveBudget(parentContext, effortStartedAt, maximumElapsedDuration-closingReplyReserve(maximumElapsedDuration))
+}
+
+func closingReplyReserve(maximumElapsedDuration time.Duration) time.Duration {
+	return elapsedClosingDuration(maximumElapsedDuration) / 2
+}
+
 func (agentTurnRunner *AgentTurnRunner) turnElapsed(ctx context.Context, turnStartedAt time.Time) time.Duration {
 	if turnStartedAt.IsZero() {
 		return 0

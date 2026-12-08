@@ -1035,3 +1035,55 @@ func countedTaskDeleteToolSet() (*toolcontract.ToolSet, *int) {
 	})
 	return toolSet, &toolCallCount
 }
+
+func TestAGrantThatAddsNoTimeStopsAtTheElapsedLimitWithItsClosingReply(t *testing.T) {
+	languageModel := newElapsedClosingLanguageModel("", "", "작업 시간이 끝나 진행 상황을 저장했습니다.")
+	mediumProfile := TaskLevelProfileForLevel(TaskLevelMedium)
+	services := newTurnRunnerTestServices(languageModel, TurnOptions{
+		MaxToolCallCount:    mediumProfile.MaxToolCallCount,
+		MaxIterationCount:   mediumProfile.MaxIterationCount,
+		MaxElapsedSecond:    3,
+		DeadlineSecond:      3,
+		ElapsedBudgetSource: ElapsedBudgetFromLevel,
+	})
+	toolSet := newTestCapabilityToolSet([]string{"task_add"})
+
+	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
+		RequesterIdentity: RequesterIdentity{
+			RequesterPersonID: "person-1",
+		},
+		ConversationID:        "conversation-1",
+		Prompt:                "분기 결산 운영 검토 업무를 등록해줘",
+		ResponseLanguage:      ResponseLanguageKorean,
+		TaskLevel:             TaskLevelMedium,
+		ToolSet:               toolSet,
+		PinnedToolNames:       toolSet.ListToolNames(),
+		RequiredEvidenceTools: []string{"task_add"},
+		EffortStartedAt:       time.Now().Add(-2500 * time.Millisecond),
+	})
+
+	if errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	if result.TaskRun.Status != agentcontract.TaskStatusBlocked || result.TaskRun.FailureReason != "max_elapsed" {
+		t.Fatalf("a grant capped by the caller's deadline buys no time, so the run has to stop at its elapsed limit; got %+v", result.TaskRun)
+	}
+	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), agentcontract.TaskEventAgentTurnAbandoned, "") {
+		t.Fatal("the run was abandoned as if the agent never acted, so its notice is written without the work it did")
+	}
+	assertSingleElapsedClosing(t, languageModel)
+}
+
+func TestARunOutWorkClockIsTheElapsedLimitAndACancelledTaskIsNot(t *testing.T) {
+	expiredWork, cancelWork := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancelWork()
+	cancelledTask, cancelTask := context.WithCancel(context.Background())
+	cancelTask()
+
+	if !workClockRanOut(expiredWork, context.Background()) {
+		t.Fatal("a work clock past its deadline under a live task is the elapsed limit")
+	}
+	if workClockRanOut(expiredWork, cancelledTask) {
+		t.Fatal("a task its caller cancelled has an owner who records the outcome; it is not the elapsed limit")
+	}
+}
