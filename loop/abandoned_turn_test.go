@@ -268,7 +268,7 @@ func TestAStopBetweenTheGateAndTheCommitSuppressesTheReply(t *testing.T) {
 		t.Fatal(errorValue)
 	}
 
-	result := services.runner.finishedTurnResult(taskRun.TaskRunID, "끝난 결과입니다.", nil)
+	result := services.runner.finishedTurnResult(taskRun.TaskRunID, "끝난 결과입니다.", nil, nil)
 
 	if !result.ReplySuppressed {
 		t.Fatal("a cancelled run's final answer must not be delivered, including through the ACP path that reads only this flag")

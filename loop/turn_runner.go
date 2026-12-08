@@ -459,9 +459,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				return result, errorValue
 			}
 			agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusCompleted, "finish", reply)
-			result := agentTurnRunner.finishedTurnResult(taskRun.TaskRunID, reply, carried)
-			result.RecoveryActions = recoveryActionsFromObservations(state.Observations)
-			return result, nil
+			return agentTurnRunner.finishedTurnResult(taskRun.TaskRunID, reply, carried, state.Observations), nil
 		case "continue":
 			outcome := agentTurnRunner.handleToolCallAction(workContext, taskContext, taskRun.TaskRunID, stepID, iteration, iterationRequest, &state, actionDocument, successfulToolCalls, stopForNoProgress)
 			if outcome.ShouldReturn {

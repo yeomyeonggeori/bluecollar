@@ -124,7 +124,26 @@ func (agentTurnRunner *AgentTurnRunner) failTaskRunWithReason(taskRun agentcontr
 // as blocked and the reply is carried as the notice, because work the agent did and a reply the
 // judge accepted are not the repository's to discard. A run cancelled between the gate and the
 // commit is the exception: the requester asked for it to stop.
-func (agentTurnRunner *AgentTurnRunner) finishedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment) AgentTurnResult {
+func (agentTurnRunner *AgentTurnRunner) finishedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment, observations []turnObservation) AgentTurnResult {
+	result := agentTurnRunner.closedTurnResult(taskRunID, reply, attachments)
+	result.RecoveryActions = recoveryActionsFromObservations(observations)
+	return withoutRepeatingADeliveredReply(result, observations)
+}
+
+func withoutRepeatingADeliveredReply(result AgentTurnResult, observations []turnObservation) AgentTurnResult {
+	if result.ReplySuppressed || len(result.Attachments) > 0 {
+		return result
+	}
+	repeatedObservationID, isRepeat := replyDeliveredWithTheSameWords(firstNonEmptyString(result.FinishMessage, result.UserNotice), observations)
+	if !isRepeat {
+		return result
+	}
+	result.ReplySuppressed = true
+	result.ReplySuppressionReason = "the final reply repeats reply " + repeatedObservationID + ", which the requester already received"
+	return result
+}
+
+func (agentTurnRunner *AgentTurnRunner) closedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment) AgentTurnResult {
 	completedTaskRun, completionError := agentTurnRunner.taskRunService.CompleteTaskRun(taskRunID, reply)
 	if completionError == nil {
 		return AgentTurnResult{TaskRun: completedTaskRun, FinishMessage: reply, Attachments: attachments}
