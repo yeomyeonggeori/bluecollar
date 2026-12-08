@@ -17,15 +17,8 @@ import statistics
 from datetime import datetime
 import sys
 
-
-def harness_names(output_root):
-    names = [os.path.basename(path.rstrip("/")) for path in glob.glob(os.path.join(output_root, "*/"))]
-    return sorted(names)
-
-
-def latest_run_directory(harness_root):
-    directories = sorted(glob.glob(os.path.join(harness_root, "*/")), key=os.path.getmtime)
-    return directories[-1] if directories else None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from run_layout import harness_names, latest_run_directory
 
 
 def task_verdicts(run_directory):

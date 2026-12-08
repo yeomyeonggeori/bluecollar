@@ -19,6 +19,8 @@ from terminal_bench.agents.base_agent import AgentResult, BaseAgent
 from terminal_bench.agents.failure_mode import FailureMode
 from terminal_bench.terminal.tmux_session import TmuxSession
 
+from bench.terminalbench.run_layout import FINAL_REPLY_FILE_NAME
+
 SESSION_ROOT = "/tmp/.freehand/session"
 ENVIRONMENT_NOTE = "<environment>\ncwd: {workdir} (the task's container; you are {user})\n</environment>\n\n"
 
@@ -105,5 +107,7 @@ class FreehandAgent(BaseAgent):
         logging_dir.mkdir(parents=True, exist_ok=True)
         subprocess.run(["docker", "cp", f"{container}:{SESSION_ROOT}", str(logging_dir / "freehand-session")],
                        capture_output=True)
+        final_reply = self._exec(container, f"cat {SESSION_ROOT}/log/result.md 2>/dev/null").stdout
+        (logging_dir / FINAL_REPLY_FILE_NAME).write_text(final_reply)
         (logging_dir / "freehand-metrics.json").write_text(json.dumps({"wallClockMs": wall_clock_ms, **meta}, indent=2))
         return meta

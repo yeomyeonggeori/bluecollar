@@ -18,6 +18,7 @@ agentTimeoutSecond="${BENCH_AGENT_TIMEOUT:-3600}"
 testTimeoutSecond="${BENCH_TEST_TIMEOUT:-600}"
 rateLimitAttempts="${BENCH_RATE_LIMIT_ATTEMPTS:-10}"
 rateLimitWaitSecond="${BENCH_RATE_LIMIT_WAIT:-60}"
+requestedTaskIDs=("$@")
 taskArguments=()
 for taskID in "$@"; do taskArguments+=(--task-id "$taskID"); done
 
@@ -102,20 +103,75 @@ removeAbandonedTaskContainers
 
 go build -o /tmp/bluecollar ./cmd/bluecollar
 
+# BENCH_DATASET is either a directory of tasks or a registry name, downloaded into
+# ~/.cache/terminal-bench/<name>/<version> the first time it is asked for.
+cachedTask() {
+  local cacheRoot="$HOME/.cache/terminal-bench/${dataset%%==*}"
+  case "$dataset" in *==*) cacheRoot="$cacheRoot/${dataset##*==}" ;; esac
+  find "$cacheRoot" -type f -name task.yaml -print -quit 2> /dev/null
+}
+
+datasetSource() {
+  if [ -d "$dataset" ]; then
+    printf '%s\n' "$dataset"
+    return
+  fi
+  if [ -z "$(cachedTask)" ]; then
+    uvx --from terminal-bench --with 'litellm==1.77.0' tb datasets download --dataset "$dataset" >&2
+  fi
+  local task
+  task="$(cachedTask)"
+  if [ -z "$task" ]; then
+    echo "no task.yaml under the dataset $dataset" >&2
+    exit 2
+  fi
+  dirname "$(dirname "$task")"
+}
+
 # terminal-bench refreshes ~/.cache/terminal-bench/<dataset> when it starts, deleting task
 # directories another invocation is reading, so a concurrent run dies partway through on a
 # missing task.yaml. A private copy is what keeps two of them apart.
 copyDatasetForThisRun() {
-  local sharedTask
-  sharedTask="$(find "$HOME/.cache/terminal-bench/${dataset%%==*}" -type f -name task.yaml -print -quit 2> /dev/null)"
-  if [ -z "$sharedTask" ]; then return 0; fi
+  local source
+  source="$(datasetSource)"
+  rm -rf "$privateDatasetPath"
   mkdir -p "$privateDatasetPath"
-  cp -R "$(dirname "$(dirname "$sharedTask")")/." "$privateDatasetPath/"
+  cp -R "$source/." "$privateDatasetPath/"
+}
+
+isRequestedTask() {
+  local taskID="$1" requested
+  if [ ${#requestedTaskIDs[@]} -eq 0 ]; then return 0; fi
+  for requested in "${requestedTaskIDs[@]}"; do
+    if [ "$requested" = "$taskID" ]; then return 0; fi
+  done
+  return 1
+}
+
+# terminal-bench names a task's image after the task alone (tb__<task>__client), so every trial
+# of a task shares one, and by default each trial builds it when it starts and removes it when it
+# ends. Two attempts building it at once fail on "already exists"; one ending removes it from
+# under another still starting, which fails on "No such image". Either trial is lost before its
+# agent runs. The images are built here, once, and terminal-bench is told to neither build nor
+# remove them.
+buildTaskImages() {
+  local taskDirectory taskID imagePrefix
+  for taskDirectory in "$privateDatasetPath"/*/; do
+    taskID="$(basename "$taskDirectory")"
+    if [ ! -f "$taskDirectory/task.yaml" ] || ! isRequestedTask "$taskID"; then continue; fi
+    imagePrefix="tb__${taskID//./-}"
+    echo "building the image for $taskID" >&2
+    T_BENCH_TASK_DOCKER_NAME_PREFIX="$imagePrefix" \
+    T_BENCH_TASK_DOCKER_CLIENT_IMAGE_NAME="${imagePrefix}__client" \
+      docker compose -p "$(printf 'build-%s' "${taskID//./-}" | tr '[:upper:]' '[:lower:]')" \
+        -f "$taskDirectory/docker-compose.yaml" build --quiet
+  done
 }
 
 startPromptMeters
-copyDatasetForThisRun
 trap stopPromptMeters EXIT
+copyDatasetForThisRun
+buildTaskImages
 
 runHarness() {
   local harnessName="$1" importPath="$2"
@@ -137,7 +193,9 @@ runHarness() {
   FREEHAND_BASE_URL="http://host.docker.internal:$freehandMeterPort$endpointPath" \
   FREEHAND_API_KEY="$BENCH_API_KEY" \
     uvx --from terminal-bench --with 'litellm==1.77.0' tb run \
-      ${datasetArguments[@]+"${datasetArguments[@]}"} \
+      --dataset-path "$privateDatasetPath" \
+      --no-rebuild \
+      --no-cleanup \
       --agent-import-path "$importPath" \
       --model "$model" \
       --n-concurrent "$concurrency" \
@@ -147,9 +205,6 @@ runHarness() {
       ${taskArguments[@]+"${taskArguments[@]}"} \
       --output-path "$outputRoot/$harnessName"
 }
-
-datasetArguments=(--dataset "$dataset")
-if [ -d "$privateDatasetPath" ]; then datasetArguments=(--dataset-path "$privateDatasetPath"); fi
 
 runHarness bluecollar bench.terminalbench.bluecollar_agent:BluecollarAgent
 runHarness pi bench.terminalbench.pi_agent:PiAgent
