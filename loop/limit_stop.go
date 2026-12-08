@@ -26,7 +26,7 @@ func (agentTurnRunner *AgentTurnRunner) stopForElapsedLimitIfReached(ctx context
 	if ctx.Err() != nil || !agentTurnRunner.currentEffortElapsed(ctx, request.EffortStartedAt) {
 		return AgentTurnResult{}, false, nil
 	}
-	if agentTurnRunner.options.ElapsedBudgetSource != ElapsedBudgetFromCaller && agentTurnRunner.extendBudgetOneLevelOnce(taskRunID, state) {
+	if agentTurnRunner.extendBudgetOneLevelOnce(taskRunID, state, clockWall) {
 		return AgentTurnResult{}, false, nil
 	}
 	result, errorValue := agentTurnRunner.stopAtElapsedLimit(ctx, taskRunID, request, state, usedIterationCount)

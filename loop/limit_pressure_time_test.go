@@ -802,7 +802,7 @@ func TestALowLevelGuessGetsOneGrantOfTheNextLevel(t *testing.T) {
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMedium}}
 	beforeElapsedSecond := services.runner.options.MaxElapsedSecond
 
-	if !services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if !services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("a task that ran out of budget with work left is reporting a guess, not an answer")
 	}
 	if services.runner.options.MaxToolCallCount != highProfile.MaxToolCallCount || services.runner.options.MaxIterationCount != highProfile.MaxIterationCount {
@@ -811,7 +811,7 @@ func TestALowLevelGuessGetsOneGrantOfTheNextLevel(t *testing.T) {
 	if services.runner.options.MaxElapsedSecond <= beforeElapsedSecond {
 		t.Fatalf("a level is three numbers, and raising two of them hands the turn work it has no time to do: %d seconds then %d", beforeElapsedSecond, services.runner.options.MaxElapsedSecond)
 	}
-	if services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("a ceiling any agent can raise twice is not a ceiling")
 	}
 }
@@ -820,7 +820,7 @@ func TestABudgetTheHostChoseIsTheHostsNumber(t *testing.T) {
 	services := newTurnRunnerTestServices(nil, TurnOptions{MaxToolCallCount: 1, MaxIterationCount: 4})
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMedium}}
 
-	if services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("a host that asked for one tool call meant one")
 	}
 }
@@ -833,7 +833,7 @@ func TestTheTopLevelHasNothingToBeRaisedTo(t *testing.T) {
 	})
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMax}}
 
-	if services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("the largest level is the largest budget, and inventing one above it is not a grant")
 	}
 }
@@ -847,7 +847,7 @@ func TestAGrantRaisesTheClockWithTheCounts(t *testing.T) {
 	})
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMedium}}
 
-	if !services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if !services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("expected the grant to fire")
 	}
 	if services.runner.options.MaxElapsedSecond <= 451 {
@@ -873,7 +873,7 @@ func TestAGrantGivesMoreTimeEvenWhenStepsGotCheaperSinceTheBudgetWasSet(t *testi
 	}
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelLow}}
 
-	if !services.runner.extendBudgetOneLevelOnce("task-1", state) {
+	if !services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
 		t.Fatal("expected the grant to fire")
 	}
 	grantedSeconds := services.runner.options.MaxElapsedSecond
@@ -892,7 +892,7 @@ func TestAGrantWithNoStatedCeilingKeepsTheProfileClock(t *testing.T) {
 	})
 	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMedium}}
 
-	services.runner.extendBudgetOneLevelOnce("task-1", state)
+	services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall)
 
 	if services.runner.options.MaxElapsedSecond <= 451 {
 		t.Fatalf("a caller that set no deadline bounds nothing, so the granted profile stands, got %d", services.runner.options.MaxElapsedSecond)
@@ -1071,6 +1071,9 @@ func TestAGrantThatAddsNoTimeStopsAtTheElapsedLimitWithItsClosingReply(t *testin
 	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), agentcontract.TaskEventAgentTurnAbandoned, "") {
 		t.Fatal("the run was abandoned as if the agent never acted, so its notice is written without the work it did")
 	}
+	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), agentcontract.TaskEventAgentBudgetExtendedOneLevel, "") {
+		t.Fatal("a grant that adds no time was recorded as an extension, and the agent was told its budget grew")
+	}
 	assertSingleElapsedClosing(t, languageModel)
 }
 
@@ -1085,5 +1088,30 @@ func TestARunOutWorkClockIsTheElapsedLimitAndACancelledTaskIsNot(t *testing.T) {
 	}
 	if workClockRanOut(expiredWork, cancelledTask) {
 		t.Fatal("a task its caller cancelled has an owner who records the outcome; it is not the elapsed limit")
+	}
+}
+
+func TestAGrantTheCallersDeadlineCapsDoesNotAnswerTheClockWall(t *testing.T) {
+	mediumProfile := TaskLevelProfileForLevel(TaskLevelMedium)
+	services := newTurnRunnerTestServices(nil, TurnOptions{
+		MaxToolCallCount:    mediumProfile.MaxToolCallCount,
+		MaxIterationCount:   mediumProfile.MaxIterationCount,
+		MaxElapsedSecond:    300,
+		DeadlineSecond:      300,
+		ElapsedBudgetSource: ElapsedBudgetFromLevel,
+	})
+	state := &agentTaskState{Request: AgentTurnRequest{TaskLevel: TaskLevelMedium}}
+
+	if services.runner.extendBudgetOneLevelOnce("task-1", state, clockWall) {
+		t.Fatal("a grant capped at the deadline the clock already stands on buys no time, so it cannot answer the clock")
+	}
+	if state.didExtendBudgetOneLevel() || taskEventsContain(services.taskEventService.ListTaskEvent("task-1"), agentcontract.TaskEventAgentBudgetExtendedOneLevel, "") {
+		t.Fatal("a refused grant has to stay unspent and unrecorded, or the steps wall later finds it gone")
+	}
+	if !services.runner.extendBudgetOneLevelOnce("task-1", state, stepWall) {
+		t.Fatal("the same grant still raises the step wall")
+	}
+	if services.runner.options.MaxElapsedSecond != 300 {
+		t.Fatalf("the clock stays at the deadline, got %d", services.runner.options.MaxElapsedSecond)
 	}
 }

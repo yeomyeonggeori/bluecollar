@@ -62,23 +62,63 @@ func grantedBudgetObservation(observations []turnObservation, options TurnOption
 	)
 }
 
-func (agentTurnRunner *AgentTurnRunner) extendBudgetOneLevelOnce(taskRunID string, state *agentTaskState) bool {
+type budgetWall string
+
+const (
+	stepWall     budgetWall = "steps"
+	toolCallWall budgetWall = "tool_calls"
+	clockWall    budgetWall = "clock"
+)
+
+type levelGrant struct {
+	Level             TaskLevel
+	MaxIterationCount int
+	MaxToolCallCount  int
+	MaxElapsedSecond  int
+}
+
+func (agentTurnRunner *AgentTurnRunner) unspentGrant(state agentTaskState) (levelGrant, bool) {
 	if state.didExtendBudgetOneLevel() || !budgetCameFromTheLevel(agentTurnRunner.options, state.Request.TaskLevel) {
-		return false
+		return levelGrant{}, false
 	}
 	grantedLevel, hasNextLevel := nextTaskLevel(state.Request.TaskLevel)
 	if !hasNextLevel {
-		return false
+		return levelGrant{}, false
 	}
 	grantedProfile := TaskLevelProfileForLevel(grantedLevel)
-	state.GrantedTaskLevel = grantedLevel
-	agentTurnRunner.options.MaxElapsedSecond = agentTurnRunner.elapsedSecondForGrant(grantedProfile)
-	agentTurnRunner.options.MaxToolCallCount = grantedProfile.MaxToolCallCount
-	agentTurnRunner.options.MaxIterationCount = grantedProfile.MaxIterationCount
+	return levelGrant{
+		Level:             grantedLevel,
+		MaxIterationCount: grantedProfile.MaxIterationCount,
+		MaxToolCallCount:  grantedProfile.MaxToolCallCount,
+		MaxElapsedSecond:  agentTurnRunner.elapsedSecondForGrant(grantedProfile),
+	}, true
+}
+
+func (grant levelGrant) raises(wall budgetWall, options TurnOptions) bool {
+	switch wall {
+	case clockWall:
+		return options.ElapsedBudgetSource != ElapsedBudgetFromCaller && grant.MaxElapsedSecond > options.MaxElapsedSecond
+	case toolCallWall:
+		return grant.MaxToolCallCount > options.MaxToolCallCount
+	default:
+		return grant.MaxIterationCount > options.MaxIterationCount
+	}
+}
+
+func (agentTurnRunner *AgentTurnRunner) extendBudgetOneLevelOnce(taskRunID string, state *agentTaskState, wall budgetWall) bool {
+	grant, isUnspent := agentTurnRunner.unspentGrant(*state)
+	if !isUnspent || !grant.raises(wall, agentTurnRunner.options) {
+		return false
+	}
+	state.GrantedTaskLevel = grant.Level
+	agentTurnRunner.options.MaxElapsedSecond = max(agentTurnRunner.options.MaxElapsedSecond, grant.MaxElapsedSecond)
+	agentTurnRunner.options.MaxToolCallCount = grant.MaxToolCallCount
+	agentTurnRunner.options.MaxIterationCount = grant.MaxIterationCount
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentBudgetExtendedOneLevel, marshalEventBody(map[string]any{
-		"grantedLevel":      string(grantedLevel),
-		"maxToolCallCount":  grantedProfile.MaxToolCallCount,
-		"maxIterationCount": grantedProfile.MaxIterationCount,
+		"grantedLevel":      string(grant.Level),
+		"wall":              string(wall),
+		"maxToolCallCount":  grant.MaxToolCallCount,
+		"maxIterationCount": grant.MaxIterationCount,
 		"maxElapsedSecond":  agentTurnRunner.options.MaxElapsedSecond,
 	}))
 	return true

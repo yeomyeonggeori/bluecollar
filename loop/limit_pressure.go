@@ -75,18 +75,14 @@ func (agentTurnRunner *AgentTurnRunner) reachableLimits(state agentTaskState) re
 		MaxToolCallCount:  maxToolCallCountWithRecovery(agentTurnRunner.options, state.Observations),
 		MaxWorkDuration:   agentTurnRunner.maximumWorkDuration(),
 	}
-	if state.didExtendBudgetOneLevel() || !budgetCameFromTheLevel(agentTurnRunner.options, state.Request.TaskLevel) {
+	grant, isUnspent := agentTurnRunner.unspentGrant(state)
+	if !isUnspent {
 		return held
 	}
-	grantedLevel, hasNextLevel := nextTaskLevel(state.Request.TaskLevel)
-	if !hasNextLevel {
-		return held
-	}
-	grantedProfile := TaskLevelProfileForLevel(grantedLevel)
 	return reachableLimits{
-		MaxIterationCount: grantedProfile.MaxIterationCount,
-		MaxToolCallCount:  grantedProfile.MaxToolCallCount,
-		MaxWorkDuration:   workDurationWithinTotal(time.Duration(agentTurnRunner.elapsedSecondForGrant(grantedProfile)) * time.Second),
+		MaxIterationCount: grant.MaxIterationCount,
+		MaxToolCallCount:  grant.MaxToolCallCount,
+		MaxWorkDuration:   max(held.MaxWorkDuration, workDurationWithinTotal(time.Duration(grant.MaxElapsedSecond)*time.Second)),
 	}
 }
 
