@@ -37,6 +37,8 @@ var expectedChangesLiveCases = []expectedChangesLiveCase{
 	{name: "a task and a confirmation", prompt: "분기 결산 누락 확인 업무 추가하고 추가했다고 답장해줘", wantedCount: 1},
 	{name: "a message to someone else and a word back", prompt: "박예시에게 내일 회의 취소됐다고 메시지 보내고, 보냈으면 나한테 알려줘", wantedCount: 1},
 	{name: "an answer in a requested shape", prompt: "다음 주 내 일정 정리해서 표로 답해줘"},
+	{name: "a file sent back to the one who asked", prompt: "Make a one-page PDF whose only line reads 'native install rig 03fb4ac4', and send me the PDF file itself. 03fb4ac4", wantedCount: 1},
+	{name: "a report to download", prompt: "이번 달 매출 요약 엑셀로 만들어서 나한테 보내줘", wantedCount: 1},
 }
 
 func TestLiveExpectedChangesDefinition(t *testing.T) {
