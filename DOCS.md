@@ -511,6 +511,7 @@ An agent is a model and a harness together, so a benchmark score alone does not 
 | cached prompt tokens | two harnesses can send the same bytes and pay very differently |
 | turns, tool calls, failed tool calls | how much work it took |
 | approval holds | held calls are counted apart from failures |
+| actions without a model call, calls not run | how many round trips the calls written ahead saved, and how many of them were written for nothing |
 | recovery attempts | whether it recovered or thrashed |
 | cost per passed task | a harness that burns money failing is not the cheap one |
 | wall clock, model latency | how much of the wait was the model |

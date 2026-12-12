@@ -163,3 +163,25 @@ func TestARunGivenNoWindowSaysItWasNotDeclared(t *testing.T) {
 		t.Fatalf("an endpoint that would not name the window is the case worth seeing, not the one to hide: %+v", metrics)
 	}
 }
+
+func TestAnActionRunFromAnEarlierResponseIsCountedAsOneThatCostNoModelCall(t *testing.T) {
+	ledger := []agentcontract.TaskEvent{
+		taskEventAt(0, "llm.call", `{"schemaName":"bluecollar_turn_router"}`),
+		taskEventAt(1, "llm.call", `{"schemaName":"bluecollar_agent_turn_action"}`),
+		taskEventAt(2, "agent.action", `{"action":"continue","toolName":"edit"}`),
+		taskEventAt(3, "llm.call", `{"schemaName":"bluecollar_expected_changes"}`),
+		taskEventAt(4, "agent.action", `{"action":"continue","toolName":"bash"}`),
+		taskEventAt(5, "agent.calls_not_run", `{"reason":"an earlier call from the same response failed","callCount":2}`),
+		taskEventAt(6, "llm.call", `{"schemaName":"bluecollar_agent_turn_action"}`),
+		taskEventAt(7, "agent.action", `{"action":"finish"}`),
+	}
+
+	metrics := MeasureTaskRun("task-1", ledger)
+
+	if metrics.ActionsWithoutModelCall != 1 {
+		t.Fatalf("expected only the bash action to have run without an action call of its own, got %d", metrics.ActionsWithoutModelCall)
+	}
+	if metrics.CallsNotRun != 2 {
+		t.Fatalf("expected the two calls written and never run to be counted, got %d", metrics.CallsNotRun)
+	}
+}

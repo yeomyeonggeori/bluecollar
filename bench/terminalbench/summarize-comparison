@@ -108,6 +108,8 @@ def harness_row(harness_name, harness_root):
         "contextWindow": context_window_column(metrics),
         "turns": formatted(median_of(metrics, "turns")),
         "languageModelCalls": formatted(median_of(metrics, "languageModelCalls")),
+        "actionsWithoutModelCall": sum(entry.get("actionsWithoutModelCall", 0) for entry in metrics),
+        "callsNotRun": sum(entry.get("callsNotRun", 0) for entry in metrics),
         "promptTokensPerTurn": formatted(median_of(metrics, "promptTokensPerTurn")),
         "wallClockSecond": median_agent_second(verdicts),
         "neverRan": len(recorded) - len(verdicts),
@@ -121,11 +123,12 @@ def main():
         print("no runs to summarise")
         return
     print(f"\n== {dataset} with {model} ==")
-    print("| harness | tasks | resolved | context window | reached end | median turns | median model calls | median prompt tokens/turn | median wall clock |")
-    print("|---|---|---|---|---|---|---|---|---|")
+    print("| harness | tasks | resolved | context window | reached end | median turns | median model calls | median prompt tokens/turn | median wall clock | actions without a model call | calls not run |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for row in rows:
         print(f"| {row['harness']} | {row['tasks']} | {row['resolved']} | {row['contextWindow']} | {row['reachedEnd']} | "
-              f"{row['turns']} | {row['languageModelCalls']} | {row['promptTokensPerTurn']} | {row['wallClockSecond']} |")
+              f"{row['turns']} | {row['languageModelCalls']} | {row['promptTokensPerTurn']} | {row['wallClockSecond']} | "
+              f"{row['actionsWithoutModelCall']} | {row['callsNotRun']} |")
     for row in rows:
         if row["neverRan"]:
             print(f"{row['neverRan']} {row['harness']} trials never started a turn and are not counted in that row")

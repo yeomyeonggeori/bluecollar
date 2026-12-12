@@ -3,6 +3,7 @@ package bench
 import (
 	"encoding/json"
 
+	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 )
 
@@ -32,6 +33,9 @@ type RunMetrics struct {
 	RecoveryAttempts   int `json:"recoveryAttempts"`
 	LanguageModelCalls int `json:"languageModelCalls"`
 
+	ActionsWithoutModelCall int `json:"actionsWithoutModelCall"`
+	CallsNotRun             int `json:"callsNotRun"`
+
 	PromptBytes        int64 `json:"promptBytes"`
 	PromptTokens       int64 `json:"promptTokens"`
 	CompletionTokens   int64 `json:"completionTokens"`
@@ -58,6 +62,7 @@ func MeasureTaskRun(taskRunID string, taskEvents []agentcontract.TaskEvent) RunM
 	for _, taskEvent := range taskEvents {
 		countTaskEvent(&metrics, taskEvent)
 	}
+	metrics.ActionsWithoutModelCall = actionsWithoutModelCall(taskEvents)
 	metrics.WallClockMS = elapsedMilliseconds(taskEvents)
 	metrics.PromptBytesPerTurn = perTurn(metrics.PromptBytes, metrics.Turns)
 	metrics.PromptTokensPerTurn = perTurn(metrics.PromptTokens, metrics.Turns)
@@ -79,6 +84,8 @@ func countTaskEvent(metrics *RunMetrics, taskEvent agentcontract.TaskEvent) {
 		metrics.RecoveryAttempts++
 	case taskEvent.Name == agentcontract.TaskEventLLMCall:
 		countLanguageModelCall(metrics, taskEvent.Body)
+	case taskEvent.Name == agentcontract.TaskEventAgentCallsNotRun:
+		metrics.CallsNotRun += notRunCallCount(taskEvent.Body)
 	case taskEvent.Name == agentcontract.TaskEventAgentConversationBudget:
 		readConversationBudget(metrics, taskEvent.Body)
 	case isToolRequestedEvent(taskEvent.Name):
@@ -117,6 +124,38 @@ func countLanguageModelCall(metrics *RunMetrics, body string) {
 	if metrics.Model == "" {
 		metrics.Model = record.Model
 	}
+}
+
+func actionsWithoutModelCall(taskEvents []agentcontract.TaskEvent) int {
+	count := 0
+	isAuthoredByModel := false
+	for _, taskEvent := range taskEvents {
+		switch taskEvent.Name {
+		case agentcontract.TaskEventLLMCall:
+			isAuthoredByModel = isAuthoredByModel || isAgentActionCall(taskEvent.Body)
+		case agentcontract.TaskEventAgentAction:
+			if !isAuthoredByModel {
+				count++
+			}
+			isAuthoredByModel = false
+		}
+	}
+	return count
+}
+
+func isAgentActionCall(body string) bool {
+	record := agentcontract.LLMCallRecord{}
+	return json.Unmarshal([]byte(body), &record) == nil && record.SchemaName == llmcalls.AgentActionSchemaName
+}
+
+func notRunCallCount(body string) int {
+	record := struct {
+		CallCount int `json:"callCount"`
+	}{}
+	if json.Unmarshal([]byte(body), &record) != nil {
+		return 0
+	}
+	return record.CallCount
 }
 
 func countToolResult(metrics *RunMetrics, body string) {
