@@ -1,9 +1,12 @@
 package loop
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 )
 
 const (
@@ -12,7 +15,14 @@ const (
 	batchStoppedByRepeat        = "an earlier call from the same response returned exactly what an earlier call had"
 	batchStoppedByLimitPressure = "the run's budget is running low"
 	batchSkippedRepeat          = "each repeats a call made earlier in the same response"
+	batchStoppedByTurnEnd       = "the task stopped at an earlier call from the same response"
 )
+
+type callsNotRunRecord struct {
+	Reason      string          `json:"reason"`
+	CallCount   int             `json:"callCount"`
+	Observation turnObservation `json:"observation"`
+}
 
 type droppedCall struct {
 	text  string
@@ -35,11 +45,33 @@ func batchStopReason(observations []turnObservation) (string, bool) {
 	return "", false
 }
 
-func dropPendingBatchedActions(state *agentTaskState, reason string, characterLimit int) {
-	if len(state.PendingBatchedActions) > 0 {
-		state.Observations = append(state.Observations, notRunObservation(nextObservationIDForObservations(state.Observations), state.PendingBatchedActions, reason, characterLimit))
-	}
+func (agentTurnRunner *AgentTurnRunner) dropPendingBatchedActions(taskRunID string, state *agentTaskState, reason string) {
+	agentTurnRunner.recordCallsNotRun(taskRunID, state, state.PendingBatchedActions, reason)
 	clearPendingBatchedActions(state)
+}
+
+func (agentTurnRunner *AgentTurnRunner) recordCallsNotRun(taskRunID string, state *agentTaskState, calls []turnActionDocument, reason string) {
+	if len(calls) == 0 {
+		return
+	}
+	observation := notRunObservation(nextObservationIDForObservations(state.Observations), calls, reason, agentTurnRunner.toolResultLimit())
+	state.Observations = append(state.Observations, observation)
+	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentCallsNotRun, marshalEventBody(callsNotRunRecord{Reason: reason, CallCount: len(calls), Observation: observation}))
+}
+
+func unrunChainCalls(state agentTaskState, actionDocument turnActionDocument) []turnActionDocument {
+	return append(append([]turnActionDocument{}, state.PendingBatchedActions...), actionDocument.BatchedActions...)
+}
+
+func notRunObservationFromTaskEvent(event agentcontract.TaskEvent) (turnObservation, bool) {
+	if event.Name != agentcontract.TaskEventAgentCallsNotRun {
+		return turnObservation{}, false
+	}
+	var record callsNotRunRecord
+	if json.Unmarshal([]byte(event.Body), &record) != nil || strings.TrimSpace(record.Observation.ObservationID) == "" {
+		return turnObservation{}, false
+	}
+	return record.Observation, true
 }
 
 func notRunObservation(observationID string, dropped []turnActionDocument, reason string, characterLimit int) turnObservation {

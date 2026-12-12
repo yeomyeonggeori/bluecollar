@@ -324,7 +324,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			if warning.Observation != nil {
 				state.Observations = append(state.Observations, *warning.Observation)
 			}
-			dropPendingBatchedActions(&state, batchStoppedByLimitPressure, agentTurnRunner.toolResultLimit())
+			agentTurnRunner.dropPendingBatchedActions(taskRun.TaskRunID, &state, batchStoppedByLimitPressure)
 			agentTurnRunner.appendEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentLimitPressure, marshalEventBody(warning.EventBody))
 			limitPressureWarnings[warning.Stage] = true
 		}
@@ -399,7 +399,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				return result, nil
 			}
 			if len(actionDocument.BatchedActions) > 0 {
-				rememberBatchedActions(&state, actionDocument, iterationRequest.ToolSet.ListToolNames(), iterationRequest.ToolExposure, agentTurnRunner.toolResultLimit())
+				agentTurnRunner.rememberBatchedActions(taskRun.TaskRunID, &state, actionDocument, iterationRequest.ToolSet.ListToolNames(), iterationRequest.ToolExposure)
 				continue
 			}
 			if result, shouldStop := stopForNoProgress(stepID); shouldStop {
@@ -462,6 +462,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		case "continue":
 			outcome := agentTurnRunner.handleToolCallAction(workContext, taskContext, taskRun.TaskRunID, stepID, iteration, iterationRequest, &state, actionDocument, successfulToolCalls, stopForNoProgress)
 			if outcome.ShouldReturn {
+				agentTurnRunner.recordCallsNotRun(taskRun.TaskRunID, &state, unrunChainCalls(state, actionDocument), batchStoppedByTurnEnd)
 				if outcome.CanYieldToElapsed {
 					if result, isElapsed, errorValue := agentTurnRunner.stopForElapsedLimitIfReached(taskContext, taskRun.TaskRunID, request, &state, iteration); isElapsed {
 						return result, errorValue
@@ -469,7 +470,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				}
 				return outcome.Result, nil
 			}
-			rememberBatchedActions(&state, actionDocument, iterationRequest.ToolSet.ListToolNames(), iterationRequest.ToolExposure, agentTurnRunner.toolResultLimit())
+			agentTurnRunner.rememberBatchedActions(taskRun.TaskRunID, &state, actionDocument, iterationRequest.ToolSet.ListToolNames(), iterationRequest.ToolExposure)
 			if outcome.WasHandled {
 				continue
 			}

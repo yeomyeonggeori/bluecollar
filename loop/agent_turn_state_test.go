@@ -574,17 +574,19 @@ func TestDecideAgentActionBatchesFollowingToolCalls(t *testing.T) {
 }
 
 func TestBatchedActionsRunWithoutAModelCallUntilOneFails(t *testing.T) {
+	services := newTurnRunnerTestServices(nil, TurnOptions{})
+	taskRunID := services.taskRunService.CreateTaskRun("person-1", "conversation-1", "list the files").TaskRunID
 	state := &agentTaskState{}
-	rememberBatchedActions(state, turnActionDocument{BatchedActions: []turnActionDocument{
+	services.runner.rememberBatchedActions(taskRunID, state, turnActionDocument{BatchedActions: []turnActionDocument{
 		{Action: "continue", ToolName: toolcontract.BashToolName},
 		{Action: "continue", ToolName: toolcontract.BashToolName},
-	}}, []string{toolcontract.BashToolName}, ToolExposureEvent{ExposedToolIDs: []string{toolcontract.BashToolName}}, maxSummaryTextLength)
+	}}, []string{toolcontract.BashToolName}, ToolExposureEvent{ExposedToolIDs: []string{toolcontract.BashToolName}})
 
 	if _, isBatched := takeBatchedAction(state); !isBatched {
 		t.Fatal("expected the first batched action to run without a model call")
 	}
 	state.Observations = append(state.Observations, newFailureObservation("obs-1", "continue", toolcontract.BashToolName, "failed", toolcontract.FailurePermissionDenied, toolcontract.FailureCodes.AccessDenied, toolcontract.BashToolName))
-	rememberBatchedActions(state, turnActionDocument{}, nil, ToolExposureEvent{}, maxSummaryTextLength)
+	services.runner.rememberBatchedActions(taskRunID, state, turnActionDocument{}, nil, ToolExposureEvent{})
 	if _, isBatched := takeBatchedAction(state); isBatched {
 		t.Fatal("expected a failed observation to drop the rest of the batch")
 	}

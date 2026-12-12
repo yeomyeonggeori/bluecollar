@@ -225,6 +225,10 @@ func observationIDsOf(observations []turnObservation) []string {
 func taskEventIDByObservationID(events []agentcontract.TaskEvent) map[string]string {
 	taskEventIDByObservationID := map[string]string{}
 	for _, event := range events {
+		if observation, isNotRun := notRunObservationFromTaskEvent(event); isNotRun {
+			taskEventIDByObservationID[strings.TrimSpace(observation.ObservationID)] = event.TaskEventID
+			continue
+		}
 		if !isToolResultTaskEvent(event) {
 			continue
 		}

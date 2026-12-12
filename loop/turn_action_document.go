@@ -43,16 +43,14 @@ func takeBatchedAction(state *agentTaskState) (turnActionDocument, bool) {
 	return nextAction, true
 }
 
-func rememberBatchedActions(state *agentTaskState, actionDocument turnActionDocument, exposedToolNames []string, exposure ToolExposureEvent, characterLimit int) {
+func (agentTurnRunner *AgentTurnRunner) rememberBatchedActions(taskRunID string, state *agentTaskState, actionDocument turnActionDocument, exposedToolNames []string, exposure ToolExposureEvent) {
 	if reason, mustStop := batchStopReason(state.Observations); mustStop {
 		state.PendingBatchedActions = append(state.PendingBatchedActions, actionDocument.BatchedActions...)
-		dropPendingBatchedActions(state, reason, characterLimit)
+		agentTurnRunner.dropPendingBatchedActions(taskRunID, state, reason)
 		return
 	}
 	batch, repeats := withoutRepeatedCalls(actionDocument)
-	if len(repeats) > 0 {
-		state.Observations = append(state.Observations, notRunObservation(nextObservationIDForObservations(state.Observations), repeats, batchSkippedRepeat, characterLimit))
-	}
+	agentTurnRunner.recordCallsNotRun(taskRunID, state, repeats, batchSkippedRepeat)
 	state.PendingBatchedActions = append(state.PendingBatchedActions, batch...)
 	if len(batch) > 0 {
 		state.PendingBatchedToolNames = append([]string{}, exposedToolNames...)

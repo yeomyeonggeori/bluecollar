@@ -989,6 +989,10 @@ func observationsFromTaskEvents(events []agentcontract.TaskEvent) []turnObservat
 			observations = append(observations, observation)
 			continue
 		}
+		if observation, isNotRun := notRunObservationFromTaskEvent(event); isNotRun {
+			observations = append(observations, observation)
+			continue
+		}
 		if !isToolResultTaskEvent(event) {
 			continue
 		}
