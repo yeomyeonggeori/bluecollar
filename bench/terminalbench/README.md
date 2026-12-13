@@ -852,7 +852,7 @@ rate.
 
 ## What has not worked
 
-Four changes were made, measured, and judged by the measurement rather than by
+Five changes were made, measured, and judged by the measurement rather than by
 the reasoning behind them.
 
 Restoring the contract's file requirement wherever a write tool existed took
@@ -883,6 +883,21 @@ offered, and a dataset whose work is genuinely independent is where it would
 show. This dataset is not that, and the pass rate moving from four to three
 across those runs belongs to `grid-pattern-transform`, which batched nothing
 and has been flaky for this model all along.
+
+Telling the model what that mechanism already does moved nothing either. The
+instruction described a batch as a way to ask for independent calls, while the
+loop runs a response's calls in order and stops at the first failure, which is
+the guard an edit followed by its test needs. Rewritten to say so and to ask
+for every call whose input is already known, it was measured against the old
+sentence on twelve tasks at three attempts with `meta/muse-ember`. An edit or
+write followed by a shell call happened 20 times under the old sentence and 22
+under the new one, and the new one batched one of them. Actions that ran
+without a model call went from 14 to 11, model calls from 302 to 303, and
+resolved trials from 31 to 33 of 36. The model's own habit, that calls sharing
+a response are independent, outweighs the sentence. Collapsing every one of
+those pairs would have saved 22 of 303 model calls on this set. The sentence
+was dropped. The counts come from `actionsWithoutModelCall` and
+`callsNotRun`, which every run's metrics now carry.
 
 Taking the observation-id enum out of the finish tool's schema was aimed at
 prompt caching, which reports zero cached tokens on every run. Tools sit ahead
