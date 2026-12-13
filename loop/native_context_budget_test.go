@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -91,6 +92,35 @@ func TestNativeRequestsWithinBudgetKeepTheirToolResults(t *testing.T) {
 		if visible[index].ContentText() != observation.ContentText() || visible[index].ObservationID != observation.ObservationID {
 			t.Fatal("a request within budget changed tool result content or identity")
 		}
+	}
+}
+
+func TestAScreenshotDoesNotCompactARequestThatFits(t *testing.T) {
+	services := newTurnRunnerTestServices(&nativeAgentActionLanguageModel{}, TurnOptions{})
+	state := nativeAgentActionTestState()
+	state.Observations = numberedContextSummaryObservations(10, 1000, "menu-row")
+	screenshot := observationCarryingAnImage("obs-screenshot")
+	screenshot.Attachments[0].ContentBase64 = strings.Repeat("A", 1_600_000)
+	state.Observations = append(state.Observations, screenshot)
+
+	visible := services.runner.promptStateForAction(context.Background(), "run-1", state).Observations
+
+	if len(visible) != len(state.Observations) || visible[0].ContentText() != state.Observations[0].ContentText() {
+		t.Fatalf("one screenshot cost the model the calls before it: %d of %d observations left, the first reading %q", len(visible), len(state.Observations), visible[0].ContentText())
+	}
+}
+
+func TestScreenshotsThatFillTheBudgetAreStillCounted(t *testing.T) {
+	screenshot := model.MessagePart{Type: "image", MimeType: "image/png", DataBase64: strings.Repeat("A", 1_600_000)}
+	parts := []model.MessagePart{}
+	for range maxProgressObservations {
+		parts = append(parts, screenshot)
+	}
+
+	estimated := estimatePromptTokenCount([]model.Message{{Role: "user", Parts: parts}})
+
+	if estimated < maxProgressObservations*maximumTokensPerImage {
+		t.Fatalf("twelve screenshots were budgeted at %d tokens", estimated)
 	}
 }
 
