@@ -247,11 +247,22 @@ func progressLedgerHeading(toolResultsCarriedNatively bool) string {
 	return "Progress ledger. This is the compact source of truth for what has already happened; raw tool output is intentionally omitted:\n"
 }
 
-func withoutSummaries(observations []ProgressObservation) []ProgressObservation {
+func withoutTranscriptDetails(observations []ProgressObservation) []ProgressObservation {
 	stripped := make([]ProgressObservation, 0, len(observations))
 	for _, observation := range observations {
 		observation.Summary = ""
+		observation.AttemptFingerprint = ""
 		stripped = append(stripped, observation)
+	}
+	return stripped
+}
+
+func withoutToolInputs(entries []attemptLedgerEntry) []attemptLedgerEntry {
+	stripped := make([]attemptLedgerEntry, 0, len(entries))
+	for _, entry := range entries {
+		entry.ToolInputKey = ""
+		entry.AttemptFingerprint = ""
+		stripped = append(stripped, entry)
 	}
 	return stripped
 }
@@ -273,9 +284,13 @@ func buildProgressContext(request AgentTurnRequest, observations []turnObservati
 		progress.RemainingWork = "No tool work has been attempted yet."
 	}
 	if toolResultsCarriedNatively {
-		progress.CompletedSteps = withoutSummaries(progress.CompletedSteps)
-		progress.FailedOrBlockedSteps = withoutSummaries(progress.FailedOrBlockedSteps)
+		progress.CompletedSteps = withoutTranscriptDetails(progress.CompletedSteps)
+		progress.FailedOrBlockedSteps = withoutTranscriptDetails(progress.FailedOrBlockedSteps)
 		progress.RecentFiles = withoutDuplicateFileBodies(progress.RecentFiles)
+		progress.AttemptLedger = withoutToolInputs(progress.AttemptLedger)
+		if progress.FailureDebt != nil {
+			progress.FailureDebt.AttemptFingerprint = ""
+		}
 	}
 	body := marshalEventBody(progress)
 	if len(body) > progressMessageLimit {

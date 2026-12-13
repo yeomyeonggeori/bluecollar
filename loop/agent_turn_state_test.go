@@ -1593,6 +1593,45 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	}
 }
 
+func TestARecoveredFailureReturnsTheRequestToItsCacheablePrefix(t *testing.T) {
+	state := nativeAgentActionTestState()
+	beforeFailure := actionToolsDocument(t, actionToolsForState(t, state))
+	state.Observations = []turnObservation{failedCalendarDeleteObservation("obs-001", "event")}
+	if !strings.Contains(trailingRuntimeState(t, state), "FailureDebt is active") {
+		t.Fatal("expected an outstanding failure to be stated")
+	}
+
+	recovery := newContentObservation("obs-002", "continue", toolcontract.BashToolName, "recovered")
+	state.Observations = append(state.Observations, recovery)
+
+	if afterRecovery := actionToolsDocument(t, actionToolsForState(t, state)); afterRecovery != beforeFailure {
+		t.Fatalf("a recovered failure left the tools changed, so nothing sent before it can be read from cache:\nbefore=%s\nafter=%s", beforeFailure, afterRecovery)
+	}
+	if strings.Contains(trailingRuntimeState(t, state), "FailureDebt is active") {
+		t.Fatal("the model is told a failure is outstanding after it was recovered")
+	}
+}
+
+func TestTheRuntimeStateLeavesToolInputsToTheTranscript(t *testing.T) {
+	state := nativeAgentActionTestState()
+	failure := failedCalendarDeleteObservation("obs-001", "unique-input-123")
+	failure.ToolInput = json.RawMessage(`{"eventHint":"unique-input-123"}`)
+	failure.AttemptFingerprint = attemptFingerprint(failure.ToolInputKey, failure.FailureCode())
+	state.Observations = []turnObservation{failure}
+
+	progress := buildProgressContext(state.Request, state.Observations, true)
+
+	if strings.Contains(progress, "unique-input-123") {
+		t.Fatalf("the call in the transcript already carries its input, and this copy is never cached: %s", progress)
+	}
+}
+
+func trailingRuntimeState(t *testing.T, state agentTaskState) string {
+	t.Helper()
+	messages := nativeAgentActionRequestFor(t, state).Messages
+	return messages[len(messages)-1].Content
+}
+
 func TestATranscriptEntryWithNoReasoningCarriesNone(t *testing.T) {
 	observation := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-005"}, Action: "continue", Tool: toolcontract.BashToolName}
 	observation.Output.Content = "ok"
