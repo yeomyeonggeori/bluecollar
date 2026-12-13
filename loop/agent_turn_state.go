@@ -693,7 +693,7 @@ func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest
 
 func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessage {
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
-	hasFailureDebt := len(failureFacts.Attempts) > 0
+	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	staticSystem, userMessage, changingText, imageMessage := (PromptAssembler{}).buildNativeTurnParts(
 		state.Request,
 		state.Observations,
@@ -713,13 +713,13 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 
 func agentActionMenu(state agentTaskState) actionMenu {
 	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
-	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
+	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	menu := actionMenu{
 		canReply:       shouldExposeFinishAction(state),
 		canFail:        shouldExposeFailAction(state),
 		canDelegate:    delegationIsAllowed(state.Options),
 		canAttachFiles: isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
-		hasFailureDebt: len(failureFacts.Attempts) > 0,
+		hasFailureDebt: hasFailureDebt,
 	}
 	return menu.offering(modelToolSet)
 }
