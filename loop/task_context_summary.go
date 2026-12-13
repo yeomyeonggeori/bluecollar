@@ -12,6 +12,7 @@ import (
 )
 
 const defaultCompactionTriggerTokens = 96000
+const maximumTokensPerImage = 4000
 const taskContextCompactionRecentObservationCount = 10
 const taskContextCompactionMinimumNewObservations = 6
 const taskContextCompactionMinimumNewCharacters = 20000
@@ -501,13 +502,15 @@ func estimateChatCompletionTokenCount(request model.ChatCompletionRequest) int {
 
 func estimatePromptTokenCount(messages []model.Message) int {
 	byteCount := 0
+	imageTokenCount := 0
 	for _, message := range messages {
 		byteCount += len(message.Role) + len(message.Content)
 		for _, part := range message.Parts {
-			byteCount += len(part.Type) + len(part.Text) + len(part.MimeType) + len(part.DataBase64)
+			byteCount += len(part.Type) + len(part.Text) + len(part.MimeType)
+			imageTokenCount += min(len(part.DataBase64)/charactersPerToken, maximumTokensPerImage)
 		}
 	}
-	return (byteCount + charactersPerToken - 1) / charactersPerToken
+	return (byteCount+charactersPerToken-1)/charactersPerToken + imageTokenCount
 }
 
 func compactionTriggerTokenThreshold(contextWindowTokens int) int {
