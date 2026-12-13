@@ -933,9 +933,16 @@ would only be worth it if the observation history were in the prefix too, and
 that means an append-only conversation instead of a prompt rebuilt each turn —
 a different design, not a caching fix.
 
-Without caching, re-sending images every turn is paid at full price. Anthropic's
-advice not to prune them assumes a cache that makes re-sending cheap, so it does
-not apply here.
+That design has since landed: the transcript is append-only and the state that
+changes sits in one message after it. `meta/muse-ember` served 48% of prompt
+tokens from cache on twelve tasks at three attempts. Two things still broke it.
+The trailing state repeated every tool input the transcript already carried, and
+a failure left the reply schema changed after it was recovered. With both
+removed, uncached prompt tokens went from 1.56M to 0.97M and the cached share to
+65%, over 302 and 303 model calls; resolved trials were 31 and 32 of 36. Total
+cost did not settle: `polyglot-c-py`, resolved in neither run, spends more output
+than the other eleven tasks together and swings by more than the saving.
+`fail` appearing while a failure is outstanding still changes the tools once.
 
 ## Open
 
