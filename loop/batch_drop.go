@@ -12,6 +12,7 @@ const (
 	batchStoppedByRepeat        = "an earlier call from the same response returned exactly what an earlier call had"
 	batchStoppedByLimitPressure = "the run's budget is running low"
 	batchSkippedRepeat          = "each repeats a call made earlier in the same response"
+	batchStoppedByTurnEnd       = "the task stopped at an earlier call from the same response"
 )
 
 type droppedCall struct {

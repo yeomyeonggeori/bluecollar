@@ -114,6 +114,7 @@ func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRu
 	if userResumeClearsInheritedFailureDebt(request, state.Observations) {
 		state.Observations = observationsWithoutFailures(state.Observations)
 	}
+	state.Observations = withCallsLeftBehind(state.Observations, events)
 	state.Observations = withApprovedCallsNotYetRun(state.Observations, events)
 	state.Attachments = attachmentsFromObservations(state.Observations)
 	state.DeliveredAttachmentPaths = deliveredAttachmentPathsFromTaskEvents(events)
