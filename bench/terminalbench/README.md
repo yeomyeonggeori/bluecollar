@@ -852,7 +852,7 @@ rate.
 
 ## What has not worked
 
-Four changes were made, measured, and judged by the measurement rather than by
+Five changes were made, measured, and judged by the measurement rather than by
 the reasoning behind them.
 
 Restoring the contract's file requirement wherever a write tool existed took
@@ -883,6 +883,15 @@ offered, and a dataset whose work is genuinely independent is where it would
 show. This dataset is not that, and the pass rate moving from four to three
 across those runs belongs to `grid-pattern-transform`, which batched nothing
 and has been flaky for this model all along.
+
+The instruction offers batches for calls that do not depend on each other. A
+rewrite also asked for calls that only need the one before them to succeed,
+such as an edit and then its test. It was measured on twelve tasks at three
+attempts with `meta/muse-ember`. Of the 22 times an edit or write was followed
+by a shell call, one pair arrived in a single response; under the old sentence
+it was none of 20. Model calls went from 302 to 303 and resolved trials from 31
+to 33 of 36, both within noise. How many of those pairs could have been written
+ahead was not checked. The rewrite was dropped.
 
 Taking the observation-id enum out of the finish tool's schema was aimed at
 prompt caching, which reports zero cached tokens on every run. Tools sit ahead
