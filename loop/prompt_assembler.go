@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yeomyeonggeori/blueprotocol/model"
+	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
 type PromptAssembler struct{}
@@ -62,7 +63,7 @@ func BuildInjectedContextMessages(input InjectedContextInput) []model.Message {
 		systemMessage(input.BaseInstruction),
 		systemMessage(contextBuilder.BuildUnchangingContext(contextInput)),
 		systemMessage(contextBuilder.BuildChangingContext(contextInput)),
-		toolResultImageContextMessage(input.Observations),
+		toolResultImageContextMessage(observationsShowingTheirImages(input.Observations, 0)),
 	})
 }
 
@@ -172,18 +173,45 @@ func toolResultContextText(observations []turnObservation) string {
 	return "Tool result context. This is the model-visible representation of tool outputs; use it for the next action instead of guessing from progress labels:\n" + body
 }
 
-func observationsShowingTheirImages(observations []turnObservation) []turnObservation {
-	if len(observations) <= maxProgressObservations {
-		return observations
+func maximumShownImages(contextWindowTokens int) int {
+	return max(compactionTriggerTokenThreshold(contextWindowTokens)/2/maximumTokensPerImage, maxProgressObservations)
+}
+
+func observationsShowingTheirImages(observations []turnObservation, contextWindowTokens int) []turnObservation {
+	maximum := maximumShownImages(contextWindowTokens)
+	firstShown, shownImages := 0, 0
+	for index, observation := range observations {
+		shownImages += countImageAttachments(observation)
+		if shownImages <= maximum {
+			continue
+		}
+		for shownImages > maximum/2 && firstShown < index {
+			shownImages -= countImageAttachments(observations[firstShown])
+			firstShown++
+		}
 	}
-	return observations[len(observations)-maxProgressObservations:]
+	return observations[firstShown:]
+}
+
+func countImageAttachments(observation turnObservation) int {
+	count := 0
+	for _, attachment := range observation.Attachments {
+		if isImageAttachment(attachment) {
+			count++
+		}
+	}
+	return count
+}
+
+func isImageAttachment(attachment toolcontract.FileAttachment) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(attachment.ContentType)), "image/")
 }
 
 func toolResultImageContextMessage(observations []turnObservation) model.Message {
 	message := model.Message{Role: "user"}
-	for _, observation := range observationsShowingTheirImages(observations) {
+	for _, observation := range observations {
 		for index, attachment := range observation.Attachments {
-			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(attachment.ContentType)), "image/") || strings.TrimSpace(attachment.ContentBase64) == "" {
+			if !isImageAttachment(attachment) || strings.TrimSpace(attachment.ContentBase64) == "" {
 				continue
 			}
 			message.Parts = append(message.Parts, model.MessagePart{

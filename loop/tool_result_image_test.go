@@ -45,7 +45,7 @@ func TestAnImageComesBackFromTheFileItWasReadFrom(t *testing.T) {
 		"/workspace/private/people/somebody/inbox/buzz/dm/image": "aGVsbG8=",
 	}}
 
-	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, source)
+	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, 0, source)
 
 	if observations[0].Attachments[0].ContentBase64 != "aGVsbG8=" {
 		t.Fatal("expected the image to come back")
@@ -63,7 +63,7 @@ func TestAnImageAlreadyInHandIsNotReadAgain(t *testing.T) {
 	observations[0].Attachments[0].ContentBase64 = "aGVsbG8="
 	source := &imageSourceHolding{contentByDevicePath: map[string]string{}}
 
-	rehydrateImageAttachments(context.Background(), "task-1", observations, source)
+	rehydrateImageAttachments(context.Background(), "task-1", observations, 0, source)
 
 	if len(source.asked) != 0 {
 		t.Fatalf("expected no file to be read, asked for %v", source.asked)
@@ -75,7 +75,7 @@ func TestAnImageAlreadyInHandIsNotReadAgain(t *testing.T) {
 func TestAnImageThatCannotBeReadIsNamed(t *testing.T) {
 	observations := []turnObservation{observationWhoseImageLostItsContent()}
 
-	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, &imageSourceHolding{contentByDevicePath: map[string]string{}})
+	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, 0, &imageSourceHolding{contentByDevicePath: map[string]string{}})
 
 	if len(outcomes) != 1 || outcomes[0].Failure == "" {
 		t.Fatalf("expected the loss to be named, got %+v", outcomes)
@@ -88,7 +88,7 @@ func TestAnImageThatCannotBeReadIsNamed(t *testing.T) {
 func TestWithoutASourceNothingIsRead(t *testing.T) {
 	observations := []turnObservation{observationWhoseImageLostItsContent()}
 
-	if len(rehydrateImageAttachments(context.Background(), "task-1", observations, nil)) != 0 {
+	if len(rehydrateImageAttachments(context.Background(), "task-1", observations, 0, nil)) != 0 {
 		t.Fatal("expected no outcome without a source")
 	}
 }
@@ -108,7 +108,7 @@ func TestAnImageSurvivesTheLedgerRoundTripOnceItIsBroughtBack(t *testing.T) {
 	}
 
 	observations := []turnObservation{restored}
-	rehydrateImageAttachments(context.Background(), "task-1", observations, &imageSourceHolding{contentByDevicePath: map[string]string{
+	rehydrateImageAttachments(context.Background(), "task-1", observations, 0, &imageSourceHolding{contentByDevicePath: map[string]string{
 		"/workspace/private/people/somebody/inbox/buzz/dm/image": "aGVsbG8=",
 	}})
 

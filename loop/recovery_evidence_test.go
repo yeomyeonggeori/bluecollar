@@ -35,7 +35,7 @@ func TestRecoveryGuidanceDoesNotInventAnExecutedToolCall(t *testing.T) {
 	guidance.ObservationID = "obs-002"
 	guidance.Action = "recovery_guidance"
 	guidance.Output.Content = "Inspect the recorded failure."
-	transcript := toolCallTranscript([]turnObservation{observed, guidance})
+	transcript := toolCallTranscript([]turnObservation{observed, guidance}, 0)
 	callCount, hasGuidance := 0, false
 	for _, message := range transcript {
 		callCount += len(message.ToolCalls)

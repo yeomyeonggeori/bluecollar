@@ -700,7 +700,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 		state.systemInstructionText(),
 		state.ExecutionState,
 	)
-	transcript := toolCallTranscript(state.Observations)
+	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens)
 	messages := make([]model.ChatCompletionMessage, 0, 3+len(transcript))
 	if strings.TrimSpace(staticSystem.Content) != "" {
 		messages = append(messages, chatMessageFromModelMessage(staticSystem))
@@ -758,9 +758,9 @@ func toolResultImageMessages(observation turnObservation) []model.ChatCompletion
 }
 
 // A result the model reads as loose text says nothing about where it came from.
-func toolCallTranscript(observations []turnObservation) []model.ChatCompletionMessage {
+func toolCallTranscript(observations []turnObservation, contextWindowTokens int) []model.ChatCompletionMessage {
 	transcript := []model.ChatCompletionMessage{}
-	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations))
+	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
 	for index, observation := range observations {
 		transcript = append(transcript, observationTranscript(observation)...)
 		if index >= firstShowingImages {

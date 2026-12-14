@@ -1506,7 +1506,7 @@ func TestTheTranscriptKeepsWhatTheModelReasoned(t *testing.T) {
 	}
 	observation.Output.Content = "ok"
 
-	transcript := toolCallTranscript([]turnObservation{observation})
+	transcript := toolCallTranscript([]turnObservation{observation}, 0)
 
 	if len(transcript) == 0 || transcript[0].Content != observation.AssistantText {
 		t.Fatalf("the model worked this out and the next step starts without it, so it works it out again: %+v", transcript)
@@ -1636,7 +1636,7 @@ func TestATranscriptEntryWithNoReasoningCarriesNone(t *testing.T) {
 	observation := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-005"}, Action: "continue", Tool: toolcontract.BashToolName}
 	observation.Output.Content = "ok"
 
-	transcript := toolCallTranscript([]turnObservation{observation})
+	transcript := toolCallTranscript([]turnObservation{observation}, 0)
 
 	if len(transcript) == 0 || transcript[0].Content != "" {
 		t.Fatalf("nothing was reasoned and nothing should be invented: %+v", transcript)
