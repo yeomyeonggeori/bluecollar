@@ -694,7 +694,7 @@ func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest
 func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessage {
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
-	staticSystem, userMessage, changingText, imageMessage := (PromptAssembler{}).buildNativeTurnParts(
+	staticSystem, userMessage, changingText := (PromptAssembler{}).buildNativeTurnParts(
 		state.Request,
 		state.Observations,
 		state.systemInstructionText(),
@@ -707,7 +707,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	}
 	messages = append(messages, chatMessageFromModelMessage(userMessage))
 	messages = append(messages, transcript...)
-	messages = append(messages, trailingNativeRuntimeMessages(changingText, failureFacts, hasFailureDebt, imageMessage, len(transcript) > 0)...)
+	messages = append(messages, trailingNativeRuntimeMessages(changingText, failureFacts, hasFailureDebt, len(transcript) > 0)...)
 	return messages
 }
 
@@ -732,25 +732,25 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessages(changingText string, failureFacts failureReportFacts, hasFailureDebt bool, imageMessage model.Message, hasTranscript bool) []model.ChatCompletionMessage {
-	messages := []model.ChatCompletionMessage{}
+func trailingNativeRuntimeMessages(changingText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool) []model.ChatCompletionMessage {
 	if !hasTranscript && !hasFailureDebt {
-		return append(messages, toolResultImageMessages(imageMessage)...)
+		return nil
 	}
 	sections := nonEmptyStrings([]string{strings.TrimSpace(changingText)})
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}
-	if len(sections) > 0 {
-		messages = append(messages, model.ChatCompletionMessage{
-			Role:    "system",
-			Content: "<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>",
-		})
+	if len(sections) == 0 {
+		return nil
 	}
-	return append(messages, toolResultImageMessages(imageMessage)...)
+	return []model.ChatCompletionMessage{{
+		Role:    "system",
+		Content: "<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>",
+	}}
 }
 
-func toolResultImageMessages(imageMessage model.Message) []model.ChatCompletionMessage {
+func toolResultImageMessages(observation turnObservation) []model.ChatCompletionMessage {
+	imageMessage := toolResultImageContextMessage([]turnObservation{observation})
 	if len(imageMessage.Parts) == 0 {
 		return nil
 	}
@@ -760,41 +760,49 @@ func toolResultImageMessages(imageMessage model.Message) []model.ChatCompletionM
 // A result the model reads as loose text says nothing about where it came from.
 func toolCallTranscript(observations []turnObservation) []model.ChatCompletionMessage {
 	transcript := []model.ChatCompletionMessage{}
-	for _, observation := range observations {
-		toolName := strings.TrimSpace(observation.Tool)
-		result := toolResultForTranscript(observation)
-		if observation.Action != "continue" {
-			if result != "" {
-				transcript = append(transcript, model.ChatCompletionMessage{Role: "system", Content: "Runtime observation (" + observation.Action + "): " + result})
-			}
-			continue
+	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations))
+	for index, observation := range observations {
+		transcript = append(transcript, observationTranscript(observation)...)
+		if index >= firstShowingImages {
+			transcript = append(transcript, toolResultImageMessages(observation)...)
 		}
-		if toolName == "" || result == "" {
-			continue
-		}
-		transcript = append(transcript,
-			model.ChatCompletionMessage{
-				Role:           "assistant",
-				Content:        observation.AssistantText,
-				Reasoning:      observation.ModelReasoning,
-				ReasoningField: observation.ModelReasoningField,
-				ToolCalls: []model.ChatCompletionToolCall{{
-					ID:   observation.ObservationID,
-					Type: "function",
-					Function: model.ChatCompletionToolCallFunction{
-						Name:      toolName,
-						Arguments: toolCallArguments(observation.ToolInput),
-					},
-				}},
-			},
-			model.ChatCompletionMessage{
-				Role:       "tool",
-				ToolCallID: observation.ObservationID,
-				Content:    result,
-			},
-		)
 	}
 	return transcript
+}
+
+func observationTranscript(observation turnObservation) []model.ChatCompletionMessage {
+	toolName := strings.TrimSpace(observation.Tool)
+	result := toolResultForTranscript(observation)
+	if result == "" {
+		return nil
+	}
+	if observation.Action != "continue" {
+		return []model.ChatCompletionMessage{{Role: "system", Content: "Runtime observation (" + observation.Action + "): " + result}}
+	}
+	if toolName == "" {
+		return nil
+	}
+	return []model.ChatCompletionMessage{
+		{
+			Role:           "assistant",
+			Content:        observation.AssistantText,
+			Reasoning:      observation.ModelReasoning,
+			ReasoningField: observation.ModelReasoningField,
+			ToolCalls: []model.ChatCompletionToolCall{{
+				ID:   observation.ObservationID,
+				Type: "function",
+				Function: model.ChatCompletionToolCallFunction{
+					Name:      toolName,
+					Arguments: toolCallArguments(observation.ToolInput),
+				},
+			}},
+		},
+		{
+			Role:       "tool",
+			ToolCallID: observation.ObservationID,
+			Content:    result,
+		},
+	}
 }
 
 // Summary describes the call for a compact ledger; a tool message is the answer itself.
