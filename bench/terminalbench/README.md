@@ -944,6 +944,14 @@ cost did not settle: `polyglot-c-py`, resolved in neither run, spends more outpu
 than the other eleven tasks together and swings by more than the saving.
 `fail` appearing while a failure is outstanding still changes the tools once.
 
+Images broke it as well. They were sent in one message after the trailing state,
+so each one moved on every call and nothing after the last image-free request was
+cached. Each image now stays behind the result that produced it. On the same
+floor plan and brief, `openai/gpt-6.3-astra` went from 18 calls at $2.06 to 15
+calls at $0.93, one run each, and the last call read 40,988 of its 44,276 prompt
+tokens from cache instead of 18,210 of 43,721. An image that leaves the window
+still breaks the prefix at its place.
+
 ## Open
 
 The runs that fail now fail in two shapes, and both come from the same place:

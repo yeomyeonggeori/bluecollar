@@ -70,7 +70,7 @@ func (promptAssembler PromptAssembler) BuildTurnMessages(request AgentTurnReques
 	return promptAssembler.buildTurnMessages(request, observations, baseInstruction, toolDescription, false, executionStates...)
 }
 
-func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnRequest, observations []turnObservation, baseInstruction string, executionState ExecutionState) (model.Message, model.Message, string, model.Message) {
+func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnRequest, observations []turnObservation, baseInstruction string, executionState ExecutionState) (model.Message, model.Message, string) {
 	contextInput := LLMContextInput{
 		ResponseLanguage:  request.ResponseLanguage,
 		RequesterIdentity: request.RequesterIdentity.Clone(),
@@ -111,8 +111,7 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 	}), "\n\n"))
 	userMessage := userMessageFromPromptAndParts(request.PromptAsBriefed(), request.InputParts)
 	changingText := contextBuilder.BuildNativeStepContext(contextInput)
-	imageMessage := toolResultImageContextMessage(observations)
-	return staticSystem, userMessage, changingText, imageMessage
+	return staticSystem, userMessage, changingText
 }
 
 func (promptAssembler PromptAssembler) buildTurnMessages(request AgentTurnRequest, observations []turnObservation, baseInstruction string, toolDescription string, toolResultsCarriedNatively bool, executionStates ...ExecutionState) []model.Message {
