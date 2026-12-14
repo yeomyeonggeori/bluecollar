@@ -949,8 +949,15 @@ so each one moved on every call and nothing after the last image-free request wa
 cached. Each image now stays behind the result that produced it. On the same
 floor plan and brief, `openai/gpt-6.3-astra` went from 18 calls at $2.06 to 15
 calls at $0.93, one run each, and the last call read 40,988 of its 44,276 prompt
-tokens from cache instead of 18,210 of 43,721. An image that leaves the window
-still breaks the prefix at its place.
+tokens from cache instead of 18,210 of 43,721.
+
+Images leaving the window broke it next. Only the last twelve results showed
+theirs, so from the thirteenth on every step took one out of the middle of the
+transcript. A 32-call design run with `openai/gpt-6.3-astra` paid $9.84 of its
+$11.78 for uncached input. Images now leave in batches: they stay until they fill
+half of the conversation's share of the context, then the oldest go until half of
+that is left. Forty steps with an image each broke the prefix 28 times before;
+sixty now break it at most four times.
 
 ## Open
 

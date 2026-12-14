@@ -27,13 +27,14 @@ func rehydrateImageAttachments(
 	ctx context.Context,
 	taskRunID string,
 	observations []turnObservation,
+	contextWindowTokens int,
 	source ToolResultImageSource,
 ) []imageRehydrationOutcome {
 	if source == nil {
 		return nil
 	}
 	outcomes := []imageRehydrationOutcome{}
-	for _, observation := range observationsShowingTheirImages(observations) {
+	for _, observation := range observationsShowingTheirImages(observations, contextWindowTokens) {
 		for index, attachment := range observation.Attachments {
 			if !imageAttachmentNeedsItsContent(attachment) {
 				continue
@@ -59,7 +60,7 @@ func (agentTurnRunner *AgentTurnRunner) bringBackImagesTheTurnAlreadyRead(
 	taskRunID string,
 	observations []turnObservation,
 ) {
-	outcomes := rehydrateImageAttachments(ctx, taskRunID, observations, agentTurnRunner.toolResultImageSource)
+	outcomes := rehydrateImageAttachments(ctx, taskRunID, observations, agentTurnRunner.options.ContextWindowTokens, agentTurnRunner.toolResultImageSource)
 	if len(outcomes) == 0 {
 		return
 	}
@@ -79,8 +80,5 @@ func (agentTurnRunner *AgentTurnRunner) bringBackImagesTheTurnAlreadyRead(
 }
 
 func imageAttachmentNeedsItsContent(attachment toolcontract.FileAttachment) bool {
-	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(attachment.ContentType)), "image/") {
-		return false
-	}
-	return strings.TrimSpace(attachment.ContentBase64) == "" && strings.TrimSpace(attachment.DevicePath) != ""
+	return isImageAttachment(attachment) && strings.TrimSpace(attachment.ContentBase64) == "" && strings.TrimSpace(attachment.DevicePath) != ""
 }
