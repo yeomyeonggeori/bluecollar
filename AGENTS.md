@@ -9,8 +9,8 @@ remains. A retry must address the observed cause or use an independent route. Pr
 reports and inferred outcome contracts are hypotheses; recorded calls and effects carry the
 evidence, and the current intake may replace the old interpretation.
 Keep `fail` in the native action schema while failure debt exists, even when
-recovery allowances remain. Runtime guidance is a system observation, never an
-executed tool call. A live recovery test must verify the chosen action; a failed
+recovery allowances remain. Runtime guidance is an observation the runtime adds as a
+turn, never an executed tool call. A live recovery test must verify the chosen action; a failed
 task caused by a provider error is not evidence that the model chose to stop.
 
 ## Working on this repository

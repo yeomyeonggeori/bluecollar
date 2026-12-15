@@ -584,10 +584,7 @@ func correctedAgentActionRequest(request model.ChatCompletionRequest, correction
 func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, state agentTaskState) (model.ChatCompletionRequest, bool) {
 	retryRequest := request
 	retryRequest.Messages = append([]model.ChatCompletionMessage{}, request.Messages...)
-	retryRequest.Messages = append(retryRequest.Messages, model.ChatCompletionMessage{
-		Role:    "system",
-		Content: agentActionCorrectionMessage(correction),
-	})
+	retryRequest.Messages = append(retryRequest.Messages, runtimeTurn(agentActionCorrectionMessage(correction)))
 	toolName := strings.TrimSpace(correction.Diagnostic.ToolName)
 	if toolName == "" {
 		if correction.Diagnostic.Category != model.StructuredOutputDiagnosticFinishReason ||
@@ -724,6 +721,13 @@ func agentActionMenu(state agentTaskState) actionMenu {
 	return menu.offering(modelToolSet)
 }
 
+// Gemini's GenerateContentRequest.systemInstruction and the Anthropic Messages
+// API's system parameter hold one instruction ahead of every turn, so a system
+// message sent after the turns is moved in front of them.
+func runtimeTurn(content string) model.ChatCompletionMessage {
+	return model.ChatCompletionMessage{Role: "user", Content: content}
+}
+
 func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMessage {
 	return model.ChatCompletionMessage{
 		Role:    message.Role,
@@ -743,10 +747,7 @@ func trailingNativeRuntimeMessages(changingText string, failureFacts failureRepo
 	if len(sections) == 0 {
 		return nil
 	}
-	return []model.ChatCompletionMessage{{
-		Role:    "system",
-		Content: "<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>",
-	}}
+	return []model.ChatCompletionMessage{runtimeTurn("<runtime_state>\n" + strings.Join(sections, "\n\n") + "\n</runtime_state>")}
 }
 
 func toolResultImageMessages(observation turnObservation) []model.ChatCompletionMessage {
@@ -777,7 +778,7 @@ func observationTranscript(observation turnObservation) []model.ChatCompletionMe
 		return nil
 	}
 	if observation.Action != "continue" {
-		return []model.ChatCompletionMessage{{Role: "system", Content: "Runtime observation (" + observation.Action + "): " + result}}
+		return []model.ChatCompletionMessage{runtimeTurn("Runtime observation (" + observation.Action + "): " + result)}
 	}
 	if toolName == "" {
 		return nil

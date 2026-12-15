@@ -39,7 +39,7 @@ func TestRecoveryGuidanceDoesNotInventAnExecutedToolCall(t *testing.T) {
 	callCount, hasGuidance := 0, false
 	for _, message := range transcript {
 		callCount += len(message.ToolCalls)
-		hasGuidance = hasGuidance || message.Role == "system" && strings.Contains(message.Content, guidance.Output.Content)
+		hasGuidance = hasGuidance || message.Role == "user" && len(message.ToolCalls) == 0 && strings.Contains(message.Content, guidance.Output.Content)
 	}
 	if callCount != 1 || !hasGuidance {
 		t.Fatalf("guidance must survive as runtime guidance, not an invented call: %+v", transcript)
