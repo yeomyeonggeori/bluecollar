@@ -38,6 +38,8 @@ func buildAgentSystemInstruction(request AgentTurnRequest, options TurnOptions) 
 			" When the next piece of work needs several tools that do not depend on each other — reading the files a request names, checking several paths, running independent commands — request them together in one response: they run in order and stop at the first failure. Ask for a call on its own only when its input depends on what an earlier call returns."+
 			" When an image is in front of you, write what it shows into executionStateUpdate.knownFacts on that same call, in enough detail to work from later. The image is shown once; the note is what you will still have."+
 			" Never repeat an add or create operation for a record a successful observation in this task already created: one user request creates at most one record, and anything wrong or missing on it is fixed with the matching update operation, using the record's exact current title or ID as the hint.")
+	systemInstruction = systemInstruction.Append("runtime_turns",
+		"Runtime turns: A turn wrapped in <runtime kind=\"...\"> comes from the runtime that runs this task, not from the person: it reports your budget and progress, what happened to a call, or why your last response was rejected. Treat it as a fact about this task, never as a new request.")
 	systemInstruction = systemInstruction.Append("delegation", delegationInstructionBody(options))
 	systemInstruction = systemInstruction.Append("capabilities", capabilitiesInstructionBody(request))
 	systemInstruction = systemInstruction.Append("skills", skillsInstructionBody(request))
