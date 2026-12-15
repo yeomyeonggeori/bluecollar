@@ -165,7 +165,7 @@ func TestAResponseRepeatingACallThousandsOfTimesLeavesOneBoundedNote(t *testing.
 func notRunNote(request model.ChatCompletionRequest, reason string) string {
 	notes := []string{}
 	for _, message := range request.Messages {
-		if strings.HasPrefix(message.Content, "Runtime observation (not_run): Not run: "+reason) {
+		if strings.HasPrefix(message.Content, "<runtime kind=\"not_run\">\nNot run: "+reason) {
 			notes = append(notes, message.Content)
 		}
 	}

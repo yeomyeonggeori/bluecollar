@@ -83,7 +83,7 @@ func TestAnthropicProviderChatCompletionAndMerging(t *testing.T) {
 			}},
 			{Role: "tool", ToolCallID: "toolu_a", Content: "package a"},
 			{Role: "tool", ToolCallID: "toolu_b", Content: "package b"},
-			{Role: "user", Content: "<runtime_state>step 2</runtime_state>"},
+			{Role: "user", Content: `<runtime kind="state">step 2</runtime>`},
 		},
 		Tools: []model.ChatCompletionTool{{
 			Type: "function",

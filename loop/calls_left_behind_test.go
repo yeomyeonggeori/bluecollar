@@ -20,7 +20,7 @@ func TestTheModelResumedAfterAnApprovalReadsTheCallsTheHoldLeftBehind(t *testing
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := requestAfterApprovedHold(t, calls)
-			if note := notRunNote(request, batchStoppedByTurnEnd); !strings.HasSuffix(note, "\n- probe {\"attempt\":2}") {
+			if note := notRunNote(request, batchStoppedByTurnEnd); !strings.HasSuffix(note, "\n- probe {\"attempt\":2}\n</runtime>") {
 				t.Fatalf("expected the resumed model to read only the call the hold left behind, got %q", note)
 			}
 		})

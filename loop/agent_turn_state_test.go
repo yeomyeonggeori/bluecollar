@@ -1588,7 +1588,7 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	if lastStepOne.Role != "user" || lastStepTwo.Role != "user" {
 		t.Fatalf("a trailing system message is moved ahead of the turns where one system instruction is kept, voiding the cache of every turn; got %q and %q", lastStepOne.Role, lastStepTwo.Role)
 	}
-	if !strings.Contains(lastStepTwo.Content, "<runtime_state>") || !strings.Contains(lastStepTwo.Content, "Progress ledger") {
+	if !strings.HasPrefix(lastStepTwo.Content, `<runtime kind="state">`) || !strings.Contains(lastStepTwo.Content, "Progress ledger") {
 		t.Fatalf("expected trailing runtime state block, got %q", lastStepTwo.Content)
 	}
 }
