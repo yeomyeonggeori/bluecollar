@@ -8,6 +8,7 @@ type turnActionDocument struct {
 	Attachments          []replyAttachment    `json:"attachments,omitempty"`
 	ExpectsAnswer        bool                 `json:"expectsAnswer,omitempty"`
 	Choices              []string             `json:"choices,omitempty"`
+	Card                 string               `json:"card,omitempty"`
 	Final                bool                 `json:"final,omitempty"`
 	AssistantText        string               `json:"assistantText,omitempty"`
 	ModelReasoning       string               `json:"modelReasoning,omitempty"`

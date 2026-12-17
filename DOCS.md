@@ -286,7 +286,7 @@ The four ways a model can end a step.
 | action | effect |
 | --- | --- |
 | `continue` | call one tool with its input |
-| `reply` | speak; `final` makes it the last word, `expectsAnswer` pauses on a question, `choices` offers buttons, `attachments` delivers files |
+| `reply` | speak; `final` makes it the last word, `expectsAnswer` pauses on a question, `choices` offers buttons, `card` offers a form the messenger draws, `attachments` delivers files |
 | `fail` | report a blocker; `message` is the reply the requester reads |
 | `delegate` | hand a self-contained piece to a child turn, only when `TurnOptions.DelegationLimit` is set |
 
