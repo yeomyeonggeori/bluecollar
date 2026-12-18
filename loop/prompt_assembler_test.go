@@ -167,7 +167,7 @@ func TestPromptAssemblerIncludesScheduledRunContext(t *testing.T) {
 
 	for _, expected := range []string{
 		"Scheduled run:",
-		"Scheduled task instruction:",
+		"오늘의 주요 일정, 날씨, 할 일을 브리핑한다.",
 		`"scheduleID":"schedule-1"`,
 		`"kind":"cron"`,
 		`"cadence":"daily at 08:00 Asia/Seoul"`,

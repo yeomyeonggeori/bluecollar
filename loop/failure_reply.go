@@ -234,14 +234,22 @@ func buildRecoveryDecisionPrompt(request AgentTurnRequest, failureReason string,
 	sections = append(sections, "Return what failed, what is known, the next action or check, and the intent for a short user reply.")
 	return strings.Join(nonEmptyStrings([]string{
 		failurePromptContext(request, observations, attachments, executionState),
+		whatYouAreAskedNowAmongOtherText(request),
 		strings.Join(sections, "\n\n"),
 	}), "\n\n")
+}
+
+func whatYouAreAskedNowAmongOtherText(request AgentTurnRequest) string {
+	if strings.TrimSpace(request.BriefedPrompt) != "" {
+		return request.BriefedPrompt
+	}
+	return agentcontract.WhatYouAreAskedNow(request.Prompt)
 }
 
 func failurePromptContext(request AgentTurnRequest, observations []turnObservation, attachments []toolcontract.FileAttachment, executionState ExecutionState) string {
 	return (LLMContextBuilder{}).Build(LLMContextInput{
 		ResponseLanguage:  request.ResponseLanguage,
-		UserPrompt:        request.PromptAsBriefed(),
+		UserPrompt:        request.Prompt,
 		TurnStartedAt:     request.TurnStartedAt,
 		EnvironmentNow:    request.EnvironmentNow,
 		InstructionPrompt: request.InstructionPrompt,
