@@ -108,6 +108,9 @@ func replyQuestionToolInput(actionDocument turnActionDocument) json.RawMessage {
 	if choices := trimmedNonEmptyStrings(actionDocument.Choices); len(choices) > 0 {
 		question["choices"] = choices
 	}
+	if card := strings.TrimSpace(actionDocument.Card); card != "" {
+		question["card"] = card
+	}
 	return toolcontract.MarshalToolInput(question)
 }
 
