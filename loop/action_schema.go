@@ -49,8 +49,8 @@ func replyChoiceArraySchema() map[string]any {
 
 func replyCardSchema() map[string]any {
 	return map[string]any{
-		"type":        "string",
-		"description": "With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
+		"type":        []string{"string", "null"},
+		"description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
 	}
 }
 
