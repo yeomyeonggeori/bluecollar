@@ -74,11 +74,12 @@ func TestLLMContextBuilderFlattensConversationMemoryAndFailure(t *testing.T) {
 		}}},
 	})
 
+	if strings.Contains(contextText, "왜 실패했어?") {
+		t.Fatalf("the user turn carries the request, and the system context must not repeat it: %s", contextText)
+	}
 	expectedOrder := []string{
 		"Conversation:",
 		"admin: 이전 요청",
-		"Task:",
-		"왜 실패했어?",
 		"Memory:",
 		"구체적인 실패 이유",
 		"Runtime:",
@@ -269,26 +270,25 @@ func TestRecordedEffectsContextEmptyWithoutEffects(t *testing.T) {
 	}
 }
 
-func TestTheRequestIsNotLabelledTwiceWhenTheGoalCarriesIt(t *testing.T) {
+func TestTheSystemContextNeverRepeatsWhatTheUserTurnSays(t *testing.T) {
 	instruction := "Read venmo.txt and tell me which command sends money"
-	withGoal := (LLMContextBuilder{}).taskContext(LLMContextInput{
-		UserPrompt: instruction,
-		ActiveGoal: ActiveGoal{GoalID: "goal-1", OriginalInstruction: instruction},
-	})
+	for _, activeGoal := range []ActiveGoal{{}, {GoalID: "goal-1", OriginalInstruction: instruction}} {
+		context := (LLMContextBuilder{}).taskContext(LLMContextInput{UserPrompt: instruction, ActiveGoal: activeGoal})
 
-	if strings.Contains(withGoal, "Original user request:") {
-		t.Fatalf("the goal already carries it and the user message is it: %s", withGoal)
-	}
-	if !strings.Contains(withGoal, "Active conversation goal:") {
-		t.Fatalf("the goal itself still has to reach the model: %s", withGoal)
+		if strings.Contains(context, "venmo.txt") {
+			t.Fatalf("the user turn says it once, and a system-side copy re-issues it with authority it was never given: %s", context)
+		}
 	}
 }
 
-func TestARequestWithNoGoalIsStillLabelled(t *testing.T) {
-	context := (LLMContextBuilder{}).taskContext(LLMContextInput{UserPrompt: "do the thing"})
+func TestAGoalFromAnEarlierMessageReachesTheModelAsEarlier(t *testing.T) {
+	context := (LLMContextBuilder{}).taskContext(LLMContextInput{
+		UserPrompt: "그리고 첨부도 해줘",
+		ActiveGoal: ActiveGoal{GoalID: "goal-1", OriginalInstruction: "주간 보고서 만들어줘"},
+	})
 
-	if !strings.Contains(context, "Original user request:") {
-		t.Fatalf("with no goal carrying it this is the only labelled copy: %s", context)
+	if !strings.Contains(context, "주간 보고서 만들어줘") || !strings.Contains(context, "An earlier request") {
+		t.Fatalf("the open request this message continues has to reach the model, marked as earlier: %s", context)
 	}
 }
 
@@ -306,9 +306,6 @@ func TestTheChatModelIsToldTheScheduledInstructionIsTheWorkNow(t *testing.T) {
 
 	if occurrences := strings.Count(taskContext, agentcontract.ScheduledRunReading); occurrences != 1 {
 		t.Fatalf("expected the reading of a firing exactly once, got %d in %s", occurrences, taskContext)
-	}
-	if !strings.Contains(taskContext, "Scheduled task instruction:") {
-		t.Fatalf("expected the scheduled instruction label to survive: %s", taskContext)
 	}
 }
 

@@ -805,7 +805,7 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	if !containsString(stringSliceFromAny(mapFromAny(replyProperties["executionStateUpdate"])["type"]), "null") {
 		t.Fatal("a terminal action still need not carry an execution state update, which strict output expresses as nullable rather than absent")
 	}
-	if !strings.Contains(joinChatMessageContent(request.Messages), "This conversation so far") {
+	if !strings.Contains(joinChatMessageContent(request.Messages), "Earlier messages in this conversation") {
 		t.Fatalf("expected visible context in model messages, got %+v", request.Messages)
 	}
 }
