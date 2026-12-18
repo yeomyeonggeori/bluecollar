@@ -37,7 +37,6 @@ type LLMContextInput struct {
 	FailureFacts               failureReportFacts
 	Attachments                []toolcontract.FileAttachment
 	ToolSet                    *toolcontract.ToolSet
-	RequiredEvidenceTools      []string
 	OutcomeContract            OutcomeContract
 	ExtraSections              []string
 }
@@ -183,12 +182,11 @@ func (builder LLMContextBuilder) workspaceContext(workspaceContext WorkspaceCont
 		sections = append(sections, strings.TrimSpace(workspaceContext.TerminalInstruction))
 	}
 	request := AgentTurnRequest{
-		RequesterIdentity:     RequesterIdentity{RequesterPersonID: workspaceContext.RequesterPersonID},
-		WorkspaceRootPath:     workspaceContext.RootPath,
-		WorkspaceDefaultPath:  workspaceContext.DefaultPath,
-		WorkspaceGuidance:     workspaceContext.Guidance,
-		ToolSet:               nil,
-		RequiredEvidenceTools: nil,
+		RequesterIdentity:    RequesterIdentity{RequesterPersonID: workspaceContext.RequesterPersonID},
+		WorkspaceRootPath:    workspaceContext.RootPath,
+		WorkspaceDefaultPath: workspaceContext.DefaultPath,
+		WorkspaceGuidance:    workspaceContext.Guidance,
+		ToolSet:              nil,
 	}
 	if description := buildWorkspaceContextDescription(request); description != "" {
 		sections = append(sections, "Workspace:\n"+description)
@@ -337,7 +335,7 @@ func (builder LLMContextBuilder) knownFileContext(input LLMContextInput) string 
 }
 
 func (builder LLMContextBuilder) observedResultProjectionContext(input LLMContextInput) string {
-	projection := buildObservedResultProjection(agentTurnRequestForContext(input), input.Observations, input.Attachments, turnActionDocument{})
+	projection := buildObservedResultProjection(agentTurnRequestForContext(input), input.Observations)
 	if len(projection.ObservedFacts) == 0 && len(projection.RecoverableActions) == 0 {
 		return ""
 	}
@@ -369,19 +367,18 @@ func (builder LLMContextBuilder) attachmentContext(attachments []toolcontract.Fi
 
 func agentTurnRequestForContext(input LLMContextInput) AgentTurnRequest {
 	return AgentTurnRequest{
-		RequesterIdentity:     RequesterIdentity{RequesterPersonID: input.WorkspaceContext.RequesterPersonID},
-		ResponseLanguage:      input.ResponseLanguage,
-		TurnStartedAt:         input.TurnStartedAt,
-		WorkspaceRootPath:     input.WorkspaceContext.RootPath,
-		WorkspaceDefaultPath:  input.WorkspaceContext.DefaultPath,
-		VisibleContext:        input.VisibleContext,
-		InputParts:            append([]AgentPart{}, input.InputParts...),
-		ActiveGoal:            input.ActiveGoal,
-		PriorTask:             input.PriorTask,
-		ScheduledRun:          input.ScheduledRun,
-		ToolSet:               input.ToolSet,
-		RequiredEvidenceTools: append([]string{}, input.RequiredEvidenceTools...),
-		OutcomeContract:       input.OutcomeContract,
+		RequesterIdentity:    RequesterIdentity{RequesterPersonID: input.WorkspaceContext.RequesterPersonID},
+		ResponseLanguage:     input.ResponseLanguage,
+		TurnStartedAt:        input.TurnStartedAt,
+		WorkspaceRootPath:    input.WorkspaceContext.RootPath,
+		WorkspaceDefaultPath: input.WorkspaceContext.DefaultPath,
+		VisibleContext:       input.VisibleContext,
+		InputParts:           append([]AgentPart{}, input.InputParts...),
+		ActiveGoal:           input.ActiveGoal,
+		PriorTask:            input.PriorTask,
+		ScheduledRun:         input.ScheduledRun,
+		ToolSet:              input.ToolSet,
+		OutcomeContract:      input.OutcomeContract,
 	}
 }
 

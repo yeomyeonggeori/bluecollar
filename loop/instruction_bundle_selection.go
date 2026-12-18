@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -93,8 +92,6 @@ func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context
 		fmt.Printf("DBG2 mode=%s candidates=%d decisions=%+v\n", retrievalResult.RetrievalMode, len(candidateInstructions), skillDecisions)
 	}
 	skillDecisions = append(skillDecisions, blockedSkillSelectionDecisions(instructionBundle.Skills, skillDecisions, request, normalizedAgentProfileName(request.ProfileName))...)
-	requiredNextTools := validatedContractNextTools(contractArbitration, selectedSkillInstructions, request)
-	requiredEvidenceTools := validatedContractEvidenceTools(contractArbitration, selectedSkillInstructions, request)
 	prompts = append(prompts, buildCompactSkillIndexPrompt(candidateInstructions))
 	prompts = append(prompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)))
 	prompts = append(prompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, selectedSkillInstructions)))
@@ -103,79 +100,12 @@ func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context
 		Sources:                        sources,
 		Skills:                         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
 		SkillDecisions:                 skillDecisions,
-		RequiredNextTools:              requiredNextTools,
-		RequiredEvidenceTools:          requiredEvidenceTools,
-		HasContractSkillArbitration:    hasContractArbitration,
 		ContractSkillArbitrationFailed: contractArbitrationResult.Status == contractSkillArbitrationFailed,
 		RetrievalMode:                  retrievalResult.RetrievalMode,
 		IndexStatus:                    retrievalResult.IndexStatus,
 		CandidateCount:                 len(candidateInstructions),
 		SkillQueries:                   append([]string{}, retrievalResult.QueryDescriptions...),
 	}
-}
-
-func validatedContractNextTools(arbitration contractSkillArbitration, selectedSkills []SkillInstruction, request AgentRequest) []string {
-	return validateArbitratedToolNames(arbitration.RequiredNextTools, selectedSkillNextToolNameSet(selectedSkills, request), request, false)
-}
-
-func validatedContractEvidenceTools(arbitration contractSkillArbitration, selectedSkills []SkillInstruction, request AgentRequest) []string {
-	selectedToolNames := selectedSkillEvidenceToolNameSet(selectedSkills, request)
-	requiresSideEffect := requiredEvidenceIncludesSideEffect(request.ToolSet, request.ActiveGoal.OutcomeContract.RequiredEvidenceTools) ||
-		arbitrationHasSelectedSideEffect(arbitration.RequiredNextTools, selectedToolNames, request)
-	return validateArbitratedToolNames(arbitration.ExpectedEvidence, selectedToolNames, request, requiresSideEffect)
-}
-
-func selectedSkillNextToolNameSet(selectedSkills []SkillInstruction, request AgentRequest) map[string]bool {
-	toolNames := selectedSkillToolNameSet(selectedSkills)
-	for _, toolName := range request.ToolSet.BuiltInToolNames() {
-		if requestHasToolName(request, toolName) {
-			toolNames[toolName] = true
-		}
-	}
-	return toolNames
-}
-
-func selectedSkillEvidenceToolNameSet(selectedSkills []SkillInstruction, request AgentRequest) map[string]bool {
-	toolNames := selectedSkillToolNameSet(selectedSkills)
-	for _, toolName := range request.ActiveGoal.OutcomeContract.RequiredEvidenceTools {
-		if requiredEvidenceToolCanBeSatisfied(request.ToolSet, toolName) {
-			toolNames[toolName] = true
-		}
-	}
-	return toolNames
-}
-
-func selectedSkillToolNameSet(selectedSkills []SkillInstruction) map[string]bool {
-	selectedToolNames := map[string]bool{}
-	for _, skillInstruction := range selectedSkills {
-		for _, toolName := range SkillToolNames(skillInstruction) {
-			selectedToolNames[toolName] = true
-		}
-	}
-	return selectedToolNames
-}
-
-func arbitrationHasSelectedSideEffect(toolNames []string, selectedToolNames map[string]bool, request AgentRequest) bool {
-	for _, toolName := range appendUniqueStrings(toolNames) {
-		if selectedToolNames[toolName] && requestHasToolName(request, toolName) && (toolexposure.IsArtifactDeliveryTool(toolName) || requiredEvidenceToolNeedsSuccessfulSideEffect(request.ToolSet, toolName)) {
-			return true
-		}
-	}
-	return false
-}
-
-func validateArbitratedToolNames(toolNames []string, selectedToolNames map[string]bool, request AgentRequest, requiresSideEffect bool) []string {
-	validatedToolNames := []string{}
-	for _, toolName := range appendUniqueStrings(toolNames) {
-		if !selectedToolNames[toolName] || !requestHasToolName(request, toolName) {
-			continue
-		}
-		if requiresSideEffect && !toolexposure.IsArtifactDeliveryTool(toolName) && !requiredEvidenceToolNeedsSuccessfulSideEffect(request.ToolSet, toolName) {
-			continue
-		}
-		validatedToolNames = append(validatedToolNames, toolName)
-	}
-	return validatedToolNames
 }
 
 func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, request AgentRequest) InstructionBundle {
@@ -309,42 +239,7 @@ func retrieveSkillCandidates(ctx context.Context, request AgentRequest, skillIns
 	} else {
 		retrievalResult = retrieveSkillsWithBM25(request, skillInstructions, skillSelectionPrompt(request), maxSkillIndexCandidateCount, "embedding_unconfigured")
 	}
-	return addRequiredEvidenceSkillCandidates(retrievalResult, request, skillInstructions, maxSkillIndexCandidateCount)
-}
-
-func addRequiredEvidenceSkillCandidates(result SkillRetrievalResult, request AgentRequest, skillInstructions []SkillInstruction, limit int) SkillRetrievalResult {
-	requiredToolNames := stringSet(outcomeContractRequiredToolNames(request.ActiveGoal.OutcomeContract))
-	existingCandidateNames := map[string]bool{}
-	for _, candidate := range result.SelectedCandidates {
-		existingCandidateNames[candidate.Name] = true
-	}
-	requiredCandidates := []SkillCandidate{}
-	for _, skillInstruction := range skillInstructions {
-		if existingCandidateNames[skillInstruction.Name] || !isSkillAllowedForAutomaticRetrieval(skillInstruction, request) {
-			continue
-		}
-		if !skillOwnsAnyTool(skillInstruction, requiredToolNames) {
-			continue
-		}
-		requiredCandidates = append(requiredCandidates, SkillCandidate{
-			Name:   skillInstruction.Name,
-			Score:  1,
-			Reason: "required_evidence_tool",
-			Source: skillInstruction.Source,
-		})
-	}
-	result.SelectedCandidates = limitSkillCandidates(append(requiredCandidates, result.SelectedCandidates...), limit)
-	result.CandidateCount = len(result.SelectedCandidates)
-	return result
-}
-
-func skillOwnsAnyTool(skillInstruction SkillInstruction, toolNames map[string]bool) bool {
-	for _, toolName := range SkillToolNames(skillInstruction) {
-		if toolNames[toolName] {
-			return true
-		}
-	}
-	return false
+	return retrievalResult
 }
 
 func skillRetrievalQuerySet(request AgentRequest, supplementalQueries SkillSearchQuerySet) SkillSearchQuerySet {

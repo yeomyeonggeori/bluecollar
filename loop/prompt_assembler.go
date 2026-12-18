@@ -55,7 +55,6 @@ func BuildInjectedContextMessages(input InjectedContextInput) []model.Message {
 		FailureFacts:               buildFailureReportFacts(input.Observations, defaultRecoveryBudget()),
 		Attachments:                attachmentsFromObservations(input.Observations),
 		ToolSet:                    input.RuntimeRequest.ToolSet,
-		RequiredEvidenceTools:      append([]string{}, input.RuntimeRequest.RequiredEvidenceTools...),
 		OutcomeContract:            input.RuntimeRequest.OutcomeContract,
 	}
 	contextBuilder := LLMContextBuilder{}
@@ -100,7 +99,6 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		FailureFacts:               buildFailureReportFacts(observations, defaultRecoveryBudget()),
 		Attachments:                attachmentsFromObservations(observations),
 		ToolSet:                    request.ToolSet,
-		RequiredEvidenceTools:      append([]string{}, request.RequiredEvidenceTools...),
 		OutcomeContract:            request.OutcomeContract,
 	}
 	contextBuilder := LLMContextBuilder{}

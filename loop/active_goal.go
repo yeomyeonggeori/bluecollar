@@ -7,27 +7,14 @@ import (
 )
 
 func normalizePersistedActiveGoal(activeGoal ActiveGoal) ActiveGoal {
-	activeGoal.RequiredNextTools = normalizePersistedToolNames(activeGoal.RequiredNextTools)
 	activeGoal.SelectedToolNames = normalizePersistedToolNames(activeGoal.SelectedToolNames)
 	activeGoal.OutcomeContract = normalizePersistedOutcomeContract(activeGoal.OutcomeContract)
 	return activeGoal
 }
 
 func normalizePersistedOutcomeContract(contract OutcomeContract) OutcomeContract {
-	contract.RequiredEvidenceTools = normalizePersistedToolNames(contract.RequiredEvidenceTools)
-	contract.RequiredEvidenceAnyOf = normalizePersistedToolNameGroups(contract.RequiredEvidenceAnyOf)
-	contract.SelectedEvidenceHints = normalizePersistedToolNames(contract.SelectedEvidenceHints)
 	contract.ExpectedResults = normalizePersistedExpectedResults(contract.ExpectedResults)
-	contract.RequiredEffects = normalizePersistedOutcomeEffects(contract.RequiredEffects)
 	return normalizeOutcomeContract(contract)
-}
-
-func normalizePersistedToolNameGroups(groups [][]string) [][]string {
-	normalizedGroups := make([][]string, 0, len(groups))
-	for _, group := range groups {
-		normalizedGroups = append(normalizedGroups, normalizePersistedToolNames(group))
-	}
-	return normalizedGroups
 }
 
 func normalizePersistedToolNames(toolNames []string) []string {
@@ -60,56 +47,15 @@ func normalizePersistedExpectedResults(results []ExpectedResult) []ExpectedResul
 	return normalizedResults
 }
 
-func normalizePersistedOutcomeEffects(effects []OutcomeEffect) []OutcomeEffect {
-	normalizedEffects := make([]OutcomeEffect, 0, len(effects))
-	for _, effect := range effects {
-		effect.SuggestedNextTools = normalizePersistedToolNames(effect.SuggestedNextTools)
-		normalizedEffects = append(normalizedEffects, effect)
-	}
-	return normalizedEffects
-}
-
 func normalizeOutcomeContract(contract OutcomeContract) OutcomeContract {
-	contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools)
 	contract.RequiredAttachmentSuffixes = appendUniqueStrings(contract.RequiredAttachmentSuffixes)
-	contract.SelectedEvidenceHints = appendUniqueStrings(contract.SelectedEvidenceHints)
-	contract.RequiredEvidenceAnyOf = normalizeEvidenceAnyOf(contract.RequiredEvidenceAnyOf)
-	contract.RequiredEffects = normalizeOutcomeEffects(contract.RequiredEffects)
 	contract.ExpectedResults = normalizeExpectedResults(contract.ExpectedResults)
 	contract.ArtifactRequirement = normalizeArtifactRequirement(contract.ArtifactRequirement)
 	if expectedResultRequiresFileAttachment(contract) {
-		contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, toolcontract.FileDeliverToolName)
 		contract.ArtifactRequirement = ArtifactRequirementRequired
 	}
 	contract.Source = strings.TrimSpace(contract.Source)
 	return contract
-}
-
-func normalizeOutcomeEffects(effects []OutcomeEffect) []OutcomeEffect {
-	normalizedEffects := []OutcomeEffect{}
-	seenEffects := map[string]bool{}
-	for _, effect := range effects {
-		normalizedEffect := normalizeOutcomeEffect(effect)
-		if normalizedEffect.ObjectType == "" || normalizedEffect.Effect == "" {
-			continue
-		}
-		key := normalizedEffect.ObjectType + "\x00" + normalizedEffect.Effect
-		if seenEffects[key] {
-			continue
-		}
-		seenEffects[key] = true
-		normalizedEffects = append(normalizedEffects, normalizedEffect)
-	}
-	return normalizedEffects
-}
-
-func normalizeOutcomeEffect(effect OutcomeEffect) OutcomeEffect {
-	return OutcomeEffect{
-		ObjectType:         strings.TrimSpace(effect.ObjectType),
-		Effect:             strings.TrimSpace(effect.Effect),
-		Description:        strings.TrimSpace(effect.Description),
-		SuggestedNextTools: appendUniqueStrings(effect.SuggestedNextTools),
-	}
 }
 
 func normalizeArtifactRequirement(value string) string {
@@ -123,22 +69,4 @@ func normalizeArtifactRequirement(value string) string {
 	default:
 		return ArtifactRequirementNone
 	}
-}
-
-func normalizeEvidenceAnyOf(values [][]string) [][]string {
-	result := [][]string{}
-	seenGroup := map[string]bool{}
-	for _, group := range values {
-		normalizedGroup := appendUniqueStrings(group)
-		if len(normalizedGroup) == 0 {
-			continue
-		}
-		key := strings.Join(normalizedGroup, "\x00")
-		if seenGroup[key] {
-			continue
-		}
-		seenGroup[key] = true
-		result = append(result, normalizedGroup)
-	}
-	return result
 }

@@ -52,12 +52,10 @@ func pendingBatchedToolExposure(toolSet *toolcontract.ToolSet, state agentTaskSt
 }
 
 func stepToolExposureKey(plannedRequest AgentTurnRequest, state agentTaskState) string {
-	instructionBundle := instructionBundleFromTurnRequest(plannedRequest)
 	return strings.Join([]string{
 		state.ActivePlanStepTitle,
 		strings.Join(sortedStrings(plannedRequest.PinnedToolNames), ","),
 		strings.Join(sortedStrings(activeRecoveryToolNames(state.Observations)), ","),
-		firstPendingRequiredToolName(instructionBundle.RequiredNextTools, state.Observations),
 	}, "\x00")
 }
 
@@ -85,9 +83,6 @@ func wrapUpDeliveryToolNames(request AgentTurnRequest) []string {
 	toolNames := []string{}
 	if expectedResultRequiresFileAttachment(request.OutcomeContract) {
 		toolNames = appendUniqueStrings(toolNames, availableFileDeliveryToolNames(request)...)
-	}
-	if externalSendCompletionEvidenceRequired(request) {
-		toolNames = appendUniqueStrings(toolNames, requiredSendToolNamesForRequest(request)...)
 	}
 	return toolNames
 }
@@ -256,19 +251,15 @@ func hasSuccessfulArtifactDeliveryObservation(observations []turnObservation) bo
 }
 
 func instructionBundleFromTurnRequest(request AgentTurnRequest) InstructionBundle {
-	contractToolWorkingSet := request.ContractToolWorkingSet
 	return InstructionBundle{
-		Prompt:                      request.InstructionPrompt,
-		Skills:                      append([]SkillInstruction{}, request.AvailableSkills...),
-		Sources:                     append([]InstructionSource{}, request.InstructionSources...),
-		SkillDecisions:              append([]SkillSelectionDecision{}, request.SkillDecisions...),
-		RequiredNextTools:           append([]string{}, contractToolWorkingSet.RequiredNextTools...),
-		RequiredEvidenceTools:       append([]string{}, contractToolWorkingSet.RequiredEvidenceTools...),
-		HasContractSkillArbitration: contractToolWorkingSet.IsAuthoritative(),
-		RetrievalMode:               request.SkillRetrievalMode,
-		IndexStatus:                 request.SkillIndexStatus,
-		CandidateCount:              request.SkillCandidateCount,
-		SkillQueries:                append([]string{}, request.SkillQueries...),
+		Prompt:         request.InstructionPrompt,
+		Skills:         append([]SkillInstruction{}, request.AvailableSkills...),
+		Sources:        append([]InstructionSource{}, request.InstructionSources...),
+		SkillDecisions: append([]SkillSelectionDecision{}, request.SkillDecisions...),
+		RetrievalMode:  request.SkillRetrievalMode,
+		IndexStatus:    request.SkillIndexStatus,
+		CandidateCount: request.SkillCandidateCount,
+		SkillQueries:   append([]string{}, request.SkillQueries...),
 	}
 }
 

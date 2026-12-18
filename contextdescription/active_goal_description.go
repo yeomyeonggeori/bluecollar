@@ -11,5 +11,5 @@ func ActiveGoalDescriptionForPrompt(activeGoal agentcontract.ActiveGoal, current
 	if description == "" {
 		return ""
 	}
-	return description + "\nrequiredNextTools and selectedToolNames are intake suggestions, not commands: when a listed tool contradicts what the user visibly asked for, use the tool that actually fulfills the request."
+	return description + "\nselectedToolNames are intake suggestions, not commands: when a listed tool contradicts what the user visibly asked for, use the tool that actually fulfills the request."
 }

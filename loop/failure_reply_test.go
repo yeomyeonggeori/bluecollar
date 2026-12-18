@@ -70,7 +70,6 @@ func TestAgentTurnRunnerRepairsInvalidFailureReply(t *testing.T) {
 		},
 		ConversationID:             "conversation-1",
 		Prompt:                     "https://example.com 보고 사업계획서 ppt로 만들어줘",
-		RequiredEvidenceTools:      []string{"file_deliver"},
 		RequiredAttachmentSuffixes: []string{".pptx"},
 		OutcomeContract:            OutcomeContract{ArtifactRequirement: ArtifactRequirementRequired},
 	})
@@ -447,11 +446,10 @@ func TestAgentTurnRunnerUsesNaturalCaptchaFailureReply(t *testing.T) {
 			RequesterPersonID:    "person-1",
 			RequesterCallingName: "샘플",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "내일 서울 날씨 검색해줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"browser_snapshot"},
+		ConversationID:  "conversation-1",
+		Prompt:          "내일 서울 날씨 검색해줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected dynamic captcha result, got error: %v", errorValue)
@@ -483,12 +481,10 @@ func TestAgentTurnRunnerPreservesStructuredToolFailure(t *testing.T) {
 			RequesterPersonID: "person-1",
 			RequesterName:     "이샘플",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "정국에게 DM 보내줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "정국에게 DM 보내줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected structured failure result: %v", errorValue)
@@ -604,7 +600,6 @@ func TestLimitFailureNoticePreservesTypedFailureFacts(t *testing.T) {
 func TestRequiredArtifactFailureNoticeForbidsTextSubstitute(t *testing.T) {
 	request := AgentTurnRequest{
 		Prompt:                     "사업계획서 발표 자료 pptx 만들어줘",
-		RequiredEvidenceTools:      []string{"file_deliver"},
 		RequiredAttachmentSuffixes: []string{".pptx"},
 		OutcomeContract:            OutcomeContract{ArtifactRequirement: ArtifactRequirementRequired},
 	}

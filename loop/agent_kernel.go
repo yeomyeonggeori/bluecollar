@@ -11,7 +11,6 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/taskstate"
-	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
 type AgentKernel struct {
@@ -288,7 +287,6 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		manualPinnedToolNames,
 		persistedPinnedToolNames,
 		intakeDecision.InitialToolNames,
-		instructionBundle.RequiredEvidenceTools,
 		startsNewSemanticRun,
 	)
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
@@ -305,13 +303,8 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		return result, errorValue
 	}
 
-	requiredNextToolNames := requiredNextToolNamesForResolvedRequest(request.ActiveGoal, instructionBundle.RequiredNextTools)
-	request.ActiveGoal.RequiredNextTools = requiredNextToolNames
-	intakeRequest.ActiveGoal = request.ActiveGoal
 	requiredAttachmentSuffixes := attachmentSuffixesForRequestedOutputFormats(intakeDecision.RequestedOutputFormats)
-	evidenceHints := selectedEvidenceHintTools(instructionBundle)
-	confirmationEvidenceHints := confirmationEvidenceHintsForRequest(request, intakeDecision, evidenceHints)
-	confirmationPlan, errorValue := agentKernel.planConfirmationGate(taskContext, request, intakeDecision, confirmationEvidenceHints)
+	confirmationPlan, errorValue := agentKernel.planConfirmationGate(taskContext, request, intakeDecision)
 	if errorValue != nil {
 		if result, didExpire := agentKernel.completeIntakeIfElapsed(taskBudget, routing, intakeRequest, intakeDecision, turnDecision.Route, routerCallLedger.Records); didExpire {
 			return result, nil
@@ -324,7 +317,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		}))
 	}
 	if confirmationPlan.Decision.RequiresClarification {
-		confirmationResult, pauseError := agentKernel.pauseForClarification(taskContext, request, intakeDecision, confirmationPlan, OutcomeContract{}, confirmationEvidenceHints, selectedSkillNameList(instructionBundle.SkillDecisions))
+		confirmationResult, pauseError := agentKernel.pauseForClarification(taskContext, request, intakeDecision, confirmationPlan, OutcomeContract{}, selectedSkillNameList(instructionBundle.SkillDecisions))
 		if pauseError != nil && taskBudget.didWorkExpire() {
 			intakeRequest.ExistingTaskRunID = confirmationResult.TaskRun.TaskRunID
 			confirmationResult = agentKernel.completeIntakeElapsed(taskBudget, routing, intakeRequest, intakeDecision, routerCallLedger.Records)
@@ -335,29 +328,14 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	}
 	executionPlan := confirmationPlan.ExecutionPlan
 	hasExecutionPlan := confirmationPlan.HasExecutionPlan
-	outcomeContract := outcomeContractForRequest(request, intakeDecision, instructionBundle, executionPlan, hasExecutionPlan, requiredAttachmentSuffixes)
+	outcomeContract := outcomeContractForRequest(request, intakeDecision, hasExecutionPlan, requiredAttachmentSuffixes)
 	outcomeContract = dischargeResolvedInputContract(request, turnDecision, outcomeContract)
 	outcomeContract = contractReducedToCallableTools(request.ToolSet, outcomeContract)
 	if result, didExpire := agentKernel.completeIntakeIfElapsed(taskBudget, routing, intakeRequest, intakeDecision, turnDecision.Route, routerCallLedger.Records); didExpire {
 		return result, nil
 	}
-	requiredNextToolNames = requiredNextToolNamesForResolvedRequest(request.ActiveGoal, instructionBundle.RequiredNextTools)
-	request.ActiveGoal.RequiredNextTools = requiredNextToolNames
-	requiredEvidenceTools := outcomeContract.RequiredEvidenceTools
 	requiredAttachmentSuffixes = outcomeContract.RequiredAttachmentSuffixes
-	request.PinnedToolNames = pinnedToolNamesForResolvedRequest(
-		manualPinnedToolNames,
-		persistedPinnedToolNames,
-		intakeDecision.InitialToolNames,
-		requiredEvidenceTools,
-		startsNewSemanticRun,
-	)
-	intakeRequest.PinnedToolNames = request.PinnedToolNames
 
-	contractToolWorkingSet := ContractToolWorkingSet{
-		RequiredNextTools:     requiredNextToolNames,
-		RequiredEvidenceTools: append([]string{}, instructionBundle.RequiredEvidenceTools...),
-	}
 	turnRequest := AgentTurnRequest{
 		RequesterIdentity:          request.RequesterIdentity.Clone(),
 		Platform:                   request.Platform,
@@ -390,8 +368,6 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		SkillIndexStatus:           instructionBundle.IndexStatus,
 		SkillCandidateCount:        instructionBundle.CandidateCount,
 		SkillQueries:               append([]string{}, instructionBundle.SkillQueries...),
-		ContractToolWorkingSet:     contractToolWorkingSet,
-		RequiredEvidenceTools:      requiredEvidenceTools,
 		RequiredAttachmentSuffixes: requiredAttachmentSuffixes,
 		OutcomeContract:            outcomeContract,
 		ActiveGoal:                 activeGoalForTurn(request, outcomeContract, executionPlan, hasExecutionPlan),
@@ -495,23 +471,13 @@ func pinnedToolNamesForResolvedRequest(
 	manualToolNames []string,
 	persistedToolNames []string,
 	routerToolNames []string,
-	requiredEvidenceTools []string,
 	isFreshTask bool,
 ) []string {
 	preservedToolNames := persistedToolNames
-	selectedToolNames := routerToolNames
 	if isFreshTask {
 		preservedToolNames = manualToolNames
-		selectedToolNames = appendUniqueStrings(routerToolNames, requiredEvidenceTools...)
 	}
-	return appendUniqueStrings(append([]string{}, preservedToolNames...), selectedToolNames...)
-}
-
-func requiredNextToolNamesForResolvedRequest(activeGoal ActiveGoal, arbitratedToolNames []string) []string {
-	if len(activeGoal.RequiredNextTools) > 0 {
-		return appendUniqueStrings(activeGoal.RequiredNextTools)
-	}
-	return appendUniqueStrings(arbitratedToolNames)
+	return appendUniqueStrings(append([]string{}, preservedToolNames...), routerToolNames...)
 }
 
 func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext context.Context, request AgentRequest, errorValue error, routerCallRecords []llmCallRecord) AgentTurnResult {
@@ -538,7 +504,6 @@ func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx co
 	selectionContract.RequiredAttachmentSuffixes = appendUniqueStrings(selectionContract.RequiredAttachmentSuffixes, attachmentSuffixesForRequestedOutputFormats(intakeDecision.RequestedOutputFormats)...)
 	selectionContract.ExpectedResults = appendExpectedResults(selectionContract.ExpectedResults, intakeDecision.ExpectedResults...)
 	if len(selectionContract.RequiredAttachmentSuffixes) > 0 {
-		selectionContract.RequiredEvidenceTools = appendUniqueStrings(selectionContract.RequiredEvidenceTools, toolcontract.FileDeliverToolName)
 		selectionContract.ArtifactRequirement = ArtifactRequirementRequired
 	}
 	selectionRequest.ActiveGoal.OutcomeContract = normalizeOutcomeContract(selectionContract)
@@ -561,16 +526,16 @@ type confirmationGatePlan struct {
 	DegradedError    error
 }
 
-func (agentKernel *AgentKernel) planConfirmationGate(responseContext context.Context, request AgentRequest, intakeDecision IntakeDecision, evidenceHints []string) (confirmationGatePlan, error) {
+func (agentKernel *AgentKernel) planConfirmationGate(responseContext context.Context, request AgentRequest, intakeDecision IntakeDecision) (confirmationGatePlan, error) {
 	if request.IsRuntimeRestartResume {
 		return confirmationGatePlan{}, nil
 	}
-	if !shouldBuildExecutionPlanForConfirmation(request, intakeDecision, evidenceHints) {
+	if !shouldBuildExecutionPlanForConfirmation(intakeDecision) {
 		return confirmationGatePlan{}, nil
 	}
-	executionPlan, errorValue := agentKernel.BuildExecutionPlan(responseContext, request, evidenceHints)
+	executionPlan, errorValue := agentKernel.BuildExecutionPlan(responseContext, request)
 	if errorValue != nil {
-		executionPlan, errorValue = agentKernel.BuildExecutionPlan(responseContext, request, evidenceHints)
+		executionPlan, errorValue = agentKernel.BuildExecutionPlan(responseContext, request)
 	}
 	if errorValue != nil {
 		return confirmationGatePlan{DegradedError: errorValue}, nil
@@ -594,7 +559,7 @@ func confirmationDecisionForIndependentWork(executionPlan ExecutionPlan, intakeD
 	return policyDecision
 }
 
-func (agentKernel *AgentKernel) pauseForClarification(responseContext context.Context, request AgentRequest, intakeDecision IntakeDecision, plan confirmationGatePlan, outcomeContract OutcomeContract, evidenceHints []string, selectedSkills []string) (AgentTurnResult, error) {
+func (agentKernel *AgentKernel) pauseForClarification(responseContext context.Context, request AgentRequest, intakeDecision IntakeDecision, plan confirmationGatePlan, outcomeContract OutcomeContract, selectedSkills []string) (AgentTurnResult, error) {
 	executionPlan := plan.ExecutionPlan
 	decision := plan.Decision
 	taskRun := agentKernel.taskRunForRequest(request)
@@ -609,8 +574,7 @@ func (agentKernel *AgentKernel) pauseForClarification(responseContext context.Co
 	if errorValue != nil {
 		return AgentTurnResult{}, errorValue
 	}
-	waitingGoal := activeGoalFromExecutionPlan(taskRun.TaskRunID, executionPlan, ActiveGoalStatusWaitingUserInput, request.ToolSet, evidenceHints, nil)
-	waitingGoal.RequiredNextTools = appendUniqueStrings(request.ActiveGoal.RequiredNextTools)
+	waitingGoal := activeGoalFromExecutionPlan(taskRun.TaskRunID, executionPlan, ActiveGoalStatusWaitingUserInput, nil)
 	waitingGoal.OutcomeContract = normalizeOutcomeContract(outcomeContract)
 	waitingGoal.SelectedToolNames = appendUniqueStrings(nil, request.PinnedToolNames...)
 	waitingGoal.SelectedSkillNames = appendUniqueStrings(nil, selectedSkills...)

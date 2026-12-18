@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
@@ -130,17 +129,12 @@ func repeatedSuccessfulToolObservation(state *agentTaskState, actionDocument tur
 }
 
 func repeatedSuccessfulCompletionCandidate(state *agentTaskState, actionDocument turnActionDocument, successfulToolCalls map[string]turnObservation) (turnObservation, bool) {
-	requestExpectsSideEffect := requiredEvidenceIncludesSideEffect(state.Request.ToolSet, state.Request.RequiredEvidenceTools) ||
-		outcomeContractHasSideEffectEvidence(state.Request.ToolSet, state.Request.OutcomeContract)
-	if requestExpectsSideEffect && !requiredEvidenceIncludesSideEffect(state.Request.ToolSet, []string{actionDocument.ToolName}) {
-		return turnObservation{}, false
-	}
 	toolInputKey := canonicalToolCallKey(actionDocument.ToolName, actionDocument.ToolInput)
 	observation, isDuplicate := successfulToolCalls[toolInputKey]
 	if !isDuplicate {
 		observation, isDuplicate = previousSuccessfulToolInputObservation(state.Observations, toolInputKey)
 	}
-	if !isDuplicate || terminalRerunAfterWorkspaceMutation(actionDocument, state.Observations, observation) {
+	if !isDuplicate || terminalRerunAfterAChange(state.Request.ToolSet, actionDocument, state.Observations, observation) {
 		return turnObservation{}, false
 	}
 	return observation, true
@@ -422,7 +416,7 @@ func canonicalToolInput(toolInput json.RawMessage) string {
 // terminalRerunAfterWorkspaceMutation frees an identical shell command
 // from duplicate rejection once the workspace changed after the previous run —
 // a revise-then-rebuild loop legitimately repeats the same build command.
-func terminalRerunAfterWorkspaceMutation(actionDocument turnActionDocument, observations []turnObservation, duplicateObservation turnObservation) bool {
+func terminalRerunAfterAChange(toolSet *toolcontract.ToolSet, actionDocument turnActionDocument, observations []turnObservation, duplicateObservation turnObservation) bool {
 	if strings.TrimSpace(actionDocument.ToolName) != toolcontract.BashToolName {
 		return false
 	}
@@ -435,7 +429,7 @@ func terminalRerunAfterWorkspaceMutation(actionDocument turnActionDocument, obse
 		if !seenDuplicateObservation || observation.Failed() {
 			continue
 		}
-		if isFileMutationTool(observation.Tool) {
+		if isFileMutationTool(observation.Tool) || isSideEffectObservation(toolSet, observation) {
 			return true
 		}
 	}
@@ -492,15 +486,6 @@ func observationSendRecipientKey(observation turnObservation) string {
 		return ""
 	}
 	return sendRecipientKey(json.RawMessage(canonicalInput))
-}
-
-func requiredEvidenceContains(requiredEvidenceTools []string, expectedToolName string) bool {
-	for _, toolName := range requiredEvidenceTools {
-		if toolexposure.ToolNamesMatch(toolName, expectedToolName) {
-			return true
-		}
-	}
-	return false
 }
 
 func isTerminalExecutionTool(toolName string) bool {

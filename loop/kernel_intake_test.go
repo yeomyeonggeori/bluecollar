@@ -115,7 +115,7 @@ func TestAgentKernelSelectsArtifactSkillOnceAfterRouting(t *testing.T) {
 		t.Fatalf("expected one routed skill request, got %d", len(skillRetriever.requests))
 	}
 	selectionContract := skillRetriever.requests[0].ActiveGoal.OutcomeContract
-	if !stringSliceContains(selectionContract.RequiredEvidenceTools, toolcontract.FileDeliverToolName) || !stringSliceContains(selectionContract.RequiredAttachmentSuffixes, ".pptx") || selectionContract.ArtifactRequirement != ArtifactRequirementRequired {
+	if !stringSliceContains(selectionContract.RequiredAttachmentSuffixes, ".pptx") || selectionContract.ArtifactRequirement != ArtifactRequirementRequired {
 		t.Fatalf("expected routed artifact contract during skill selection, got %+v", selectionContract)
 	}
 	skillQueryCount := 0
@@ -129,10 +129,10 @@ func TestAgentKernelSelectsArtifactSkillOnceAfterRouting(t *testing.T) {
 	}
 }
 
-func TestAgentKernelSelectsSkillForTypedToolContract(t *testing.T) {
+func TestAgentKernelSelectsSkillThroughModelGuidedRetrieval(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"queries":[{"description":"Create a task."}]}`,
-		`{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"requiredNextToolNames":["task_add"],"expectedEvidence":["task_add"],"unmetPreconditions":[],"reason":"The task contract requires task creation."}`,
+		`{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"unmetPreconditions":[],"reason":"The task contract requires task creation."}`,
 	}}
 	services := newKernelIntakeTestServices(&sequenceLanguageModel{}, intakeLanguageModel)
 	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
@@ -144,8 +144,7 @@ func TestAgentKernelSelectsSkillForTypedToolContract(t *testing.T) {
 		Prompt:  "업무를 추가해줘",
 		ToolSet: toolSet,
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			ArtifactRequirement:   ArtifactRequirementNone,
-			RequiredEvidenceTools: []string{"task_add"},
+			ArtifactRequirement: ArtifactRequirementNone,
 		}},
 	}
 	bundle, _ := services.kernel.selectInstructionBundleForResolvedRequest(context.Background(), InstructionBundle{Skills: []SkillInstruction{{
@@ -243,7 +242,6 @@ func TestAgentKernelRecoversPriorTaskOutcomeWithThePriorTaskInContext(t *testing
 			Status:    string(agentcontract.TaskStatusFailed),
 			Prompt:    "기업 문서 가이드를 워드 파일로 만들어줘",
 			OutcomeContract: OutcomeContract{
-				RequiredEvidenceTools:      []string{"file_deliver"},
 				RequiredAttachmentSuffixes: []string{".docx"},
 				ExpectedResults: []ExpectedResult{{
 					ID:          "attached-file",

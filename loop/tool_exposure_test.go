@@ -61,40 +61,7 @@ func TestSelectedSkillExposesDirectTools(t *testing.T) {
 	}
 }
 
-func TestAuthoritativeContractExposesWorkingSetWithSkillTools(t *testing.T) {
-	flowToolNames := []string{"task_add", "task_list", "task_update", "task_delete"}
-	toolSet := testToolSet(append(testBuiltInToolNames(), flowToolNames...))
-	instructionBundle := InstructionBundle{
-		Skills:                      []SkillInstruction{{Name: "internkim-flow", ToolReferences: flowToolNames}},
-		SkillDecisions:              []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
-		RequiredNextTools:           []string{"task_add"},
-		RequiredEvidenceTools:       []string{"task_add"},
-		HasContractSkillArbitration: true,
-	}
-
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{PinnedToolNames: []string{"task_add"}},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{RequiredEvidenceTools: []string{"task_add"}},
-		ToolExposureEvent{},
-	)
-
-	expectedToolNames := append(testBuiltInToolNames(), flowToolNames...)
-	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
-		t.Fatalf("expected task contract working set with skill tools, got %+v", filteredToolSet.ListToolNames())
-	}
-	if event.SelectionSource != "contract_arbitration" {
-		t.Fatalf("expected contract arbitration source, got %+v", event)
-	}
-	if !sameStringSet(event.SelectedSkillToolIDs, flowToolNames) {
-		t.Fatalf("expected selected skill tools exposed, got %+v", event)
-	}
-}
-
-func TestAuthoritativeContractPreservesCompoundWorkflow(t *testing.T) {
+func TestTwoSelectedSkillsExposeBothWorkflows(t *testing.T) {
 	flowToolNames := []string{"task_add", "task_list", "task_update", "task_delete"}
 	calendarToolNames := []string{"calendar_add", "calendar_list", "calendar_update", "calendar_delete"}
 	toolSet := testToolSet(append(append(testBuiltInToolNames(), flowToolNames...), calendarToolNames...))
@@ -107,9 +74,6 @@ func TestAuthoritativeContractPreservesCompoundWorkflow(t *testing.T) {
 			{Name: "internkim-flow", Status: "selected"},
 			{Name: "calendar", Status: "selected"},
 		},
-		RequiredNextTools:           []string{"task_add", "calendar_add"},
-		RequiredEvidenceTools:       []string{"task_add", "calendar_add"},
-		HasContractSkillArbitration: true,
 	}
 
 	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
@@ -118,24 +82,21 @@ func TestAuthoritativeContractPreservesCompoundWorkflow(t *testing.T) {
 		AgentRequest{},
 		ExecutionPlan{},
 		false,
-		OutcomeContract{RequiredEvidenceTools: []string{"task_add", "calendar_add"}},
+		OutcomeContract{},
 		ToolExposureEvent{},
 	)
 
 	expectedToolNames := append(append(testBuiltInToolNames(), flowToolNames...), calendarToolNames...)
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
-		t.Fatalf("expected compound contract working set with skill tools, got %+v", filteredToolSet.ListToolNames())
+		t.Fatalf("expected both selected skills' tools, got %+v", filteredToolSet.ListToolNames())
 	}
 }
 
-func TestAuthoritativeContractPreservesTypedRecoveryTool(t *testing.T) {
-	flowToolNames := []string{"task_add", "task_update"}
-	toolSet := testToolSet(append(testBuiltInToolNames(), flowToolNames...))
+func TestRecoveryHintExposesAToolTheSelectedSkillDoesNotDeclare(t *testing.T) {
+	toolSet := testToolSet(append(testBuiltInToolNames(), "task_add", "task_update"))
 	instructionBundle := InstructionBundle{
-		Skills:                      []SkillInstruction{{Name: "internkim-flow", ToolReferences: flowToolNames}},
-		SkillDecisions:              []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
-		RequiredNextTools:           []string{"task_add"},
-		HasContractSkillArbitration: true,
+		Skills:         []SkillInstruction{{Name: "internkim-flow", ToolReferences: []string{"task_add"}}},
+		SkillDecisions: []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
 	}
 	observation := newFailureObservation("obs-001", "continue", "task_add", "retry with an existing task", toolcontract.FailureInvalidInput, toolcontract.FailureCodes.InvalidInput, "invoke")
 	observation.ToolInputKey = "task_add\x00{}"
@@ -147,14 +108,14 @@ func TestAuthoritativeContractPreservesTypedRecoveryTool(t *testing.T) {
 		AgentRequest{},
 		ExecutionPlan{},
 		false,
-		OutcomeContract{RequiredEvidenceTools: []string{"task_add"}},
+		OutcomeContract{},
 		ToolExposureEvent{},
 		[]turnObservation{observation},
 	)
 
 	expectedToolNames := append(testBuiltInToolNames(), "task_add", "task_update")
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
-		t.Fatalf("expected contract and recovery working set, got %+v", filteredToolSet.ListToolNames())
+		t.Fatalf("expected selected skill and recovery tools, got %+v", filteredToolSet.ListToolNames())
 	}
 }
 
@@ -198,12 +159,11 @@ func TestImmediateReplyWithPinnedToolExposesFullKernel(t *testing.T) {
 	}
 }
 
-func TestEmptyArbitrationWorkingSetPreservesDocumentKernel(t *testing.T) {
+func TestFileRequirementWithAToollessSkillKeepsTheDocumentKernel(t *testing.T) {
 	toolSet := testToolSet(testBuiltInToolNames())
 	instructionBundle := InstructionBundle{
-		Skills:                      []SkillInstruction{{Name: "document"}},
-		SkillDecisions:              []SkillSelectionDecision{{Name: "document", Status: "selected"}},
-		HasContractSkillArbitration: true,
+		Skills:         []SkillInstruction{{Name: "document"}},
+		SkillDecisions: []SkillSelectionDecision{{Name: "document", Status: "selected"}},
 	}
 
 	filteredToolSet, event := toolSetForAgentTurnWithExposure(
@@ -212,7 +172,7 @@ func TestEmptyArbitrationWorkingSetPreservesDocumentKernel(t *testing.T) {
 		AgentRequest{},
 		ExecutionPlan{},
 		false,
-		OutcomeContract{RequiredEvidenceTools: []string{toolcontract.FileDeliverToolName}},
+		OutcomeContract{RequiredAttachmentSuffixes: []string{".docx"}},
 		ToolExposureEvent{},
 	)
 
@@ -294,109 +254,6 @@ func TestPinnedDirectToolWinsSelectedSkillBudget(t *testing.T) {
 	}
 }
 
-func TestRequiredEvidenceWinsToolBudget(t *testing.T) {
-	selectedToolNames := []string{
-		"document_share", "document_share", "artifact_review", "document_share",
-		"document_list", "document.history", "document.diff", "document.logs",
-		"document.rollback", "document.unpublish", "document.restore", "document_unshare",
-		"file_read", "write", "edit", "bash",
-	}
-	toolSet := testToolSet(append(append(testBuiltInToolNames(), selectedToolNames...), "task_update"))
-	instructionBundle := InstructionBundle{
-		Skills:         []SkillInstruction{{Name: "document", ToolReferences: selectedToolNames}},
-		SkillDecisions: []SkillSelectionDecision{{Name: "document", Status: "selected"}},
-	}
-
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{RequiredEvidenceTools: []string{"task_update"}},
-		ToolExposureEvent{},
-	)
-
-	if !filteredToolSet.IsAllowed("task_update") {
-		t.Fatalf("expected required evidence inside budget, got %+v", filteredToolSet.ListToolNames())
-	}
-}
-
-func TestPendingRequiredToolWinsExtensionToolBudget(t *testing.T) {
-	selectedToolNames := []string{
-		"tool.01", "tool.02", "tool.03", "tool.04", "tool.05",
-		"tool.06", "tool.07", "tool.08", "tool.09", "tool.10", "tool.11",
-		"tool.12", "tool.13", "tool.14", "tool.15", "tool.16",
-	}
-	toolSet := testToolSet(append(testBuiltInToolNames(), selectedToolNames...))
-	instructionBundle := InstructionBundle{
-		Skills:            []SkillInstruction{{Name: "extension", ToolReferences: selectedToolNames}},
-		SkillDecisions:    []SkillSelectionDecision{{Name: "extension", Status: "selected"}},
-		RequiredNextTools: []string{"tool.16"},
-	}
-
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
-
-	if !filteredToolSet.IsAllowed("tool.16") {
-		t.Fatalf("expected pending operation inside budget, got %+v", filteredToolSet.ListToolNames())
-	}
-	if filteredToolSet.IsAllowed("tool.15") {
-		t.Fatalf("expected a non-pending extension to leave the budget, got %+v", filteredToolSet.ListToolNames())
-	}
-}
-
-func TestEachRequiredEvidenceAlternativeGroupKeepsOneTool(t *testing.T) {
-	firstGroup := []string{
-		"tool.01", "tool.02", "tool.03", "tool.04", "tool.05",
-		"tool.06", "tool.07", "tool.08", "tool.09", "tool.10",
-		"tool.11", "tool.12", "tool.13", "tool.14", "tool.15",
-	}
-	secondGroup := []string{"task_update"}
-	toolSet := testToolSet(append(append(testBuiltInToolNames(), firstGroup...), secondGroup...))
-
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{RequiredEvidenceAnyOf: [][]string{firstGroup, secondGroup}},
-		ToolExposureEvent{},
-	)
-
-	for _, toolName := range []string{firstGroup[0], secondGroup[0]} {
-		if !filteredToolSet.IsAllowed(toolName) {
-			t.Fatalf("expected one tool from every evidence group, got %+v", filteredToolSet.ListToolNames())
-		}
-	}
-}
-
-func TestAuthoritativeWorkingSetKeepsSelectedSkillTools(t *testing.T) {
-	toolSet := testToolSet(append(testBuiltInToolNames(), "document_share", "document_list"))
-	instructionBundle := InstructionBundle{
-		HasContractSkillArbitration: true,
-		RequiredNextTools:           []string{"write"},
-		Skills:                      []SkillInstruction{{Name: "document", ToolReferences: []string{"document_share", "document_list"}}},
-		SkillDecisions:              []SkillSelectionDecision{{Name: "document", Status: "selected"}},
-	}
-
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(toolSet, instructionBundle, AgentRequest{}, ExecutionPlan{}, false, OutcomeContract{}, ToolExposureEvent{})
-
-	for _, toolName := range []string{"document_share", "document_list"} {
-		if !filteredToolSet.IsAllowed(toolName) {
-			t.Fatalf("expected selected skill tool %s in authoritative working set, got %+v", toolName, event.ExposedToolIDs)
-		}
-	}
-}
-
 func TestInterleaveToolNameListsKeepsEverySkillRepresented(t *testing.T) {
 	interleaved := interleaveToolNameLists([][]string{
 		{"task_add", "task_list", "task_update"},
@@ -432,7 +289,7 @@ func TestFoundToolNamesFromObservationsPinsSuccessfulLookups(t *testing.T) {
 func TestDroppedExposureToolNamesFlattenGroups(t *testing.T) {
 	exposure := ToolExposureEvent{DroppedGroups: []droppedToolGroup{
 		{Name: "selected skills", ToolIDs: []string{"calendar_update", "task_update"}},
-		{Name: "evidence alternatives", ToolIDs: []string{"task_update", "message_delete"}},
+		{Name: "pinned tools", ToolIDs: []string{"task_update", "message_delete"}},
 	}}
 
 	toolNames := droppedExposureToolNames(exposure)

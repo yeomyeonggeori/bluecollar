@@ -17,7 +17,6 @@ type completionGateResult struct {
 	EvidenceKind        string
 	Attachments         []toolcontract.FileAttachment
 	ValidityState       ValidityState
-	SuggestedNextTools  []string
 	IsChangeCheckUnmet  bool
 	AreChangesConfirmed bool
 	ChangeCheck         *changeCheck
@@ -171,14 +170,6 @@ func validateFinishClaim(actionDocument turnActionDocument, observations []turnO
 }
 
 func contractReducedToCallableTools(toolSet *toolcontract.ToolSet, contract OutcomeContract) OutcomeContract {
-	contract.RequiredEvidenceTools = callableToolNames(toolSet, contract.RequiredEvidenceTools)
-	anyOfGroups := [][]string{}
-	for _, toolNames := range contract.RequiredEvidenceAnyOf {
-		if callable := callableToolNames(toolSet, toolNames); len(callable) > 0 {
-			anyOfGroups = append(anyOfGroups, callable)
-		}
-	}
-	contract.RequiredEvidenceAnyOf = anyOfGroups
 	if isToolCallable(toolSet, toolcontract.FileDeliverToolName) {
 		return contract
 	}
@@ -201,16 +192,6 @@ func expectedResultsWithFilesNoLongerRequired(expectedResults []ExpectedResult) 
 	return relaxed
 }
 
-func callableToolNames(toolSet *toolcontract.ToolSet, toolNames []string) []string {
-	callable := []string{}
-	for _, toolName := range toolNames {
-		if isToolCallable(toolSet, toolName) {
-			callable = append(callable, toolName)
-		}
-	}
-	return callable
-}
-
 func isToolCallable(toolSet *toolcontract.ToolSet, toolName string) bool {
 	if toolSet == nil {
 		return true
@@ -231,40 +212,6 @@ func expectedResultRequiresFileAttachment(contract OutcomeContract) bool {
 		}
 	}
 	return false
-}
-
-func externalSendCompletionEvidenceRequired(request AgentTurnRequest) bool {
-	return contractRequiresSendTool(request.ToolSet, request.OutcomeContract) ||
-		sendToolNamesContain(request.ToolSet, request.RequiredEvidenceTools)
-}
-
-func sendToolNamesContain(toolSet *toolcontract.ToolSet, toolNames []string) bool {
-	for _, toolName := range toolNames {
-		if isSendEvidenceTool(toolSet, toolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func requiredSendToolNamesForRequest(request AgentTurnRequest) []string {
-	toolNames := sendEvidenceToolsFromValues(request.ToolSet, request.RequiredEvidenceTools)
-	if len(toolNames) > 0 {
-		return toolNames
-	}
-	toolNames = sendEvidenceToolsFromValues(request.ToolSet, outcomeContractRequiredToolNames(request.OutcomeContract))
-	if len(toolNames) > 0 {
-		return toolNames
-	}
-	toolNames = sendEvidenceToolsFromValues(request.ToolSet, request.OutcomeContract.SelectedEvidenceHints)
-	if len(toolNames) > 0 {
-		return toolNames
-	}
-	toolNames = singleAvailableSendEvidenceTool(request.ToolSet)
-	if len(toolNames) > 0 {
-		return toolNames
-	}
-	return []string{"message_send"}
 }
 
 func completionGateObservation(index int, result completionGateResult, toolSet *toolcontract.ToolSet, priorObservations []turnObservation) turnObservation {
@@ -319,7 +266,7 @@ func invalidValidityPaths(state ValidityState) []string {
 }
 
 func withCompletionGateRecoveryPacket(observation turnObservation, result completionGateResult) turnObservation {
-	if strings.TrimSpace(result.Message) == "" && len(result.SuggestedNextTools) == 0 {
+	if strings.TrimSpace(result.Message) == "" {
 		return observation
 	}
 	observation.RecoveryPacket = &RecoveryPacket{
@@ -327,7 +274,6 @@ func withCompletionGateRecoveryPacket(observation turnObservation, result comple
 		WhyLikely:        result.Message,
 		FailureClass:     failureClassUnknown,
 		RetryPolicy:      retryPolicyAfterPrecondition,
-		AllowedTools:     appendUniqueStrings(result.SuggestedNextTools),
 		EvidenceNeeded:   expectedResultRecoveryEvidence(result),
 		MustDoNext:       []string{"Produce or inspect the missing expected result, then try a final reply again."},
 		ForbiddenRepeats: nil,

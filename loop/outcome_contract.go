@@ -9,19 +9,9 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func shouldBuildExecutionPlanForConfirmation(request AgentRequest, intakeDecision IntakeDecision, requiredEvidenceTools []string) bool {
-	if intakeDecision.Classification != IntakeClassificationBoundedTask {
-		return false
-	}
-	if intakeDecision.TaskShape == TaskShapeApprovalGatedTask {
-		return true
-	}
-	for _, toolName := range requiredEvidenceTools {
-		if isSendEvidenceTool(request.ToolSet, toolName) {
-			return true
-		}
-	}
-	return false
+func shouldBuildExecutionPlanForConfirmation(intakeDecision IntakeDecision) bool {
+	return intakeDecision.Classification == IntakeClassificationBoundedTask &&
+		intakeDecision.TaskShape == TaskShapeApprovalGatedTask
 }
 
 func requestLooksLikeSlidesArtifactWork(request AgentRequest) bool {
@@ -37,23 +27,6 @@ func intakeDecisionRequestsVisualDeliverable(intakeDecision IntakeDecision) bool
 		}
 	}
 	return false
-}
-
-func requestNeedsDerivedSideEffectEvidenceGroup(toolSet *toolcontract.ToolSet, intakeDecision IntakeDecision, contract OutcomeContract) bool {
-	switch intakeDecision.TaskShape {
-	case TaskShapeMaintenanceTask, TaskShapeScheduledTask, TaskShapeApprovalGatedTask:
-	default:
-		return false
-	}
-	return !requiredEvidenceIncludesSideEffect(toolSet, contract.RequiredEvidenceTools)
-}
-
-func outcomeAllowsVisualArtifactReview(request AgentRequest, outcomeContract OutcomeContract) bool {
-	artifactRequirement := strings.TrimSpace(outcomeContract.ArtifactRequirement)
-	return (artifactRequirement != "" && artifactRequirement != ArtifactRequirementNone) ||
-		expectedResultIncludesType(outcomeContract, ExpectedResultTypeFile) ||
-		expectedResultIncludesType(outcomeContract, ExpectedResultTypeLink) ||
-		requestLooksLikeSlidesArtifactWork(request)
 }
 
 func outcomeContractMentionsAttachmentSuffix(contract OutcomeContract, suffix string) bool {
@@ -94,205 +67,38 @@ func stringSet(values []string) map[string]bool {
 	return result
 }
 
-func selectedEvidenceHintTools(instructionBundle InstructionBundle) []string {
-	return appendUniqueStrings(instructionBundle.RequiredEvidenceTools)
-}
-
-func confirmationEvidenceHintsForRequest(request AgentRequest, intakeDecision IntakeDecision, evidenceHints []string) []string {
-	toolNames := []string{}
-	for _, toolName := range evidenceHints {
-		if evidenceHintMatchesOutcome(toolName, request, intakeDecision, ExecutionPlan{}, false, nil) {
-			toolNames = appendUniqueStrings(toolNames, toolName)
-		}
-	}
-	return toolNames
-}
-
-func selectedRequiredAttachmentSuffixes(_ InstructionBundle, _ string) []string {
-	return nil
-}
-
-func selectedEvidenceToolsForRequestContinuation(request AgentRequest, contract OutcomeContract, selectedEvidenceHints []string) []string {
-	requiredToolByName := stringSet(outcomeContractRequiredToolNames(contract))
-	toolNames := []string{}
-	for _, toolName := range selectedEvidenceHints {
-		trimmedToolName := strings.TrimSpace(toolName)
-		if requiredToolByName[trimmedToolName] {
-			toolNames = appendUniqueStrings(toolNames, trimmedToolName)
-			continue
-		}
-		if isSendEvidenceTool(request.ToolSet, trimmedToolName) && !requestLooksLikeExternalSendContinuation(request, contract) {
-			continue
-		}
-		if isSendEvidenceTool(request.ToolSet, trimmedToolName) {
-			toolNames = appendUniqueStrings(toolNames, trimmedToolName)
-		}
-	}
-	return toolNames
-}
-
-func outcomeContractForRequest(request AgentRequest, intakeDecision IntakeDecision, instructionBundle InstructionBundle, executionPlan ExecutionPlan, hasExecutionPlan bool, requiredAttachmentSuffixes []string) OutcomeContract {
-	requiredAttachmentSuffixes = attachmentSuffixesForOutcomeContract(requiredAttachmentSuffixes)
+func outcomeContractForRequest(request AgentRequest, intakeDecision IntakeDecision, hasExecutionPlan bool, requiredAttachmentSuffixes []string) OutcomeContract {
 	if OutcomeContractHasRequirements(request.ActiveGoal.OutcomeContract) {
 		contract := request.ActiveGoal.OutcomeContract
-		selectedEvidenceHints := selectedEvidenceHintTools(instructionBundle)
-		contract.SelectedEvidenceHints = appendUniqueStrings(contract.SelectedEvidenceHints, selectedEvidenceHints...)
-		contract.SelectedEvidenceHints = filterStaleOutcomeHints(request, contract, contract.SelectedEvidenceHints)
-		contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, selectedEvidenceToolsForRequestContinuation(request, contract, selectedEvidenceHints)...)
-		contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, requiredSendEvidenceToolsForContract(request.ToolSet, contract)...)
-		contract.RequiredEffects = normalizeOutcomeEffects(contract.RequiredEffects)
 		if strings.TrimSpace(contract.ArtifactRequirement) == "" || contract.ArtifactRequirement == ArtifactRequirementNone {
 			contract.ArtifactRequirement = artifactRequirementForOutcomeContract(intakeDecision, contract)
 		}
-		return sanitizeOutcomeContractForRequest(request, executionPlan, hasExecutionPlan, contract)
+		return sanitizeOutcomeContract(contract)
 	}
-	contract := OutcomeContract{
-		SelectedEvidenceHints:      appendUniqueStrings(outcomeContractToolNames(request.ActiveGoal.OutcomeContract), selectedEvidenceHintTools(instructionBundle)...),
-		RequiredAttachmentSuffixes: append([]string{}, requiredAttachmentSuffixes...),
-	}
-	contract.RequiredEvidenceTools = outcomeEvidenceTools(request, intakeDecision, executionPlan, hasExecutionPlan, contract.SelectedEvidenceHints, requiredAttachmentSuffixes)
-	contract.SelectedEvidenceHints = appendUniqueStrings(contract.SelectedEvidenceHints, workingSetEvidenceGroup(request.ToolSet, intakeDecision.InitialToolNames)...)
-	contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, plannedSendEvidenceTools(request, intakeDecision, executionPlan, hasExecutionPlan)...)
-	contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, requiredSendEvidenceToolsForContract(request.ToolSet, contract)...)
-	if requestNeedsDerivedSideEffectEvidenceGroup(request.ToolSet, intakeDecision, contract) {
-		evidenceGroup := workingSetEvidenceGroup(request.ToolSet, selectedEvidenceHintTools(instructionBundle))
-		if len(evidenceGroup) > 0 {
-			contract.RequiredEvidenceAnyOf = append(contract.RequiredEvidenceAnyOf, evidenceGroup)
-		}
-	}
-	contract.RequiredEffects = normalizeOutcomeEffects(contract.RequiredEffects)
-	contract.SelectedEvidenceHints = filterStaleOutcomeHints(request, contract, contract.SelectedEvidenceHints)
-	if len(requiredAttachmentSuffixes) > 0 {
-		contract.RequiredEvidenceTools = appendUniqueStrings(contract.RequiredEvidenceTools, toolcontract.FileDeliverToolName)
-	}
+	contract := OutcomeContract{RequiredAttachmentSuffixes: append([]string{}, requiredAttachmentSuffixes...)}
 	contract.ExpectedResults = expectedResultsForRequest(intakeDecision, requiredAttachmentSuffixes)
 	contract.ArtifactRequirement = artifactRequirementForOutcomeContract(intakeDecision, contract)
 	contract.Source = outcomeContractSource(hasExecutionPlan, requiredAttachmentSuffixes)
-	return sanitizeOutcomeContractForRequest(request, executionPlan, hasExecutionPlan, contract)
+	return sanitizeOutcomeContract(contract)
 }
 
-func filterStaleOutcomeHints(request AgentRequest, contract OutcomeContract, toolNames []string) []string {
-	filteredToolNames := []string{}
-	for _, toolName := range toolNames {
-		trimmedToolName := strings.TrimSpace(toolName)
-		if trimmedToolName == "" {
-			continue
-		}
-		if trimmedToolName == "artifact_review" && !outcomeAllowsVisualArtifactReview(request, contract) {
-			continue
-		}
-		filteredToolNames = appendUniqueStrings(filteredToolNames, trimmedToolName)
-	}
-	return filteredToolNames
-}
-
-func attachmentSuffixesForOutcomeContract(requiredAttachmentSuffixes []string) []string {
-	return append([]string{}, requiredAttachmentSuffixes...)
-}
-
-func sanitizeOutcomeContractForRequest(request AgentRequest, executionPlan ExecutionPlan, hasExecutionPlan bool, contract OutcomeContract) OutcomeContract {
+func sanitizeOutcomeContract(contract OutcomeContract) OutcomeContract {
 	contract = normalizeOutcomeContract(contract)
-	if outcomeContractExpectsFileResult(contract) {
-		contract = removeIntermediateAttachmentEvidence(request.ToolSet, contract)
-	}
 	if expectedResultIncludesType(contract, ExpectedResultTypeLink) && !outcomeContractExpectsFileResult(contract) {
 		contract = removeImplicitFileContract(contract)
 	}
 	if outcomeContractRequiresPublicLinkOnly(contract) {
 		contract.ArtifactRequirement = ArtifactRequirementNone
 	}
-	if outcomeContractRequiresPlatformMessageMaintenance(request.ToolSet, contract) {
-		contract = removePlatformMessageSendContract(contract)
-	}
 	return normalizeOutcomeContract(contract)
 }
 
-func removeIntermediateAttachmentEvidence(toolSet *toolcontract.ToolSet, contract OutcomeContract) OutcomeContract {
-	requiredEvidenceTools := []string{}
-	for _, toolName := range contract.RequiredEvidenceTools {
-		if toolProducesIntermediateAttachmentSource(toolSet, toolName) {
-			continue
-		}
-		requiredEvidenceTools = appendUniqueStrings(requiredEvidenceTools, toolName)
-	}
-	contract.RequiredEvidenceTools = requiredEvidenceTools
-	filteredGroups := [][]string{}
-	for _, group := range contract.RequiredEvidenceAnyOf {
-		filteredGroup := []string{}
-		for _, toolName := range group {
-			if !toolProducesIntermediateAttachmentSource(toolSet, toolName) {
-				filteredGroup = appendUniqueStrings(filteredGroup, toolName)
-			}
-		}
-		if len(filteredGroup) > 0 {
-			filteredGroups = append(filteredGroups, filteredGroup)
-		}
-	}
-	contract.RequiredEvidenceAnyOf = filteredGroups
-	return contract
-}
-
-func toolProducesIntermediateAttachmentSource(toolSet *toolcontract.ToolSet, toolName string) bool {
-	toolDefinition, isFound := toolDefinitionForName(toolSet, toolName)
-	if !isFound {
-		return false
-	}
-	return toolDefinition.SideEffectClass == toolcontract.ToolSideEffectWorkspaceWrite &&
-		toolResultContractDeclaresFile(toolDefinition.ResultContract) &&
-		!toolResultContractAttachesFile(toolDefinition.ResultContract)
-}
-
-func toolResultContractDeclaresFile(resultContract *toolcontract.ToolResultContract) bool {
-	if resultContract == nil {
-		return false
-	}
-	for _, effect := range resultContract.Effects {
-		if effect.ObjectType == "file" {
-			return true
-		}
-	}
-	return false
-}
-
-func toolResultContractAttachesFile(resultContract *toolcontract.ToolResultContract) bool {
-	if resultContract == nil {
-		return false
-	}
-	for _, effect := range resultContract.Effects {
-		if effect.ObjectType == "file" && effect.Effect == "attached" {
-			return true
-		}
-	}
-	return false
-}
-
 func outcomeContractExpectsFileResult(contract OutcomeContract) bool {
-	return len(contract.RequiredAttachmentSuffixes) > 0 ||
-		evidenceToolsContainArtifactDelivery(contract.RequiredEvidenceTools) ||
-		evidenceAnyOfContainsArtifactDelivery(contract.RequiredEvidenceAnyOf) ||
-		expectedResultIncludesType(contract, ExpectedResultTypeFile)
-}
-
-func outcomeContractRequiresPlatformMessageMaintenance(toolSet *toolcontract.ToolSet, contract OutcomeContract) bool {
-	for _, toolName := range outcomeContractToolNames(contract) {
-		if toolIsInNamespace(toolSet, toolName, "message") && !isSendEvidenceTool(toolSet, toolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func removePlatformMessageSendContract(contract OutcomeContract) OutcomeContract {
-	contract.RequiredEvidenceTools = removeToolName(contract.RequiredEvidenceTools, "message_send")
-	contract.SelectedEvidenceHints = removeToolName(contract.SelectedEvidenceHints, "message_send")
-	contract.RequiredEvidenceAnyOf = removeToolNameGroups(contract.RequiredEvidenceAnyOf, "message_send")
-	return contract
+	return len(contract.RequiredAttachmentSuffixes) > 0 || expectedResultIncludesType(contract, ExpectedResultTypeFile)
 }
 
 func removeImplicitFileContract(contract OutcomeContract) OutcomeContract {
 	contract.RequiredAttachmentSuffixes = nil
-	contract.RequiredEvidenceTools = removeToolName(contract.RequiredEvidenceTools, toolcontract.FileDeliverToolName)
-	contract.RequiredEvidenceAnyOf = removeToolNameGroups(contract.RequiredEvidenceAnyOf, toolcontract.FileDeliverToolName)
 	contract.ExpectedResults = removeExpectedResultsByType(contract.ExpectedResults, ExpectedResultTypeFile)
 	return contract
 }
@@ -301,9 +107,6 @@ func dischargeResolvedInputContract(request AgentRequest, turnDecision TurnDecis
 	if !resolvesActiveGoalInput(request, turnDecision) {
 		return contract
 	}
-	contract.RequiredEvidenceTools = removeToolName(contract.RequiredEvidenceTools, toolcontract.AskInputToolName)
-	contract.RequiredEvidenceAnyOf = removeToolNameGroups(contract.RequiredEvidenceAnyOf, toolcontract.AskInputToolName)
-	contract.SelectedEvidenceHints = removeToolName(contract.SelectedEvidenceHints, toolcontract.AskInputToolName)
 	contract.ExpectedResults = dischargeExpectedResultTool(contract.ExpectedResults, toolcontract.AskInputToolName)
 	return normalizeOutcomeContract(contract)
 }
@@ -354,17 +157,6 @@ func removeToolName(toolNames []string, removedToolName string) []string {
 	return values
 }
 
-func removeToolNameGroups(groups [][]string, removedToolName string) [][]string {
-	filteredGroups := [][]string{}
-	for _, group := range groups {
-		filteredGroup := removeToolName(group, removedToolName)
-		if len(filteredGroup) > 0 {
-			filteredGroups = append(filteredGroups, filteredGroup)
-		}
-	}
-	return filteredGroups
-}
-
 func removeExpectedResultsByType(results []ExpectedResult, removedType string) []ExpectedResult {
 	filteredResults := []ExpectedResult{}
 	for _, result := range results {
@@ -407,7 +199,7 @@ func appendExpectedResults(results []ExpectedResult, additionalResults ...Expect
 }
 
 func artifactRequirementForOutcomeContract(intakeDecision IntakeDecision, contract OutcomeContract) string {
-	if len(contract.RequiredAttachmentSuffixes) > 0 || evidenceToolsContainArtifactDelivery(contract.RequiredEvidenceTools) || evidenceAnyOfContainsArtifactDelivery(contract.RequiredEvidenceAnyOf) {
+	if len(contract.RequiredAttachmentSuffixes) > 0 {
 		return ArtifactRequirementRequired
 	}
 	if outcomeContractRequiresPublicLinkOnly(contract) {
@@ -437,35 +229,6 @@ func outcomeContractRequiresPublicLinkOnly(contract OutcomeContract) bool {
 	return hasLinkResult
 }
 
-func evidenceAnyOfContainsTool(groups [][]string, toolName string) bool {
-	for _, group := range groups {
-		for _, candidateToolName := range group {
-			if toolexposure.ToolNamesMatch(candidateToolName, toolName) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func evidenceToolsContainArtifactDelivery(toolNames []string) bool {
-	for _, toolName := range toolNames {
-		if toolexposure.IsArtifactDeliveryTool(toolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func evidenceAnyOfContainsArtifactDelivery(groups [][]string) bool {
-	for _, group := range groups {
-		if evidenceToolsContainArtifactDelivery(group) {
-			return true
-		}
-	}
-	return false
-}
-
 func stringSliceContains(values []string, target string) bool {
 	for _, value := range values {
 		if strings.TrimSpace(value) == target {
@@ -484,98 +247,9 @@ func isArtifactOutputFormat(value string) bool {
 	}
 }
 
-func outcomeEvidenceTools(request AgentRequest, intakeDecision IntakeDecision, executionPlan ExecutionPlan, hasExecutionPlan bool, evidenceHints []string, requiredAttachmentSuffixes []string) []string {
-	toolNames := []string{}
-	for _, toolName := range evidenceHints {
-		if evidenceHintMatchesOutcome(toolName, request, intakeDecision, executionPlan, hasExecutionPlan, requiredAttachmentSuffixes) {
-			toolNames = appendUniqueStrings(toolNames, toolName)
-		}
-	}
-	return toolNames
-}
-
-func plannedSendEvidenceTools(request AgentRequest, intakeDecision IntakeDecision, executionPlan ExecutionPlan, hasExecutionPlan bool) []string {
-	if !hasExecutionPlan {
-		return nil
-	}
-	if !executionPlan.ExternalSend && !executionPlan.ThirdPartyExternalSend {
-		return nil
-	}
-	return sendEvidenceToolsFromValues(request.ToolSet, workingSetEvidenceGroup(request.ToolSet, intakeDecision.InitialToolNames))
-}
-
-func requiredSendEvidenceToolsForContract(toolSet *toolcontract.ToolSet, contract OutcomeContract) []string {
-	if contractRequiresSendTool(toolSet, contract) {
-		return sendEvidenceToolsFromValues(toolSet, outcomeContractRequiredToolNames(contract))
-	}
-	return nil
-}
-
-func sendEvidenceToolsFromValues(toolSet *toolcontract.ToolSet, values []string) []string {
-	toolNames := []string{}
-	for _, value := range values {
-		if isSendEvidenceTool(toolSet, value) {
-			toolNames = appendUniqueStrings(toolNames, value)
-		}
-	}
-	return toolNames
-}
-
-func availableSendEvidenceToolNames(toolSet *toolcontract.ToolSet) []string {
-	if toolSet == nil {
-		return nil
-	}
-	toolNames := []string{}
-	for _, toolName := range toolSet.ListToolNames() {
-		if isSendEvidenceTool(toolSet, toolName) {
-			toolNames = appendUniqueStrings(toolNames, toolName)
-		}
-	}
-	return toolNames
-}
-
-func singleAvailableSendEvidenceTool(toolSet *toolcontract.ToolSet) []string {
-	toolNames := availableSendEvidenceToolNames(toolSet)
-	if len(toolNames) != 1 {
-		return nil
-	}
-	return toolNames
-}
-
-func evidenceHintMatchesOutcome(toolName string, request AgentRequest, intakeDecision IntakeDecision, executionPlan ExecutionPlan, hasExecutionPlan bool, requiredAttachmentSuffixes []string) bool {
-	trimmedToolName := strings.TrimSpace(toolName)
-	if trimmedToolName == "" {
-		return false
-	}
-	if isSendEvidenceTool(request.ToolSet, trimmedToolName) {
-		return activeGoalRequiresTool(request.ActiveGoal, trimmedToolName) ||
-			(hasExecutionPlan && (executionPlan.ExternalSend || executionPlan.ThirdPartyExternalSend))
-	}
-	if toolIsInNamespace(request.ToolSet, trimmedToolName, "message") {
-		return intakeDecision.TaskShape == TaskShapeMaintenanceTask ||
-			activeGoalMentionsTool(request.ActiveGoal, trimmedToolName) ||
-			contractRequiresToolNamespace(request.ToolSet, request.ActiveGoal.OutcomeContract, "message")
-	}
-	if activeGoalRequiresTool(request.ActiveGoal, trimmedToolName) {
-		return true
-	}
-	if toolexposure.IsArtifactDeliveryTool(trimmedToolName) {
-		return len(requiredAttachmentSuffixes) > 0
-	}
-	if toolIsInNamespace(request.ToolSet, trimmedToolName, "schedule") {
-		return intakeDecision.TaskShape == TaskShapeScheduledTask
-	}
-	return false
-}
-
 func isSendEvidenceTool(toolSet *toolcontract.ToolSet, toolName string) bool {
 	toolDefinition, isFound := toolDefinitionForName(toolSet, toolName)
 	return isFound && toolDefinition.SideEffectClass == toolcontract.ToolSideEffectExternalSend
-}
-
-func toolIsInNamespace(toolSet *toolcontract.ToolSet, toolName string, namespace string) bool {
-	toolDefinition, isFound := toolDefinitionForName(toolSet, toolName)
-	return isFound && toolDefinition.Namespace == strings.TrimSpace(namespace)
 }
 
 func toolDefinitionForName(toolSet *toolcontract.ToolSet, toolName string) (toolcontract.ToolDefinition, bool) {
@@ -583,68 +257,6 @@ func toolDefinitionForName(toolSet *toolcontract.ToolSet, toolName string) (tool
 		return toolcontract.ToolDefinition{}, false
 	}
 	return toolSet.ToolDefinition(strings.TrimSpace(toolName))
-}
-
-func contractRequiresToolNamespace(toolSet *toolcontract.ToolSet, contract OutcomeContract, namespace string) bool {
-	for _, toolName := range outcomeContractRequiredToolNames(contract) {
-		if toolIsInNamespace(toolSet, toolName, namespace) {
-			return true
-		}
-	}
-	return false
-}
-
-func contractRequiresSendTool(toolSet *toolcontract.ToolSet, contract OutcomeContract) bool {
-	for _, toolName := range outcomeContractRequiredToolNames(contract) {
-		if isSendEvidenceTool(toolSet, toolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func activeGoalMentionsTool(activeGoal ActiveGoal, toolName string) bool {
-	normalizedToolName := strings.TrimSpace(toolName)
-	if normalizedToolName == "" {
-		return false
-	}
-	for _, activeToolName := range outcomeContractToolNames(activeGoal.OutcomeContract) {
-		if toolexposure.ToolNamesMatch(activeToolName, normalizedToolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func activeGoalRequiresTool(activeGoal ActiveGoal, toolName string) bool {
-	normalizedToolName := strings.TrimSpace(toolName)
-	if normalizedToolName == "" {
-		return false
-	}
-	for _, activeToolName := range outcomeContractRequiredToolNames(activeGoal.OutcomeContract) {
-		if toolexposure.ToolNamesMatch(activeToolName, normalizedToolName) {
-			return true
-		}
-	}
-	return false
-}
-
-func requestLooksLikeExternalSendContinuation(request AgentRequest, contract OutcomeContract) bool {
-	return contractRequiresSendTool(request.ToolSet, contract)
-}
-
-func outcomeContractToolNames(contract OutcomeContract) []string {
-	toolNames := outcomeContractRequiredToolNames(contract)
-	toolNames = append(toolNames, contract.SelectedEvidenceHints...)
-	return toolNames
-}
-
-func outcomeContractRequiredToolNames(contract OutcomeContract) []string {
-	toolNames := append([]string{}, contract.RequiredEvidenceTools...)
-	for _, toolNameGroup := range contract.RequiredEvidenceAnyOf {
-		toolNames = append(toolNames, toolNameGroup...)
-	}
-	return toolNames
 }
 
 func outcomeContractSource(hasExecutionPlan bool, requiredAttachmentSuffixes []string) string {
@@ -690,11 +302,9 @@ func selectedSkillNameList(skillDecisions []SkillSelectionDecision) []string {
 	return selectedNames
 }
 
-func activeGoalFromExecutionPlan(taskRunID string, executionPlan ExecutionPlan, status ActiveGoalStatus, toolSet *toolcontract.ToolSet, evidenceHints []string, requiredAttachmentSuffixes []string) ActiveGoal {
+func activeGoalFromExecutionPlan(taskRunID string, executionPlan ExecutionPlan, status ActiveGoalStatus, requiredAttachmentSuffixes []string) ActiveGoal {
 	outcomeContract := normalizeOutcomeContract(OutcomeContract{
-		RequiredEvidenceTools:      executionPlanEvidenceTools(toolSet, executionPlan, evidenceHints),
 		RequiredAttachmentSuffixes: append([]string{}, requiredAttachmentSuffixes...),
-		SelectedEvidenceHints:      append([]string{}, evidenceHints...),
 		Source:                     "execution_plan",
 	})
 	return ActiveGoal{
@@ -767,16 +377,6 @@ func activeGoalEventNameForTaskStatus(status agentcontract.TaskStatus) string {
 	default:
 		return agentcontract.TaskEventAgentGoalUpdated
 	}
-}
-
-func executionPlanEvidenceTools(toolSet *toolcontract.ToolSet, executionPlan ExecutionPlan, evidenceHints []string) []string {
-	toolNames := []string{}
-	for _, toolName := range evidenceHints {
-		if isSendEvidenceTool(toolSet, toolName) && (executionPlan.ExternalSend || executionPlan.ThirdPartyExternalSend) {
-			toolNames = appendUniqueStrings(toolNames, toolName)
-		}
-	}
-	return toolNames
 }
 
 func attachmentSuffixesForRequestedOutputFormats(formats []string) []string {

@@ -243,9 +243,7 @@ func TestToolSetForAgentTurnHidesSendToolButKeepsKernelToolForNonSendOutcome(t *
 		}},
 		SkillDecisions: []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
 	}
-	contract := OutcomeContract{SelectedEvidenceHints: []string{"message_send"}}
-
-	filteredToolSet := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "사업계획서 작성해줘"}, ExecutionPlan{}, false, contract)
+	filteredToolSet := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "사업계획서 작성해줘"}, ExecutionPlan{}, false, OutcomeContract{})
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected selected send tool to be directly callable, got %+v", filteredToolSet.ListToolNames())
@@ -736,7 +734,7 @@ func TestContractSkillArbitrationSelectsUsefulCandidateFromTopK(t *testing.T) {
 	}}
 	languageModel := &schemaStructuredLanguageModel{contentBySchema: map[string]string{
 		"bluecollar_skill_search_queries":       `{"queries":[{"description":"Recover and attach the requested .docx enterprise guide file."}]}`,
-		"bluecollar_contract_skill_arbitration": `{"selectedSkillNames":["enterprise-document-maker"],"rejectedSkillNames":["public-page-publisher"],"requiredNextToolNames":["write","bash","file.promote","file_deliver"],"expectedEvidence":["file_deliver"],"unmetPreconditions":[],"reason":"The outcome contract requires a .docx attachment, not a public page."}`,
+		"bluecollar_contract_skill_arbitration": `{"selectedSkillNames":["enterprise-document-maker"],"rejectedSkillNames":["public-page-publisher"],"unmetPreconditions":[],"reason":"The outcome contract requires a .docx attachment, not a public page."}`,
 	}}
 
 	selectedBundle := selectInstructionBundleForRequestWithRetrieverAndRouter(context.Background(), instructionBundle, AgentRequest{
@@ -750,7 +748,6 @@ func TestContractSkillArbitrationSelectsUsefulCandidateFromTopK(t *testing.T) {
 			"document_publish",
 		}),
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools:      []string{"file_deliver"},
 			RequiredAttachmentSuffixes: []string{".docx"},
 			ArtifactRequirement:        ArtifactRequirementRequired,
 			ExpectedResults: []ExpectedResult{{
@@ -772,9 +769,6 @@ func TestContractSkillArbitrationSelectsUsefulCandidateFromTopK(t *testing.T) {
 	}
 	if !strings.Contains(selectedBundle.Prompt, "Create the document") || strings.Contains(selectedBundle.Prompt, "Use public page publish") {
 		t.Fatalf("expected only arbitrated document instructions, got %q", selectedBundle.Prompt)
-	}
-	if !selectedBundle.HasContractSkillArbitration || !reflect.DeepEqual(selectedBundle.RequiredEvidenceTools, []string{"file_deliver"}) {
-		t.Fatalf("expected exact arbitrated evidence, got %+v", selectedBundle.RequiredEvidenceTools)
 	}
 }
 
@@ -811,12 +805,12 @@ func TestContractSkillArbitrationReportsExplicitStatuses(t *testing.T) {
 	}
 	candidates := []SkillInstruction{skillInstruction}
 	candidateByName := map[string]SkillCandidate{
-		skillInstruction.Name: {Name: skillInstruction.Name, Score: 1, Reason: "required_evidence_tool"},
+		skillInstruction.Name: {Name: skillInstruction.Name, Score: 1, Reason: "embedding_similarity"},
 	}
 	request := AgentRequest{
 		ToolSet: testToolSet([]string{"task_add"}),
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"task_add"},
+			ExpectedResults: []ExpectedResult{{ID: "task-added", Type: ExpectedResultTypeMessage, Description: "The new task is recorded.", Required: true}},
 		}},
 	}
 
@@ -847,17 +841,9 @@ func TestContractSkillArbitrationReportsExplicitStatuses(t *testing.T) {
 			expectedStatus: contractSkillArbitrationFailed,
 		},
 		{
-			name: "missing side effect evidence",
-			router: NewSkillSearchQueryRouter(staticStructuredLanguageModel{
-				content: `{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"requiredNextToolNames":["task_add"],"expectedEvidence":[],"unmetPreconditions":[],"reason":"create task"}`,
-			}),
-			request:        request,
-			expectedStatus: contractSkillArbitrationFailed,
-		},
-		{
 			name: "succeeded",
 			router: NewSkillSearchQueryRouter(staticStructuredLanguageModel{
-				content: `{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"requiredNextToolNames":["task_add"],"expectedEvidence":["task_add"],"unmetPreconditions":[],"reason":"The task contract requires task creation."}`,
+				content: `{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"unmetPreconditions":[],"reason":"The task contract requires task creation."}`,
 			}),
 			request:        request,
 			expectedStatus: contractSkillArbitrationSucceeded,
@@ -882,12 +868,12 @@ func TestContractSkillArbitrationCorrectsProseToExactCanonicalNames(t *testing.T
 	request := AgentRequest{
 		ToolSet: testToolSet([]string{"document_read", toolcontract.BashToolName, toolcontract.WriteToolName, toolcontract.FileDeliverToolName}),
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{toolcontract.WriteToolName, toolcontract.FileDeliverToolName},
+			RequiredAttachmentSuffixes: []string{".docx"},
 		}},
 	}
 	languageModel := &contractArbitrationSequenceLanguageModel{contents: []string{
-		`{"selectedSkillNames":["document"],"rejectedSkillNames":[],"requiredNextToolNames":["write","bash","file_deliver"],"expectedEvidence":["file_deliver attaches the DOCX"],"unmetPreconditions":[],"reason":"document workflow"}`,
-		`{"selectedSkillNames":["document"],"rejectedSkillNames":[],"requiredNextToolNames":["write","bash","file_deliver"],"expectedEvidence":["file_deliver"],"unmetPreconditions":[],"reason":"document workflow"}`,
+		`{"selectedSkillNames":["the document skill attaches the DOCX"],"rejectedSkillNames":[],"unmetPreconditions":[],"reason":"document workflow"}`,
+		`{"selectedSkillNames":["document"],"rejectedSkillNames":[],"unmetPreconditions":[],"reason":"document workflow"}`,
 	}}
 
 	result := NewSkillSearchQueryRouter(languageModel).ArbitrateContractSkills(
@@ -900,20 +886,15 @@ func TestContractSkillArbitrationCorrectsProseToExactCanonicalNames(t *testing.T
 	if result.Status != contractSkillArbitrationSucceeded {
 		t.Fatalf("expected corrected arbitration, got %+v", result)
 	}
-	if !reflect.DeepEqual(result.Arbitration.RequiredNextTools, []string{"write", "bash", "file_deliver"}) {
-		t.Fatalf("expected exact kernel workflow, got %v", result.Arbitration.RequiredNextTools)
-	}
-	if !reflect.DeepEqual(result.Arbitration.ExpectedEvidence, []string{"file_deliver"}) {
-		t.Fatalf("expected exact delivery evidence, got %v", result.Arbitration.ExpectedEvidence)
+	if !reflect.DeepEqual(result.Arbitration.SelectedSkillNames, []string{"document"}) {
+		t.Fatalf("expected the exact candidate skill name, got %v", result.Arbitration.SelectedSkillNames)
 	}
 	if len(languageModel.requests) != 2 || !strings.Contains(joinedMessageContent(languageModel.requests[1].Messages), "previous candidate was invalid") {
 		t.Fatalf("expected one correction request, got %+v", languageModel.requests)
 	}
 	assertContractArbitrationSchemaEnums(t, languageModel.requests[0].StructuredOutputSchema.Document, map[string][]string{
-		"selectedSkillNames":    {"document"},
-		"rejectedSkillNames":    {"document"},
-		"requiredNextToolNames": {"document_read", "bash", "file_deliver", "write"},
-		"expectedEvidence":      {"write", "file_deliver", "document_read"},
+		"selectedSkillNames": {"document"},
+		"rejectedSkillNames": {"document"},
 	})
 }
 
@@ -932,7 +913,7 @@ func TestContractSkillArbitrationFailureDegradesToScoreSelection(t *testing.T) {
 		"bluecollar_contract_skill_arbitration": `{}`,
 	}}
 	toolSet := testToolSet([]string{toolcontract.BashToolName, "task_add", "task_list"})
-	outcomeContract := OutcomeContract{RequiredEvidenceTools: []string{"task_add"}}
+	outcomeContract := OutcomeContract{ExpectedResults: []ExpectedResult{{ID: "task-added", Type: ExpectedResultTypeMessage, Description: "The new task is recorded.", Required: true}}}
 	request := AgentRequest{
 		Prompt:     "고객지원 분기 결산 누락 항목 확인 업무를 추가해줘",
 		ToolSet:    toolSet,
@@ -942,7 +923,7 @@ func TestContractSkillArbitrationFailureDegradesToScoreSelection(t *testing.T) {
 		SelectedCandidates: []SkillCandidate{{
 			Name:   "internkim-flow",
 			Score:  1,
-			Reason: "required_evidence_tool",
+			Reason: "embedding_similarity",
 		}},
 		RetrievalMode: "embedding",
 		IndexStatus:   "ready",
@@ -973,7 +954,7 @@ func TestContractSkillArbitrationFailureDegradesToScoreSelection(t *testing.T) {
 		ToolExposureEvent{},
 	)
 	if !exposedToolSet.IsAllowed(toolcontract.BashToolName) || !exposedToolSet.IsAllowed("task_add") {
-		t.Fatalf("expected kernel and explicit evidence tools, got %+v", exposedToolSet.ListToolNames())
+		t.Fatalf("expected kernel and score-selected skill tools, got %+v", exposedToolSet.ListToolNames())
 	}
 	if !exposedToolSet.IsAllowed("task_list") {
 		t.Fatalf("expected score-selected skill tools after degraded arbitration, got %+v", exposedToolSet.ListToolNames())
@@ -1000,25 +981,6 @@ func assertContractArbitrationSchemaEnums(t *testing.T, schemaDocument string, e
 		if !reflect.DeepEqual(schema.Properties[propertyName].Items.Enum, values) {
 			t.Fatalf("expected %s enum %v, got %v", propertyName, values, schema.Properties[propertyName].Items.Enum)
 		}
-	}
-}
-
-func TestRequiredEvidenceAddsOwningSkillCandidate(t *testing.T) {
-	skillInstructions := []SkillInstruction{{
-		Name:           "internkim-flow",
-		ToolReferences: []string{"task_add", "task_list", "task_update", "task_delete"},
-	}}
-	request := AgentRequest{
-		ToolSet: newTestToolSet([]string{"task_add", "task_list", "task_update", "task_delete"}),
-		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"task_add"},
-		}},
-	}
-
-	result := retrieveSkillCandidates(context.Background(), request, skillInstructions, staticSkillRetriever{}, SkillSearchQuerySet{}, false)
-
-	if len(result.SelectedCandidates) != 1 || result.SelectedCandidates[0].Name != "internkim-flow" || result.SelectedCandidates[0].Reason != "required_evidence_tool" {
-		t.Fatalf("expected exact tool ownership candidate, got %+v", result.SelectedCandidates)
 	}
 }
 
@@ -1107,7 +1069,6 @@ func TestSkillRetrievalDoesNotSynthesizeArtifactContractQueries(t *testing.T) {
 		Prompt: "이어서 수정해줘",
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
 			ArtifactRequirement:        ArtifactRequirementRequired,
-			RequiredEvidenceTools:      []string{"file_deliver"},
 			RequiredAttachmentSuffixes: []string{".docx"},
 		}},
 	}, retriever, router)

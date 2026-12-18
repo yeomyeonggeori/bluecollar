@@ -252,64 +252,7 @@ func TestDecideAgentActionNativeChatRetryRequiresExactDiagnosticTool(t *testing.
 	}
 }
 
-func TestDecideAgentActionNativeChatRetryRequiresSinglePendingContractTool(t *testing.T) {
-	correctionError := testStructuredOutputCorrectionError{correction: model.StructuredOutputCorrection{
-		Code: "structured_output_invalid",
-		Diagnostic: model.StructuredOutputDiagnostic{
-			Category:     model.StructuredOutputDiagnosticFinishReason,
-			FinishReason: "stop",
-		},
-	}}
-	testCases := []struct {
-		name             string
-		observations     []turnObservation
-		expectedToolName string
-	}{
-		{name: "first operation", expectedToolName: "write"},
-		{
-			name: "next operation",
-			observations: []turnObservation{{
-				ToolCallResult: agentcontract.ToolCallResult{ObservationID: "observation-1", ToolInput: json.RawMessage(`{"path":"report.txt"}`)},
-				Action:         "continue",
-				Tool:           "write",
-				ToolID:         "kernel:write",
-				Output:         toolcontract.ToolOutput{Content: "written"},
-			}},
-			expectedToolName: toolcontract.BashToolName,
-		},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			state := nativeAgentActionContractState()
-			state.Observations = testCase.observations
-			provider := nativeAgentActionLanguageModel{
-				chatErrors: []error{correctionError, nil},
-				chatResponses: []model.ChatCompletionResponse{
-					{},
-					nativeAgentActionChatResponse(testCase.expectedToolName, `{}`),
-				},
-			}
-
-			_, errorValue := DecideAgentAction(context.Background(), &provider, state)
-			if errorValue != nil {
-				t.Fatalf("expected corrected native action: %v", errorValue)
-			}
-			if len(provider.chatRequests[0].ToolChoice) != 0 {
-				t.Fatalf("expected the first ask to leave tool_choice to the provider default, got %s", provider.chatRequests[0].ToolChoice)
-			}
-			retryRequest := provider.chatRequests[1]
-			if len(retryRequest.Tools) != 1 || retryRequest.Tools[0].Function.Name != testCase.expectedToolName {
-				t.Fatalf("expected first pending contract operation %q, got %+v", testCase.expectedToolName, retryRequest.Tools)
-			}
-			if string(retryRequest.ToolChoice) != `"required"` || retryRequest.ParallelToolCalls {
-				t.Fatalf("expected portable single-tool requirement, got choice=%s parallel=%t", retryRequest.ToolChoice, retryRequest.ParallelToolCalls)
-			}
-		})
-	}
-}
-
-func TestDecideAgentActionNativeChatRetryPreservesModelChoiceOutsidePendingContract(t *testing.T) {
+func TestDecideAgentActionNativeChatRetryAfterAStopLeavesTheModelChoiceOpen(t *testing.T) {
 	correctionError := testStructuredOutputCorrectionError{correction: model.StructuredOutputCorrection{
 		Code: "structured_output_invalid",
 		Diagnostic: model.StructuredOutputDiagnostic{
@@ -323,11 +266,11 @@ func TestDecideAgentActionNativeChatRetryPreservesModelChoiceOutsidePendingContr
 		expectedCall string
 	}{
 		{
-			name: "contract satisfied",
+			name: "after successful calls",
 			updateState: func(state agentTaskState) agentTaskState {
 				state.Observations = []turnObservation{
-					successfulContractObservation("observation-1", "write", "kernel:write", `{"path":"report.txt"}`),
-					successfulContractObservation("observation-2", toolcontract.BashToolName, "kernel:bash", `{"command":"wc report.txt"}`),
+					successfulToolObservation("observation-1", "write", "kernel:write", `{"path":"report.txt"}`),
+					successfulToolObservation("observation-2", toolcontract.BashToolName, "kernel:bash", `{"command":"wc report.txt"}`),
 				}
 				return state
 			},
@@ -350,7 +293,7 @@ func TestDecideAgentActionNativeChatRetryPreservesModelChoiceOutsidePendingContr
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			state := testCase.updateState(nativeAgentActionContractState())
+			state := testCase.updateState(nativeAgentActionTestStateWithTools("write", toolcontract.BashToolName))
 			provider := nativeAgentActionLanguageModel{
 				chatErrors: []error{correctionError, nil},
 				chatResponses: []model.ChatCompletionResponse{
@@ -368,50 +311,6 @@ func TestDecideAgentActionNativeChatRetryPreservesModelChoiceOutsidePendingContr
 				t.Fatalf("expected model choice to remain open, got choice=%s tools=%+v", retryRequest.ToolChoice, retryRequest.Tools)
 			}
 		})
-	}
-}
-
-func TestDecideAgentActionNativeChatRetryFailsClosedWhenContractToolIsUnavailable(t *testing.T) {
-	correctionError := testStructuredOutputCorrectionError{correction: model.StructuredOutputCorrection{
-		Code:       "structured_output_invalid",
-		Diagnostic: model.StructuredOutputDiagnostic{Category: model.StructuredOutputDiagnosticFinishReason, FinishReason: "stop"},
-	}}
-	state := nativeAgentActionContractState()
-	state.Request.ContractToolWorkingSet.RequiredNextTools[0] = "missing.tool"
-	provider := nativeAgentActionLanguageModel{chatError: correctionError}
-
-	_, errorValue := DecideAgentAction(context.Background(), &provider, state)
-
-	if errorValue == nil || errorValue.Error() != correctionError.Error() {
-		t.Fatalf("expected original correction error, got %v", errorValue)
-	}
-	if provider.chatCalls != 1 || provider.structuredCalls != 0 {
-		t.Fatalf("expected unavailable contract tool to fail closed, got chat=%d structured=%d", provider.chatCalls, provider.structuredCalls)
-	}
-}
-
-func TestFirstPendingActionToolNameUsesRequiredNextTools(t *testing.T) {
-	state := nativeAgentActionContractState()
-
-	if toolName := firstPendingActionToolName(state); toolName != "write" {
-		t.Fatalf("expected first required next tool, got %q", toolName)
-	}
-
-	state.Observations = []turnObservation{
-		successfulContractObservation("observation-1", toolcontract.BashToolName, "kernel:bash", `{"command":"ls"}`),
-		successfulContractObservation("observation-2", "write", "kernel:write", `{"path":"report.txt"}`),
-		{
-			ToolCallResult: agentcontract.ToolCallResult{ObservationID: "observation-3", Failure: &toolcontract.ToolFailure{Code: toolcontract.FailureCodes.OperationFailed.String()}},
-			Action:         "continue",
-			Tool:           toolcontract.BashToolName,
-			ToolInputKey:   toolcontract.BashToolName + "\x00{}",
-		},
-	}
-	if toolName := firstPendingRequiredToolName(state.Request.ContractToolWorkingSet.RequiredNextTools, state.Observations); toolName != toolcontract.BashToolName {
-		t.Fatalf("expected out-of-order and failed observations not to advance the sequence, got %q", toolName)
-	}
-	if toolName := firstPendingActionToolName(state); toolName != "" {
-		t.Fatalf("expected failure debt to leave recovery choice open, got %q", toolName)
 	}
 }
 
@@ -444,7 +343,7 @@ func TestDecideAgentActionNativeChatSucceedsAfterTwoCorrections(t *testing.T) {
 		},
 	}
 
-	action, errorValue := DecideAgentAction(context.Background(), &provider, nativeAgentActionContractState())
+	action, errorValue := DecideAgentAction(context.Background(), &provider, nativeAgentActionTestStateWithTools("write", toolcontract.BashToolName))
 
 	if errorValue != nil {
 		t.Fatalf("expected corrected native action: %v", errorValue)
@@ -455,14 +354,16 @@ func TestDecideAgentActionNativeChatSucceedsAfterTwoCorrections(t *testing.T) {
 	if provider.chatCalls != 3 || provider.structuredCalls != 0 {
 		t.Fatalf("expected three native calls without structured fallback, got chat=%d structured=%d", provider.chatCalls, provider.structuredCalls)
 	}
-	for requestIndex := 1; requestIndex < len(provider.chatRequests); requestIndex++ {
-		request := provider.chatRequests[requestIndex]
-		if len(request.Tools) != 1 || request.Tools[0].Function.Name != "write" {
-			t.Fatalf("expected retry %d to stay on exact write, got %+v", requestIndex, request.Tools)
-		}
-		if string(request.ToolChoice) != `"required"` || request.ParallelToolCalls {
-			t.Fatalf("expected retry %d portable single-tool requirement, got choice=%s parallel=%t", requestIndex, request.ToolChoice, request.ParallelToolCalls)
-		}
+	stopRetry := provider.chatRequests[1]
+	if len(stopRetry.Tools) <= 1 || string(stopRetry.ToolChoice) != `"required"` {
+		t.Fatalf("expected the retry after a stop to require a call among every tool, got choice=%s tools=%+v", stopRetry.ToolChoice, stopRetry.Tools)
+	}
+	schemaRetry := provider.chatRequests[2]
+	if len(schemaRetry.Tools) != 1 || schemaRetry.Tools[0].Function.Name != "write" {
+		t.Fatalf("expected the schema retry to stay on exact write, got %+v", schemaRetry.Tools)
+	}
+	if string(schemaRetry.ToolChoice) != `"required"` || schemaRetry.ParallelToolCalls {
+		t.Fatalf("expected the schema retry to carry a portable single-tool requirement, got choice=%s parallel=%t", schemaRetry.ToolChoice, schemaRetry.ParallelToolCalls)
 	}
 	lastMessage := provider.chatRequests[2].Messages[len(provider.chatRequests[2].Messages)-1].Content
 	if !strings.Contains(lastMessage, "/content_type (additional_property)") || !strings.Contains(lastMessage, "/summary (additional_property)") {
@@ -692,13 +593,7 @@ func nativeAgentActionTestStateWithTools(toolNames ...string) agentTaskState {
 	return agentTaskState{Request: AgentTurnRequest{Prompt: "use a tool", ToolSet: toolSet}}
 }
 
-func nativeAgentActionContractState() agentTaskState {
-	state := nativeAgentActionTestStateWithTools("write", toolcontract.BashToolName)
-	state.Request.ContractToolWorkingSet.RequiredNextTools = []string{"write", toolcontract.BashToolName}
-	return state
-}
-
-func successfulContractObservation(observationID string, toolName string, toolID string, toolInput string) turnObservation {
+func successfulToolObservation(observationID string, toolName string, toolID string, toolInput string) turnObservation {
 	return turnObservation{
 		ToolCallResult: agentcontract.ToolCallResult{ObservationID: observationID, ToolInput: json.RawMessage(toolInput)},
 		Action:         "continue",

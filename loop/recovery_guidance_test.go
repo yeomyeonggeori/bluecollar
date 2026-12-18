@@ -31,12 +31,10 @@ func TestAgentTurnRunnerAllowsCorrectedRetryAfterSafeFailure(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "send dm",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "send dm",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected retry recovery: %v", errorValue)

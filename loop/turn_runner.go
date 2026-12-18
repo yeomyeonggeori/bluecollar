@@ -167,7 +167,6 @@ func normalizeTurnOptions(options TurnOptions) TurnOptions {
 func requestReducedToCallableTools(request AgentTurnRequest) AgentTurnRequest {
 	request.OutcomeContract = contractReducedToCallableTools(request.ToolSet, request.OutcomeContract)
 	request.ActiveGoal.OutcomeContract = contractReducedToCallableTools(request.ToolSet, request.ActiveGoal.OutcomeContract)
-	request.RequiredEvidenceTools = callableToolNames(request.ToolSet, request.RequiredEvidenceTools)
 	return request
 }
 

@@ -1,152 +1,39 @@
 package loop
 
 import (
-	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func TestSelectedRequiredAttachmentSuffixesStayAdvisoryForSlides(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:         []SkillInstruction{{Name: "presentation"}},
-		SkillDecisions: []SkillSelectionDecision{{Name: "presentation", Status: "selected"}},
-	}
-
-	suffixes := selectedRequiredAttachmentSuffixes(instructionBundle, "Hermes Agent make a six-slide pros and cons deck, html is enough")
-
-	if len(suffixes) != 0 {
-		t.Fatalf("expected no hard suffix contract, got %+v", suffixes)
-	}
-}
-
-func TestSelectedEvidenceHintsComeFromSelectedSkills(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "office"}, {Name: "calendar"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "office", Status: "selected"}},
-		RequiredEvidenceTools: []string{"write", "bash", "file_deliver"},
-	}
-
-	toolNames := selectedEvidenceHintTools(instructionBundle)
-
-	if len(toolNames) != 3 || toolNames[0] != "write" || toolNames[1] != "bash" || toolNames[2] != "file_deliver" {
-		t.Fatalf("expected selected skill evidence tools, got %+v", toolNames)
-	}
-}
-
-func TestOutcomeContractDerivesScheduleEvidenceFromSkillHint(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "task_add", Namespace: "task", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-		{Name: "schedule_create", Namespace: "schedule", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-	})
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "send this message tomorrow at 3pm",
-			ToolSet: toolSet,
-		},
-		IntakeDecision{
-			Classification: IntakeClassificationBoundedTask,
-			TaskShape:      TaskShapeScheduledTask,
-		},
-		InstructionBundle{RequiredEvidenceTools: []string{"schedule_create"}},
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if !stringSliceContains(contract.RequiredEvidenceTools, "schedule_create") {
-		t.Fatalf("expected schedule_create required evidence, got %+v", contract.RequiredEvidenceTools)
-	}
-	if stringSliceContains(contract.RequiredEvidenceTools, "task_add") {
-		t.Fatalf("expected the skill-contract hint not to add fallback evidence, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestAttachmentOutcomeTreatsWorkspaceFileWriteAsIntermediate(t *testing.T) {
-	fileWrite := testToolDescriptor(toolcontract.WriteToolName)
-	fileWrite.SideEffectClass = toolcontract.ToolSideEffectWorkspaceWrite
-	fileWrite.Completion = toolcontract.ToolCompletion{Mode: toolcontract.ToolCompletionObservation}
-	fileWrite.OutputSchema = json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)
-	fileWrite.ResultContract.Schema = fileWrite.OutputSchema
-	fileWrite.ResultContract.Effects = []toolcontract.ResourceEffectContract{{
-		ObjectType:     "file",
-		Effect:         "created",
-		ResultField:    "path",
-		EffectIdentity: "path",
-	}}
-	fileDeliver := testToolDescriptor(toolcontract.FileDeliverToolName)
-	fileDeliver.SideEffectClass = toolcontract.ToolSideEffectExternalWrite
-	fileDeliver.Completion = toolcontract.ToolCompletion{Mode: toolcontract.ToolCompletionObservation}
-	fileDeliver.InputIntentSchema = json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
-	fileDeliver.OutputSchema = json.RawMessage(`{"type":"object","properties":{"deliveredPaths":{"type":"array","items":{"type":"string"}}},"required":["deliveredPaths"],"additionalProperties":false}`)
-	fileDeliver.ResultContract.Schema = fileDeliver.OutputSchema
-	fileDeliver.ResultContract.Effects = []toolcontract.ResourceEffectContract{{
-		ObjectType:     "file",
-		Effect:         "attached",
-		ResultField:    "deliveredPaths",
-		EffectIdentity: "path",
-	}}
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{fileWrite, fileDeliver})
-	if !toolProducesIntermediateAttachmentSource(toolSet, toolcontract.WriteToolName) {
-		t.Fatal("expected write descriptor to represent an intermediate attachment source")
-	}
-
-	contract := outcomeContractForRequest(
-		AgentRequest{ToolSet: toolSet},
-		IntakeDecision{
-			Classification:         IntakeClassificationBoundedTask,
-			TaskShape:              TaskShapeMaintenanceTask,
-			RequestedOutputFormats: []string{"docx"},
-		},
-		InstructionBundle{},
-		ExecutionPlan{},
-		false,
-		[]string{".docx"},
-	)
-	if !reflect.DeepEqual(contract.RequiredEvidenceTools, []string{toolcontract.FileDeliverToolName}) {
-		t.Fatalf("expected delivery-only attachment evidence, got %v", contract.RequiredEvidenceTools)
-	}
-}
-
 func TestOutcomeContractPreservesActiveGoalEvidence(t *testing.T) {
 	contract := outcomeContractForRequest(
 		AgentRequest{ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"task_delete"},
+			ExpectedResults: []ExpectedResult{{
+				ID:              "deleted-task",
+				Type:            ExpectedResultTypeMessage,
+				Description:     "the task is deleted",
+				Required:        true,
+				AcceptanceHints: []string{"task_delete"},
+			}},
 		}}},
 		IntakeDecision{
 			Classification: IntakeClassificationBoundedTask,
+			ExpectedResults: []ExpectedResult{{
+				ID:              "deleted-file",
+				Type:            ExpectedResultTypeMessage,
+				Description:     "the file is deleted",
+				Required:        true,
+				AcceptanceHints: []string{"file_delete"},
+			}},
 		},
-		InstructionBundle{},
-		ExecutionPlan{},
 		false,
 		nil,
 	)
 
-	if !stringSliceContains(contract.RequiredEvidenceTools, "task_delete") || stringSliceContains(contract.RequiredEvidenceTools, "file_delete") {
-		t.Fatalf("expected active goal evidence to remain authoritative, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractDoesNotFallbackToScheduleCreateForScheduledTaskShape(t *testing.T) {
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "send this message tomorrow at 3pm",
-			ToolSet: newTestToolSet([]string{"schedule_create"}),
-		},
-		IntakeDecision{
-			Classification: IntakeClassificationBoundedTask,
-			TaskShape:      TaskShapeScheduledTask,
-		},
-		InstructionBundle{},
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if stringSliceContains(contract.RequiredEvidenceTools, "schedule_create") {
-		t.Fatalf("expected scheduled task shape not to create fallback evidence, got %+v", contract.RequiredEvidenceTools)
+	if len(contract.ExpectedResults) != 1 || contract.ExpectedResults[0].ID != "deleted-task" {
+		t.Fatalf("expected active goal expected results to remain authoritative, got %+v", contract.ExpectedResults)
 	}
 }
 
@@ -154,8 +41,6 @@ func TestOutcomeContractCreatesExpectedResultsForRequestedFile(t *testing.T) {
 	contract := outcomeContractForRequest(
 		AgentRequest{Prompt: "pptx make the file"},
 		IntakeDecision{Classification: IntakeClassificationBoundedTask, RequestedOutputFormats: []string{".pptx"}},
-		InstructionBundle{},
-		ExecutionPlan{},
 		false,
 		[]string{".pptx"},
 	)
@@ -177,9 +62,6 @@ func TestResolvedInputDischargesAskInputContract(t *testing.T) {
 		},
 	}
 	contract := OutcomeContract{
-		RequiredEvidenceTools: []string{toolcontract.AskInputToolName, "task_update"},
-		RequiredEvidenceAnyOf: [][]string{{toolcontract.AskInputToolName, "task_update"}},
-		SelectedEvidenceHints: []string{toolcontract.AskInputToolName},
 		ExpectedResults: []ExpectedResult{{
 			ID:              "choice",
 			Type:            ExpectedResultTypeMessage,
@@ -197,23 +79,15 @@ func TestResolvedInputDischargesAskInputContract(t *testing.T) {
 
 	resolvedContract := dischargeResolvedInputContract(request, TurnDecision{Route: TurnRouteContinueTask}, contract)
 
-	if stringSliceContains(resolvedContract.RequiredEvidenceTools, toolcontract.AskInputToolName) ||
-		stringSliceContains(resolvedContract.SelectedEvidenceHints, toolcontract.AskInputToolName) {
-		t.Fatalf("expected resolved ask_input requirements to be discharged, got %+v", resolvedContract)
-	}
 	if len(resolvedContract.ExpectedResults) != 1 ||
 		len(resolvedContract.ExpectedResults[0].AcceptanceHints) != 1 ||
 		resolvedContract.ExpectedResults[0].AcceptanceHints[0] != "task_update" {
 		t.Fatalf("expected mixed expected result to retain its remaining hint, got %+v", resolvedContract.ExpectedResults)
 	}
-	if len(resolvedContract.RequiredEvidenceAnyOf) != 1 || !stringSliceContains(resolvedContract.RequiredEvidenceAnyOf[0], "task_update") {
-		t.Fatalf("expected unrelated evidence alternative to remain, got %+v", resolvedContract.RequiredEvidenceAnyOf)
-	}
 }
 
 func TestUnresolvedInputKeepsAskInputContract(t *testing.T) {
 	contract := OutcomeContract{
-		RequiredEvidenceTools: []string{toolcontract.AskInputToolName},
 		ExpectedResults: []ExpectedResult{{
 			ID:              "choice",
 			Type:            ExpectedResultTypeMessage,
@@ -232,39 +106,19 @@ func TestUnresolvedInputKeepsAskInputContract(t *testing.T) {
 
 	for _, turnDecision := range []TurnDecision{{Route: TurnRouteStartTask}, {Route: TurnRouteAnswerQuestion}} {
 		unresolvedContract := dischargeResolvedInputContract(request, turnDecision, contract)
-		if !stringSliceContains(unresolvedContract.RequiredEvidenceTools, toolcontract.AskInputToolName) || len(unresolvedContract.ExpectedResults) != 1 {
+		if !expectedResultsKeepAcceptanceHint(unresolvedContract.ExpectedResults, toolcontract.AskInputToolName) {
 			t.Fatalf("expected route %s to preserve ask_input contract, got %+v", turnDecision.Route, unresolvedContract)
 		}
 	}
 	request.ExistingTaskRunID = "task-2"
 	mismatchedContract := dischargeResolvedInputContract(request, TurnDecision{Route: TurnRouteContinueTask}, contract)
-	if !stringSliceContains(mismatchedContract.RequiredEvidenceTools, toolcontract.AskInputToolName) {
+	if !expectedResultsKeepAcceptanceHint(mismatchedContract.ExpectedResults, toolcontract.AskInputToolName) {
 		t.Fatal("expected another task's continuation not to discharge ask_input")
 	}
 }
 
-func TestOutcomeContractDoesNotTreatReplyInstructionAsExternalSend(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "direct-message"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		RequiredEvidenceTools: []string{"message_send"},
-	}
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "message_send", Namespace: "message", SideEffectClass: toolcontract.ToolSideEffectExternalSend},
-	})
-
-	contract := outcomeContractForRequest(
-		AgentRequest{Prompt: "summarize this week's tasks and just give me the summary", ToolSet: toolSet},
-		IntakeDecision{Classification: IntakeClassificationBoundedTask},
-		instructionBundle,
-		ExecutionPlan{},
-		true,
-		nil,
-	)
-
-	if stringSliceContains(contract.RequiredEvidenceTools, "message_send") {
-		t.Fatalf("expected reply instruction not to require external send evidence, got %+v", contract.RequiredEvidenceTools)
-	}
+func expectedResultsKeepAcceptanceHint(results []ExpectedResult, acceptanceHint string) bool {
+	return len(results) == 1 && stringSliceContains(results[0].AcceptanceHints, acceptanceHint)
 }
 
 func expectedResultsContain(results []ExpectedResult, resultType string, descriptionFragment string) bool {
@@ -274,324 +128,6 @@ func expectedResultsContain(results []ExpectedResult, resultType string, descrip
 		}
 	}
 	return false
-}
-
-func TestOutcomeContractIgnoresSelectedDirectMessageForNonSendGoal(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "direct-message"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		RequiredEvidenceTools: []string{"message_send"},
-	}
-	intakeDecision := IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeResearchTask}
-
-	contract := outcomeContractForRequest(AgentRequest{Prompt: "https://example.com use it to write the business plan"}, intakeDecision, instructionBundle, ExecutionPlan{}, false, nil)
-
-	if len(contract.RequiredEvidenceTools) != 0 {
-		t.Fatalf("expected no DM hard gate for non-send goal, got %+v", contract.RequiredEvidenceTools)
-	}
-	if len(contract.SelectedEvidenceHints) != 1 || contract.SelectedEvidenceHints[0] != "message_send" {
-		t.Fatalf("expected selected evidence hint to be retained, got %+v", contract.SelectedEvidenceHints)
-	}
-}
-
-func TestOutcomeContractDoesNotPromoteDirectMessageHintForAttachmentFollowUp(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "direct-message"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		RequiredEvidenceTools: []string{"message_send"},
-	}
-	request := AgentRequest{
-		Prompt: "let's try again",
-		VisibleContext: VisibleContext{
-			Materials: []VisibleContextMaterial{{
-				MaterialID:  "mattermost:file-1",
-				Path:        "home/inbox/mattermost/direct/post/kim-intern-automation.html",
-				ContentType: "text/html",
-			}},
-		},
-		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			SelectedEvidenceHints: []string{"message_send"},
-		}},
-	}
-
-	contract := outcomeContractForRequest(request, IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}, instructionBundle, ExecutionPlan{}, false, nil)
-
-	if stringSliceContains(contract.RequiredEvidenceTools, "message_send") {
-		t.Fatalf("expected attachment follow-up not to require DM send evidence, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractIgnoresMailKeywordForArtifactAttachmentGoal(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "direct-message"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		RequiredEvidenceTools: []string{"message_send"},
-	}
-	intakeDecision := IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeResearchTask}
-
-	contract := outcomeContractForRequest(
-		AgentRequest{Prompt: "attach a five-slide PPTX introducing the mail, calendar, and browser control features"},
-		intakeDecision,
-		instructionBundle,
-		ExecutionPlan{},
-		false,
-		[]string{".pptx"},
-	)
-
-	if stringSliceContains(contract.RequiredEvidenceTools, "message_send") {
-		t.Fatalf("expected artifact attachment request not to require DM send evidence, got %+v", contract.RequiredEvidenceTools)
-	}
-	if !stringSliceContains(contract.RequiredEvidenceTools, "file_deliver") {
-		t.Fatalf("expected artifact attachment request to require file_deliver, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractRequiresSendEvidenceForExternalSendPlan(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "direct-message"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		RequiredEvidenceTools: []string{"message_send"},
-	}
-	intakeDecision := IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}
-
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{{
-		Name:            "message_send",
-		Namespace:       "message",
-		SideEffectClass: toolcontract.ToolSideEffectExternalSend,
-	}})
-	contract := outcomeContractForRequest(AgentRequest{Prompt: "send Dana a DM saying test", ToolSet: toolSet}, intakeDecision, instructionBundle, ExecutionPlan{ExternalSend: true, ThirdPartyExternalSend: true}, true, nil)
-
-	if len(contract.RequiredEvidenceTools) != 1 || contract.RequiredEvidenceTools[0] != "message_send" {
-		t.Fatalf("expected send hard gate for external send goal, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractIgnoresIntakeSendEvidenceForCurrentConversationReply(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{{
-		Name:            "message_send",
-		Namespace:       "message",
-		SideEffectClass: toolcontract.ToolSideEffectExternalSend,
-	}})
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "hi, answer with a short greeting.",
-			ToolSet: toolSet,
-		},
-		IntakeDecision{
-			Classification: IntakeClassificationBoundedTask,
-			TaskShape:      TaskShapeMaintenanceTask,
-		},
-		InstructionBundle{},
-		ExecutionPlan{},
-		true,
-		nil,
-	)
-
-	if stringSliceContains(contract.RequiredEvidenceTools, "message_send") {
-		t.Fatalf("expected current-conversation reply not to require message_send, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractKeepsSendEvidenceForExternalSendContinuation(t *testing.T) {
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt: "do it",
-			ActiveGoal: ActiveGoal{
-				OriginalInstruction: "send Dana a DM saying test",
-				OutcomeContract: OutcomeContract{
-					RequiredEvidenceTools: []string{"message_send"},
-				},
-			},
-		},
-		IntakeDecision{Classification: IntakeClassificationBoundedTask},
-		InstructionBundle{},
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if !stringSliceContains(contract.RequiredEvidenceTools, "message_send") {
-		t.Fatalf("expected external send continuation to keep message_send, got %+v", contract.RequiredEvidenceTools)
-	}
-}
-
-func TestOutcomeContractDoesNotDeriveEvidenceFromPromptAndAvailableTools(t *testing.T) {
-	tests := []struct {
-		name      string
-		prompt    string
-		toolNames []string
-	}{
-		{
-			name:      "flow task",
-			prompt:    "register the task",
-			toolNames: []string{"task_add"},
-		},
-		{
-			name:      "external send",
-			prompt:    "send Dana a DM saying test",
-			toolNames: []string{"message_send"},
-		},
-	}
-
-	for _, test := range tests {
-		contract := outcomeContractForRequest(
-			AgentRequest{
-				Prompt:  test.prompt,
-				ToolSet: testToolSet(test.toolNames),
-			},
-			IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask},
-			InstructionBundle{},
-			ExecutionPlan{},
-			false,
-			nil,
-		)
-		if len(contract.RequiredEvidenceTools) != 0 {
-			t.Fatalf("expected %s prompt and available tools not to derive evidence, got %+v", test.name, contract.RequiredEvidenceTools)
-		}
-	}
-}
-
-func TestOutcomeContractDemotesIntakeInitialToolsToEvidenceHints(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "memory_remember", Namespace: "memory", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-	})
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "remember what was said in this conversation",
-			ToolSet: toolSet,
-		},
-		IntakeDecision{
-			Classification:   IntakeClassificationBoundedTask,
-			TaskShape:        TaskShapeMaintenanceTask,
-			InitialToolNames: []string{"memory_remember"},
-		},
-		InstructionBundle{},
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if len(contract.RequiredEvidenceTools) != 0 {
-		t.Fatalf("expected intake initial tools not to become required evidence, got %+v", contract.RequiredEvidenceTools)
-	}
-	if len(contract.RequiredEvidenceAnyOf) != 0 {
-		t.Fatalf("expected intake initial tools not to become required any-of evidence, got %+v", contract.RequiredEvidenceAnyOf)
-	}
-	if !stringSliceContains(contract.SelectedEvidenceHints, "memory_remember") {
-		t.Fatalf("expected intake initial tools to be recorded as evidence hints, got %+v", contract.SelectedEvidenceHints)
-	}
-}
-
-func TestAPlannedExternalSendKeepsTheToolItWasPlannedWith(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "message_send", Namespace: "message", SideEffectClass: toolcontract.ToolSideEffectExternalSend},
-	})
-	testCases := []struct {
-		name                    string
-		executionPlan           ExecutionPlan
-		expectsRequiredEvidence bool
-	}{
-		{
-			name:                    "a plan that declares an external send",
-			executionPlan:           ExecutionPlan{ExternalSend: true},
-			expectsRequiredEvidence: true,
-		},
-		{
-			name:                    "a plan that declares no external send",
-			executionPlan:           ExecutionPlan{},
-			expectsRequiredEvidence: false,
-		},
-	}
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			contract := outcomeContractForRequest(
-				AgentRequest{
-					Prompt:  "send 이샘플 a message about tomorrow",
-					ToolSet: toolSet,
-				},
-				IntakeDecision{
-					Classification:   IntakeClassificationBoundedTask,
-					TaskShape:        TaskShapeMaintenanceTask,
-					InitialToolNames: []string{"message_send"},
-				},
-				InstructionBundle{},
-				testCase.executionPlan,
-				true,
-				nil,
-			)
-
-			isRequiredEvidence := stringSliceContains(contract.RequiredEvidenceTools, "message_send")
-			if isRequiredEvidence != testCase.expectsRequiredEvidence {
-				t.Fatalf("expected message_send required evidence %t, got %+v", testCase.expectsRequiredEvidence, contract.RequiredEvidenceTools)
-			}
-		})
-	}
-}
-
-func TestALikelyToolTheWorkNeverCalledDoesNotHoldAFinishedTaskOpen(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "message_search", Namespace: "message", SideEffectClass: toolcontract.ToolSideEffectRead},
-		{Name: "task_update", Namespace: "task", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-	})
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "어제 올린 공지 상태 정리해줘",
-			ToolSet: toolSet,
-		},
-		IntakeDecision{
-			Classification:   IntakeClassificationBoundedTask,
-			TaskShape:        TaskShapeMaintenanceTask,
-			InitialToolNames: []string{"message_search", "task_update"},
-		},
-		InstructionBundle{},
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if len(contract.RequiredEvidenceTools) != 0 {
-		t.Fatalf("expected a merely likely tool to prove nothing about the outcome, got %+v", contract.RequiredEvidenceTools)
-	}
-	if !stringSliceContains(contract.SelectedEvidenceHints, "message_search") {
-		t.Fatalf("expected the likely tool to stay a hint, got %+v", contract.SelectedEvidenceHints)
-	}
-}
-
-func TestOutcomeContractDerivesSideEffectEvidenceAnyOfGroupForMaintenanceTask(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{
-		{Name: "task_add", Namespace: "task", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-		{Name: "task_list", Namespace: "task", SideEffectClass: toolcontract.ToolSideEffectRead},
-		{Name: "task_update", Namespace: "task", SideEffectClass: toolcontract.ToolSideEffectStateChange},
-	})
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "internkim-flow"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
-		RequiredEvidenceTools: []string{"task_add", "task_list", "task_update"},
-	}
-	contract := outcomeContractForRequest(
-		AgentRequest{
-			Prompt:  "register one new task",
-			ToolSet: toolSet,
-		},
-		IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask},
-		instructionBundle,
-		ExecutionPlan{},
-		false,
-		nil,
-	)
-
-	if len(contract.RequiredEvidenceTools) != 0 {
-		t.Fatalf("expected no AND-required evidence from the working set derivation, got %+v", contract.RequiredEvidenceTools)
-	}
-	if len(contract.RequiredEvidenceAnyOf) != 1 {
-		t.Fatalf("expected exactly one derived any-of group, got %+v", contract.RequiredEvidenceAnyOf)
-	}
-	if !stringSliceContains(contract.RequiredEvidenceAnyOf[0], "task_add") || !stringSliceContains(contract.RequiredEvidenceAnyOf[0], "task_update") {
-		t.Fatalf("expected the side-effect working set tools in the derived group, got %+v", contract.RequiredEvidenceAnyOf[0])
-	}
-	if !stringSliceContains(contract.RequiredEvidenceAnyOf[0], "task_list") {
-		t.Fatalf("expected the read tool to stay satisfiable so verification asks can finish on read evidence, got %+v", contract.RequiredEvidenceAnyOf[0])
-	}
 }
 
 func TestAgentTurnToolSetExposesPinnedNonKernelTools(t *testing.T) {
@@ -613,26 +149,21 @@ func TestAgentTurnToolSetExposesPinnedNonKernelTools(t *testing.T) {
 	}
 }
 
-func TestOutcomeContractRequiresActiveGoalRequiredEvidenceForContinuation(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills:                []SkillInstruction{{Name: "office"}},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "office", Status: "selected"}},
-		RequiredEvidenceTools: []string{"bash", "file_deliver"},
-	}
+func TestOutcomeContractKeepsActiveGoalFileRequirementForContinuation(t *testing.T) {
 	request := AgentRequest{
 		Prompt: "try again, it should work",
 		ActiveGoal: ActiveGoal{OriginalInstruction: "make the quarterly report as a docx", OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"file_deliver"},
-			SelectedEvidenceHints: []string{"bash", "file_deliver"},
+			RequiredAttachmentSuffixes: []string{".docx"},
 		}},
 	}
 
-	contract := outcomeContractForRequest(request, IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}, instructionBundle, ExecutionPlan{}, false, nil)
+	contract := outcomeContractForRequest(request, IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}, false, nil)
 
-	for _, toolName := range []string{"file_deliver"} {
-		if !stringSliceContains(contract.RequiredEvidenceTools, toolName) {
-			t.Fatalf("expected an active continuation to require %s evidence, got %+v", toolName, contract.RequiredEvidenceTools)
-		}
+	if !stringSliceContains(contract.RequiredAttachmentSuffixes, ".docx") || contract.ArtifactRequirement != ArtifactRequirementRequired {
+		t.Fatalf("expected an active continuation to keep its required docx attachment, got %+v", contract)
+	}
+	if !stringSliceContains(fileDeliveryToolNamesFor(contract), toolcontract.FileDeliverToolName) {
+		t.Fatalf("expected an active continuation to expose file delivery, got %+v", fileDeliveryToolNamesFor(contract))
 	}
 }
 
@@ -640,15 +171,20 @@ func TestOutcomeContractPreservesGoalDuringApprovalContinuation(t *testing.T) {
 	request := AgentRequest{
 		Prompt: "check",
 		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"task_delete"},
-			SelectedEvidenceHints: []string{"task_delete"},
+			ExpectedResults: []ExpectedResult{{
+				ID:              "deleted-task",
+				Type:            ExpectedResultTypeMessage,
+				Description:     "the task is deleted",
+				Required:        true,
+				AcceptanceHints: []string{"task_delete"},
+			}},
 		}},
 	}
 
-	contract := outcomeContractForRequest(request, IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}, InstructionBundle{}, ExecutionPlan{}, false, nil)
+	contract := outcomeContractForRequest(request, IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeMaintenanceTask}, false, nil)
 
-	if !stringSliceContains(contract.RequiredEvidenceTools, "task_delete") {
-		t.Fatalf("expected task_delete evidence to remain, got %+v", contract)
+	if len(contract.ExpectedResults) != 1 || !stringSliceContains(contract.ExpectedResults[0].AcceptanceHints, "task_delete") {
+		t.Fatalf("expected task_delete expected result to remain, got %+v", contract)
 	}
 }
 
@@ -664,17 +200,10 @@ func TestAgentTurnToolSetExposesSendToolForActiveSendContinuation(t *testing.T) 
 	request := AgentRequest{
 		Prompt:          "do it again",
 		PinnedToolNames: []string{"message_send"},
-		ActiveGoal: ActiveGoal{
-			OriginalInstruction: "send Dana a DM saying test",
-			OutcomeContract: OutcomeContract{
-				RequiredEvidenceTools: []string{"message_send"},
-				SelectedEvidenceHints: []string{"message_send"},
-			},
-		},
+		ActiveGoal:      ActiveGoal{OriginalInstruction: "send Dana a DM saying test"},
 	}
-	contract := OutcomeContract{RequiredEvidenceTools: []string{"message_send"}, SelectedEvidenceHints: []string{"message_send"}}
 
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, contract)
+	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, OutcomeContract{})
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected pinned send tool to remain available for continuation, got %+v", filteredToolSet.ListToolNames())
@@ -700,31 +229,15 @@ func TestAgentTurnToolSetHidesUnrequestedSendToolForAttachmentFollowUp(t *testin
 				ContentType: "text/html",
 			}},
 		},
-		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			SelectedEvidenceHints: []string{"message_send"},
-		}},
 	}
-	contract := OutcomeContract{SelectedEvidenceHints: []string{"message_send"}}
 
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, contract)
+	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, OutcomeContract{})
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected selected direct send tool to remain available, got %+v", filteredToolSet.ListToolNames())
 	}
 	if !filteredToolSet.IsAllowed("file_preview") {
 		t.Fatalf("expected attachment preview to remain available, got %+v", filteredToolSet.ListToolNames())
-	}
-}
-
-func TestConfirmationHintsIgnoreUnrelatedSelectedSkillEvidence(t *testing.T) {
-	hints := confirmationEvidenceHintsForRequest(
-		AgentRequest{Prompt: "https://example.com use it to write the business plan"},
-		IntakeDecision{Classification: IntakeClassificationBoundedTask, TaskShape: TaskShapeResearchTask},
-		[]string{"task_add", "message_send"},
-	)
-
-	if len(hints) != 0 {
-		t.Fatalf("expected unrelated skill evidence not to force confirmation planning, got %+v", hints)
 	}
 }
 

@@ -39,7 +39,7 @@ func evidenceToolIsReadOnly(toolSet *toolcontract.ToolSet, toolName string) bool
 	}
 }
 
-func requiredEvidenceToolNeedsSuccessfulSideEffect(toolSet *toolcontract.ToolSet, toolName string) bool {
+func toolChangesSomethingWhenItSucceeds(toolSet *toolcontract.ToolSet, toolName string) bool {
 	if toolSet == nil {
 		return false
 	}

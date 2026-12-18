@@ -121,24 +121,12 @@ func (check changeCheck) unwrittenFieldOf(wanted string) string {
 	return check.UnwrittenFields[changeQuestionKey(index)]
 }
 
-func outcomeContractHasSideEffectEvidence(toolSet *toolcontract.ToolSet, contract OutcomeContract) bool {
-	if requiredEvidenceIncludesSideEffect(toolSet, contract.RequiredEvidenceTools) {
-		return true
-	}
-	for _, toolNames := range contract.RequiredEvidenceAnyOf {
-		if requiredEvidenceIncludesSideEffect(toolSet, toolNames) {
-			return true
-		}
-	}
-	return false
-}
-
 func isSideEffectObservation(toolSet *toolcontract.ToolSet, observation turnObservation) bool {
 	toolName := strings.TrimSpace(observation.Tool)
 	if toolName == "" || observation.Failed() {
 		return false
 	}
-	return toolexposure.IsArtifactDeliveryTool(toolName) || requiredEvidenceToolNeedsSuccessfulSideEffect(toolSet, toolName)
+	return toolexposure.IsArtifactDeliveryTool(toolName) || toolChangesSomethingWhenItSucceeds(toolSet, toolName)
 }
 
 func truncateForLedger(value string, maxLength int) string {
