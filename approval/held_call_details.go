@@ -2,6 +2,7 @@ package approval
 
 import (
 	"encoding/json"
+	"html"
 	"slices"
 	"strings"
 
@@ -13,9 +14,10 @@ const (
 	resolvedTargetAddressDetail  = "resolvedTargetAddress"
 	resolvedTargetStartsAtDetail = "resolvedTargetStartsAt"
 	targetPreviewDetail          = "targetPreview"
+	targetFactsDetail            = "targetFacts"
 )
 
-var targetDetailNames = []string{resolvedTargetDetail, resolvedTargetAddressDetail, resolvedTargetStartsAtDetail, targetPreviewDetail}
+var targetDetailNames = []string{resolvedTargetDetail, resolvedTargetAddressDetail, resolvedTargetStartsAtDetail, targetPreviewDetail, targetFactsDetail}
 
 func quotedDetail(facts holdrecord.QuestionFacts) (string, string) {
 	if isHandoff(facts) {
@@ -50,6 +52,42 @@ func quotation(facts holdrecord.QuestionFacts) string {
 		lines = append(lines, "> "+line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func foldableDetail(facts holdrecord.QuestionFacts) string {
+	if isHandoff(facts) || !facts.Target.IsResolved() {
+		return ""
+	}
+	return strings.TrimSpace(facts.Target.Detail)
+}
+
+func foldedDetail(facts holdrecord.QuestionFacts, label string) string {
+	detail := foldableDetail(facts)
+	if detail == "" {
+		return ""
+	}
+	fence := fenceLongerThanAnyIn(detail)
+	return foldOpening(label) + "\n\n" + fence + "\n" + detail + "\n" + fence + "\n\n</details>"
+}
+
+func foldOpening(label string) string {
+	if label == "" {
+		return "<details>"
+	}
+	return "<details>\n<summary>" + html.EscapeString(label) + "</summary>"
+}
+
+func fenceLongerThanAnyIn(text string) string {
+	longestRun, run := 0, 0
+	for _, character := range text {
+		if character != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longestRun = max(longestRun, run)
+	}
+	return strings.Repeat("`", max(3, longestRun+1))
 }
 
 func detailsForTheQuestion(facts holdrecord.QuestionFacts) map[string]json.RawMessage {

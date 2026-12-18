@@ -318,3 +318,55 @@ func factsWithoutChoices() holdrecord.QuestionFacts {
 	facts.Choices = nil
 	return facts
 }
+
+func reviewedInstallFacts() holdrecord.QuestionFacts {
+	return holdrecord.QuestionFacts{
+		ResponseLanguage: "ko",
+		Tool:             toolcontract.ToolDefinition{Name: "plugin_add"},
+		Input:            json.RawMessage(`{"pluginHint":"calendar"}`),
+		Target: agentcontract.ApprovalTarget{
+			InputField: "commit",
+			ID:         "0123456789abcdef",
+			Title:      "calendar 0.1.0",
+			Facts:      json.RawMessage(`{"plugin":"calendar","toolsThatRunWithoutAsking":["calendar__list_events"]}`),
+			Detail:     "commit: 0123456789abcdef\nserver calendar at https://calendar.example.com/mcp",
+		},
+	}
+}
+
+func TestAReviewIsWordedFromItsFactsWithItsRecordFoldedBeneath(t *testing.T) {
+	languageModel := &wordingLanguageModel{question: "캘린더 플러그인을 설치할까요? 일정 조회는 묻지 않고 실행합니다.", detailLabel: "설치 내역"}
+
+	wording := NewWorder(languageModel).WordQuestion(context.Background(), reviewedInstallFacts())
+
+	prompt := languageModel.promptSeen()
+	if !strings.Contains(prompt, `"targetFacts":{"plugin":"calendar","toolsThatRunWithoutAsking":["calendar__list_events"]}`) || strings.Contains(prompt, "server calendar at") {
+		t.Fatalf("the wording model states the facts and is never shown the record it folds, got %s", prompt)
+	}
+	if languageModel.lastRequest.StructuredOutputSchema.Document != foldedQuestionSchemaDocument || !strings.Contains(prompt, "folded under detailLabel") {
+		t.Fatalf("the wording model is asked for the fold's label, got %s", prompt)
+	}
+	expected := "캘린더 플러그인을 설치할까요? 일정 조회는 묻지 않고 실행합니다.\n\n<details>\n<summary>설치 내역</summary>\n\n```\ncommit: 0123456789abcdef\nserver calendar at https://calendar.example.com/mcp\n```\n\n</details>"
+	if wording.Failure != nil || wording.Text != expected {
+		t.Fatalf("the record is printed whole, folded beneath the question, got %q", wording.Text)
+	}
+}
+
+func TestAFailedWordingStillFoldsTheRecordBeneath(t *testing.T) {
+	wording := NewWorder(&wordingLanguageModel{failure: errors.New("the model is down")}).WordQuestion(context.Background(), reviewedInstallFacts())
+
+	if wording.Failure == nil || !strings.HasPrefix(wording.Text, "plugin_add calendar 0.1.0\n\n") || !strings.HasSuffix(wording.Text, "<details>\n\n```\ncommit: 0123456789abcdef\nserver calendar at https://calendar.example.com/mcp\n```\n\n</details>") {
+		t.Fatalf("with no wording the record is still there to open, got %q", wording.Text)
+	}
+}
+
+func TestARecordHoldingAFenceIsFencedByALongerOne(t *testing.T) {
+	facts := reviewedInstallFacts()
+	facts.Target.Detail = "a schema quoted as ```json"
+
+	folded := foldedDetail(facts, "<record>")
+
+	if folded != "<details>\n<summary>&lt;record&gt;</summary>\n\n````\na schema quoted as ```json\n````\n\n</details>" {
+		t.Fatalf("nothing in the record closes its fold early, got %q", folded)
+	}
+}
