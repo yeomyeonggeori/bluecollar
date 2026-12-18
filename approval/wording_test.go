@@ -167,7 +167,7 @@ func TestWithNothingQuotedTheSentenceAloneIsTheQuestion(t *testing.T) {
 
 	wording := NewWorder(languageModel).WordQuestion(context.Background(), facts)
 
-	if languageModel.lastRequest.StructuredOutputSchema.Document != questionSchemaDocument || strings.Contains(languageModel.promptSeen(), "quotation") {
+	if languageModel.lastRequest.StructuredOutputSchema.Document != `{"type":"object","properties":{"question":{"type":"string"}},"required":["question"],"additionalProperties":false}` || strings.Contains(languageModel.promptSeen(), "quotation") {
 		t.Fatalf("with nothing quoted the model is asked for the sentence alone, got %s", languageModel.promptSeen())
 	}
 	if wording.Failure != nil || wording.Text != "Create the link?" {
@@ -335,7 +335,7 @@ func reviewedInstallFacts() holdrecord.QuestionFacts {
 }
 
 func TestAReviewIsWordedFromItsFactsWithItsRecordFoldedBeneath(t *testing.T) {
-	languageModel := &wordingLanguageModel{question: "캘린더 플러그인을 설치할까요? 일정 조회는 묻지 않고 실행합니다.", detailLabel: "설치 내역"}
+	languageModel := &wordingLanguageModel{question: "캘린더 플러그인을 설치할까요?", highlights: []string{"일정 조회는 묻지 않고 실행합니다."}, detailLabel: "설치 내역"}
 
 	wording := NewWorder(languageModel).WordQuestion(context.Background(), reviewedInstallFacts())
 
@@ -343,12 +343,52 @@ func TestAReviewIsWordedFromItsFactsWithItsRecordFoldedBeneath(t *testing.T) {
 	if !strings.Contains(prompt, `"targetFacts":{"plugin":"calendar","toolsThatRunWithoutAsking":["calendar__list_events"]}`) || strings.Contains(prompt, "server calendar at") {
 		t.Fatalf("the wording model states the facts and is never shown the record it folds, got %s", prompt)
 	}
-	if languageModel.lastRequest.StructuredOutputSchema.Document != foldedQuestionSchemaDocument || !strings.Contains(prompt, "folded under detailLabel") {
+	if !strings.Contains(languageModel.lastRequest.StructuredOutputSchema.Document, `"detailLabel"`) || !strings.Contains(prompt, "folded under detailLabel") {
 		t.Fatalf("the wording model is asked for the fold's label, got %s", prompt)
 	}
-	expected := "캘린더 플러그인을 설치할까요? 일정 조회는 묻지 않고 실행합니다.\n\n<details>\n<summary>설치 내역</summary>\n\n```\ncommit: 0123456789abcdef\nserver calendar at https://calendar.example.com/mcp\n```\n\n</details>"
+	expected := "캘린더 플러그인을 설치할까요?\n\n- 일정 조회는 묻지 않고 실행합니다.\n\n<details>\n<summary>설치 내역</summary>\n\n```\ncommit: 0123456789abcdef\nserver calendar at https://calendar.example.com/mcp\n```\n\n</details>"
 	if wording.Failure != nil || wording.Text != expected {
-		t.Fatalf("the record is printed whole, folded beneath the question, got %q", wording.Text)
+		t.Fatalf("the record is printed whole, folded beneath the question and its highlights, got %q", wording.Text)
+	}
+}
+
+func TestAQuestionWithFactsIsLaidOutAsAShortQuestionOverHighlightLines(t *testing.T) {
+	languageModel := &wordingLanguageModel{
+		question:    "캘린더 플러그인을 추가할까요?",
+		highlights:  []string{"일정을 보고 만드는 도구 12개를 더합니다.", "일정 조회 3개는 묻지 않고 실행합니다.", " ", "추가한 뒤 Google 계정으로 로그인해야 합니다."},
+		detailLabel: "설치 내역",
+	}
+
+	wording := NewWorder(languageModel).WordQuestion(context.Background(), reviewedInstallFacts())
+
+	prompt := languageModel.promptSeen()
+	if !strings.Contains(prompt, "highlights are at most four short lines") || !strings.Contains(prompt, "add no fact, warning, recommendation or consequence they do not") {
+		t.Fatalf("the wording model is asked to lay the facts out and to invent none, got %s", prompt)
+	}
+	if strings.Contains(prompt, "the question gives their gist") {
+		t.Fatalf("the gist goes in the highlights, never into the question, got %s", prompt)
+	}
+	expectedSchema := `{"type":"object","properties":{"question":{"type":"string"},"highlights":{"type":"array","items":{"type":"string"},"maxItems":4},"detailLabel":{"type":"string"}},"required":["question","highlights","detailLabel"],"additionalProperties":false}`
+	if languageModel.lastRequest.StructuredOutputSchema.Document != expectedSchema {
+		t.Fatalf("the highlights are a field the model fills, got %s", languageModel.lastRequest.StructuredOutputSchema.Document)
+	}
+	expectedOpening := "캘린더 플러그인을 추가할까요?\n\n- 일정을 보고 만드는 도구 12개를 더합니다.\n- 일정 조회 3개는 묻지 않고 실행합니다.\n- 추가한 뒤 Google 계정으로 로그인해야 합니다.\n\n<details>\n"
+	if wording.Failure != nil || !strings.HasPrefix(wording.Text, expectedOpening) {
+		t.Fatalf("the question stands alone on its line with one list line per highlight beneath it, got %q", wording.Text)
+	}
+}
+
+func TestARecordWithoutFactsIsAskedForNoHighlights(t *testing.T) {
+	facts := reviewedInstallFacts()
+	facts.Target.Facts = nil
+	languageModel := &wordingLanguageModel{question: "캘린더 플러그인을 설치할까요?", detailLabel: "설치 내역"}
+
+	NewWorder(languageModel).WordQuestion(context.Background(), facts)
+
+	expectedSchema := `{"type":"object","properties":{"question":{"type":"string"},"detailLabel":{"type":"string"}},"required":["question","detailLabel"],"additionalProperties":false}`
+	prompt := languageModel.promptSeen()
+	if languageModel.lastRequest.StructuredOutputSchema.Document != expectedSchema || strings.Contains(prompt, "highlights") || !strings.Contains(prompt, "the question gives their gist") {
+		t.Fatalf("an approval without facts is asked exactly as before, got %s with %s", languageModel.lastRequest.StructuredOutputSchema.Document, prompt)
 	}
 }
 

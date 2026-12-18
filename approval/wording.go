@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -29,8 +30,16 @@ Do not answer the question, report status, or explain the policy. The question c
 Unless choices are given, write no options, no numbered list and no instructions for how to answer: the conversation shows the requester how to approve or decline.
 When choices are given, the question offers exactly those choices, in the order given, followed by cancelling, as a short numbered list the requester can answer by number. A choice with startsAt runs the action at that moment, written as a local date and time; a choice without startsAt runs it now. Offer no choice that is not given.`
 
-const foldRule = `
-The runtime prints the exact record of this action beneath your question, folded under detailLabel, where the requester can open it; you are not shown it. targetFacts are what that record says, so instead of stating each of their values the question gives their gist in plain words, with counts in place of long lists, and leaves identifiers and exact values to the record. detailLabel is a few words in the response language naming what opening the fold shows.`
+const foldedRecordRule = `
+The runtime prints the exact record of this action beneath your question, folded under detailLabel, where the requester can open it; you are not shown it.`
+
+const factsGistRule = ` targetFacts are what that record says, so instead of stating each of their values the question gives their gist in plain words, with counts in place of long lists, and leaves identifiers and exact values to the record.`
+
+const detailLabelRule = ` detailLabel is a few words in the response language naming what opening the fold shows.`
+
+const highlightsRule = `
+targetFacts describe what the action brings, and the requester reads them laid out: your question, then your highlights printed beneath it as list lines, one per highlight. The question is one short sentence asking whether to do the action, naming it and its target by name, and states nothing from targetFacts beyond that name. highlights are at most four short lines, each one group of targetFacts in plain words in the response language, such as what it adds, what runs without asking, what asks every time, and what has to happen afterwards. Give each group's gist with counts in place of long lists, and no identifiers, field names, addresses or codes. Leave out a group that has nothing to say, and write no list markers.
+Every highlight states only what targetFacts state: add no fact, warning, recommendation or consequence they do not. Which groups you choose, how you word them and in what order are yours to decide.`
 
 const quotationRule = `
 The runtime prints the input quotedBelow names beneath your question as a quotation, exactly as it will be carried out; you are not shown it. Ask in the shape "shall I do this, to whom or where, like this?", pointing at the quotation and never writing its content: for example "박예시님께 이렇게 보낼까요?" or "Shall I run this command?".`
@@ -45,13 +54,12 @@ Do not add anything the step does not state, do not write the link yourself, and
 const questionSchemaName = "approval_question"
 
 type wordedQuestion struct {
-	Question    string `json:"question"`
-	DetailLabel string `json:"detailLabel"`
+	Question    string   `json:"question"`
+	Highlights  []string `json:"highlights"`
+	DetailLabel string   `json:"detailLabel"`
 }
 
-const questionSchemaDocument = `{"type":"object","properties":{"question":{"type":"string"}},"required":["question"],"additionalProperties":false}`
-
-const foldedQuestionSchemaDocument = `{"type":"object","properties":{"question":{"type":"string"},"detailLabel":{"type":"string"}},"required":["question","detailLabel"],"additionalProperties":false}`
+const maximumHighlightCount = 4
 
 type Worder struct {
 	languageModel model.LanguageModelProvider
@@ -66,7 +74,17 @@ func (worder Worder) WordQuestion(ctx context.Context, facts holdrecord.Question
 	if errorValue != nil {
 		return holdrecord.QuestionWording{Text: withDetailsBeneath(rawApprovalSummary(facts), rawCallDetails(facts), foldedDetail(facts, "")), Failure: errorValue}
 	}
-	return holdrecord.QuestionWording{Text: withDetailsBeneath(worded.Question, quotation(facts), foldedDetail(facts, worded.DetailLabel))}
+	return holdrecord.QuestionWording{Text: withDetailsBeneath(worded.Question, highlightLines(worded.Highlights), quotation(facts), foldedDetail(facts, worded.DetailLabel))}
+}
+
+func highlightLines(highlights []string) string {
+	lines := []string{}
+	for _, highlight := range highlights {
+		if trimmedHighlight := strings.TrimSpace(highlight); trimmedHighlight != "" {
+			lines = append(lines, "- "+trimmedHighlight)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func withDetailsBeneath(sentence string, details ...string) string {
@@ -192,17 +210,41 @@ func systemPromptFor(facts holdrecord.QuestionFacts) string {
 	if quotedNameOf(facts) != "" {
 		prompt += quotationRule
 	}
+	if hasTargetFacts(facts) {
+		prompt += highlightsRule
+	}
 	if foldableDetail(facts) != "" {
-		prompt += foldRule
+		prompt += foldRuleFor(facts)
 	}
 	return prompt
 }
 
-func questionSchemaDocumentFor(facts holdrecord.QuestionFacts) string {
-	if foldableDetail(facts) != "" {
-		return foldedQuestionSchemaDocument
+func foldRuleFor(facts holdrecord.QuestionFacts) string {
+	if hasTargetFacts(facts) {
+		return foldedRecordRule + detailLabelRule
 	}
-	return questionSchemaDocument
+	return foldedRecordRule + factsGistRule + detailLabelRule
+}
+
+func questionSchemaDocumentFor(facts holdrecord.QuestionFacts) string {
+	properties := []string{`"question":{"type":"string"}`}
+	required := []string{`"question"`}
+	if hasTargetFacts(facts) {
+		properties = append(properties, fmt.Sprintf(`"highlights":{"type":"array","items":{"type":"string"},"maxItems":%d}`, maximumHighlightCount))
+		required = append(required, `"highlights"`)
+	}
+	if foldableDetail(facts) != "" {
+		properties = append(properties, `"detailLabel":{"type":"string"}`)
+		required = append(required, `"detailLabel"`)
+	}
+	return `{"type":"object","properties":{` + strings.Join(properties, ",") + `},"required":[` + strings.Join(required, ",") + `],"additionalProperties":false}`
+}
+
+func hasTargetFacts(facts holdrecord.QuestionFacts) bool {
+	if isHandoff(facts) || !facts.Target.IsResolved() {
+		return false
+	}
+	return len(facts.Target.Facts) > 0 && json.Valid(facts.Target.Facts)
 }
 
 func isHandoff(facts holdrecord.QuestionFacts) bool {
@@ -218,7 +260,7 @@ func readQuestion(content string) (wordedQuestion, error) {
 	if question == "" {
 		return wordedQuestion{}, errors.New("the model returned an empty approval question")
 	}
-	return wordedQuestion{Question: question, DetailLabel: strings.TrimSpace(answer.DetailLabel)}, nil
+	return wordedQuestion{Question: question, Highlights: answer.Highlights, DetailLabel: strings.TrimSpace(answer.DetailLabel)}, nil
 }
 
 func quotedNameOf(facts holdrecord.QuestionFacts) string {

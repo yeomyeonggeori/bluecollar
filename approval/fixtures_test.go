@@ -124,6 +124,7 @@ func requestFixture(taskRunID string) approvalRequest {
 
 type wordingLanguageModel struct {
 	question    string
+	highlights  []string
 	detailLabel string
 	failure     error
 	lastRequest model.StructuredResponseRequest
@@ -138,8 +139,8 @@ func (languageModel *wordingLanguageModel) GenerateStructuredResponse(_ context.
 	if languageModel.failure != nil {
 		return model.StructuredResponse{}, languageModel.failure
 	}
-	if languageModel.detailLabel != "" {
-		content, errorValue := json.Marshal(map[string]string{"question": languageModel.question, "detailLabel": languageModel.detailLabel})
+	if languageModel.detailLabel != "" || languageModel.highlights != nil {
+		content, errorValue := json.Marshal(wordedQuestion{Question: languageModel.question, Highlights: languageModel.highlights, DetailLabel: languageModel.detailLabel})
 		return model.StructuredResponse{Content: string(content)}, errorValue
 	}
 	content, errorValue := answerAsking(languageModel.question)
