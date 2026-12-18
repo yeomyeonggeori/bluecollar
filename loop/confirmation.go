@@ -16,14 +16,14 @@ type ConfirmationPolicyDecision struct {
 	Reason                string `json:"reason"`
 }
 
-func (agentKernel *AgentKernel) BuildExecutionPlan(responseContext context.Context, request AgentRequest, requiredEvidenceTools []string) (ExecutionPlan, error) {
+func (agentKernel *AgentKernel) BuildExecutionPlan(responseContext context.Context, request AgentRequest) (ExecutionPlan, error) {
 	if agentKernel.languageModel == nil {
 		return ExecutionPlan{}, errors.New("language model provider is not configured")
 	}
 	structuredResponse, errorValue := agentKernel.languageModel.GenerateStructuredResponse(
 		responseContext,
 		model.StructuredResponseRequest{
-			Messages: confirmationPlanMessages(request, requiredEvidenceTools),
+			Messages: confirmationPlanMessages(request),
 			StructuredOutputSchema: model.StructuredOutputSchema{
 				Name:               "bluecollar_execution_plan",
 				Document:           executionPlanSchema(),
@@ -121,7 +121,7 @@ func (agentKernel *AgentKernel) generateConfirmationUserMessage(responseContext 
 	return reply, nil
 }
 
-func confirmationPlanMessages(request AgentRequest, evidenceHints []string) []model.Message {
+func confirmationPlanMessages(request AgentRequest) []model.Message {
 	contextText := (LLMContextBuilder{}).Build(LLMContextInput{
 		ResponseLanguage:  request.ResponseLanguage,
 		UserPrompt:        request.Prompt,
@@ -131,8 +131,7 @@ func confirmationPlanMessages(request AgentRequest, evidenceHints []string) []mo
 		ActiveGoal:        request.ActiveGoal,
 		RequesterIdentity: request.RequesterIdentity.Clone(),
 		ExtraSections: []string{
-			"Selected skill evidence hints, not requirements: " + strings.Join(evidenceHints, ", "),
-			confirmationToolContext(request, evidenceHints),
+			confirmationToolContext(request),
 		},
 	})
 	return []model.Message{
@@ -158,12 +157,11 @@ func confirmationPlanMessages(request AgentRequest, evidenceHints []string) []mo
 	}
 }
 
-func confirmationToolContext(request AgentRequest, evidenceHints []string) string {
+func confirmationToolContext(request AgentRequest) string {
 	if request.ToolSet == nil {
 		return ""
 	}
 	selectedToolNames := appendUniqueStrings(nil, request.LikelyToolNames...)
-	selectedToolNames = appendUniqueStrings(selectedToolNames, evidenceHints...)
 	availableToolNames := []string{}
 	for _, toolName := range selectedToolNames {
 		if request.ToolSet.CanExpose(toolName) {

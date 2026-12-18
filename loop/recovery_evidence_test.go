@@ -112,7 +112,7 @@ func TestRecoveryUsesTheCurrentInterpretationOfTheOutcome(t *testing.T) {
 	}}
 	decision := IntakeDecision{PriorTaskReference: PriorTaskReferenceOutcomeRecovery, ExpectedResults: []ExpectedResult{{ID: "current", Type: ExpectedResultTypeMessage, Description: "Corrected title", Required: true}}}
 	recovered, currentDecision := applyPriorTaskOutcomeRecovery(request, decision)
-	contract := outcomeContractForRequest(recovered, currentDecision, InstructionBundle{}, ExecutionPlan{}, false, nil)
+	contract := outcomeContractForRequest(recovered, currentDecision, false, nil)
 	if len(contract.ExpectedResults) != 1 || contract.ExpectedResults[0].ID != "current" {
 		t.Fatalf("the previous interpretation overrode the current intake: %+v", contract.ExpectedResults)
 	}

@@ -10,33 +10,21 @@ import (
 var observedURLPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)
 
 func missingObservedURLInReply(toolSet *toolcontract.ToolSet, observations []turnObservation, finishMessage string) string {
-	observedURLs := observedFactURLs(observedFactsFromObservations(toolSet, changingObservations(toolSet, observations)), nil)
+	observedURLs := observedFactURLs(observedFactsFromObservations(toolSet, changingObservations(toolSet, observations)))
 	if len(observedURLs) == 0 || finishMessageContainsObservedURL(finishMessage, observedURLs) {
 		return ""
 	}
 	return "final message must include this exact observed URL: " + strings.Join(observedURLs, " ")
 }
 
-func observedFactURLs(facts []ObservedFact, requiredEffects []OutcomeEffect) []string {
+func observedFactURLs(facts []ObservedFact) []string {
 	urls := []string{}
 	for _, fact := range facts {
-		if len(requiredEffects) > 0 && !factMatchesAnyRequiredEffect(fact, requiredEffects) {
-			continue
-		}
 		if normalizedURL := normalizeObservedURL(fact.URL); normalizedURL != "" {
 			urls = appendUniqueStrings(urls, normalizedURL)
 		}
 	}
 	return urls
-}
-
-func factMatchesAnyRequiredEffect(fact ObservedFact, requiredEffects []OutcomeEffect) bool {
-	for _, requiredEffect := range requiredEffects {
-		if fact.ObjectType == requiredEffect.ObjectType && fact.Effect == requiredEffect.Effect {
-			return true
-		}
-	}
-	return false
 }
 
 func finishMessageContainsObservedURL(finishMessage string, observedURLs []string) bool {

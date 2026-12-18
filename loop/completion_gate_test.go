@@ -107,7 +107,6 @@ func TestAgentTurnRunnerAcceptsHtmlRequestWithHtmlAttachment(t *testing.T) {
 		Prompt:                     "html만 주면 돼",
 		ToolSet:                    toolRegistry,
 		PinnedToolNames:            toolRegistry.ListToolNames(),
-		RequiredEvidenceTools:      []string{"file_deliver"},
 		RequiredAttachmentSuffixes: []string{".html"},
 	})
 	if errorValue != nil {
@@ -115,49 +114,6 @@ func TestAgentTurnRunnerAcceptsHtmlRequestWithHtmlAttachment(t *testing.T) {
 	}
 	if result.TaskRun.Status != agentcontract.TaskStatusCompleted {
 		t.Fatalf("expected completed task, got %s events=%+v", result.TaskRun.Status, services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID))
-	}
-	if len(result.Attachments) != 1 || result.Attachments[0].Filename != "deck.html" {
-		t.Fatalf("expected html attachment, got %+v", result.Attachments)
-	}
-}
-
-func TestAgentTurnRunnerDoesNotRequireANonAttachmentToolToHaveRun(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"action":"continue","toolName":"write","toolInput":{"path":"tmp/deck/presentation.md","content":"# Deck"}}`,
-		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"deck.html"}}`,
-		finishMessageDocument("HTML 파일을 첨부했습니다: deck.html"),
-	}}
-	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 4})
-	toolRegistry := newTestToolSet([]string{"write", "file_deliver"})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "write"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return testToolSuccess(`{"path":"tmp/deck/presentation.md","sizeBytes":6}`), nil
-	})
-	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "file_deliver"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
-		return toolcontract.ToolResult{
-			Output: toolcontract.ToolOutput{Content: "file attached"},
-			Attachments: []toolcontract.FileAttachment{{
-				DevicePath: "artifacts/deck/deck.html",
-				Filename:   "deck.html",
-			}},
-		}, nil
-	})
-
-	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
-		RequesterIdentity: RequesterIdentity{
-			RequesterPersonID: "person-1",
-		},
-		ConversationID:        "conversation-1",
-		Prompt:                "html 만들어줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"write", "file_deliver"},
-	})
-	if errorValue != nil {
-		t.Fatalf("expected required evidence to recover: %v", errorValue)
-	}
-	if result.TaskRun.Status != agentcontract.TaskStatusCompleted {
-		events := services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID)
-		t.Fatalf("expected completed task, got %s events=%+v", result.TaskRun.Status, events)
 	}
 	if len(result.Attachments) != 1 || result.Attachments[0].Filename != "deck.html" {
 		t.Fatalf("expected html attachment, got %+v", result.Attachments)
@@ -192,12 +148,11 @@ func TestAgentTurnRunnerAcceptsReadableFileAttachObservation(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "html 만들어줘",
-		WorkspaceRootPath:     workspaceRootPath,
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"file_deliver"},
+		ConversationID:    "conversation-1",
+		Prompt:            "html 만들어줘",
+		WorkspaceRootPath: workspaceRootPath,
+		ToolSet:           toolRegistry,
+		PinnedToolNames:   toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected completed turn without runner error: %v", errorValue)
@@ -275,7 +230,7 @@ func TestAgentTurnRunnerRefusesARecoveryTheRecordDoesNotShow(t *testing.T) {
 	}
 }
 
-func TestAgentTurnRunnerNoToolFallbackWaivesFailedRequiredEvidence(t *testing.T) {
+func TestAgentTurnRunnerNoToolFallbackAnswersAfterAFailedLookup(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"schedule_list","toolInput":{"range":"today"}}`,
 		noToolFallbackFinishMessageDocument("Nothing in today's conversation mentioned a scheduled task."),
@@ -290,11 +245,10 @@ func TestAgentTurnRunnerNoToolFallbackWaivesFailedRequiredEvidence(t *testing.T)
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "what is scheduled for today?",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"schedule_list"},
+		ConversationID:  "conversation-1",
+		Prompt:          "what is scheduled for today?",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected no-tool fallback to complete: %v", errorValue)
@@ -386,13 +340,11 @@ func TestAgentTurnRunnerExpectedResultsRequireTheirTypedToolEvidence(t *testing.
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "개인 홈페이지 배포해줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"document_share"},
+		ConversationID:  "conversation-1",
+		Prompt:          "개인 홈페이지 배포해줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 		OutcomeContract: OutcomeContract{
-			RequiredEvidenceTools: []string{"document_share"},
 			ExpectedResults: []ExpectedResult{{
 				ID:          "document-public-link",
 				Type:        ExpectedResultTypeLink,
@@ -485,11 +437,10 @@ func TestAgentTurnRunnerFinalizesOneShotEvidenceToolAfterSuccess(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "내일부터 화요일까지 휴가 등록해줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"calendar_add"},
+		ConversationID:  "conversation-1",
+		Prompt:          "내일부터 화요일까지 휴가 등록해줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected completed calendar turn: %v", errorValue)
@@ -528,11 +479,10 @@ func TestAgentTurnRunnerFinalizesScheduleCreateAfterSuccess(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "1분에 한 번씩 나한테 죄송합니다 10번 해봐",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"schedule_create"},
+		ConversationID:  "conversation-1",
+		Prompt:          "1분에 한 번씩 나한테 죄송합니다 10번 해봐",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected completed schedule turn: %v", errorValue)
@@ -654,7 +604,7 @@ func TestAgentTurnRunnerDoesNotBlockTerminalRerunForMissingDesignFile(t *testing
 	}
 }
 
-func TestAgentTurnRunnerDoesNotBlockTerminalBeforeRequiredFileWrite(t *testing.T) {
+func TestAgentTurnRunnerRerunsASucceededTerminalCommandAfterAWrite(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"bash","toolInput":{"command":"NAME=deck ./build.sh"}}`,
 		`{"action":"continue","toolName":"write","toolInput":{"path":"tmp/deck/presentation.md","content":"# Deck"}}`,
@@ -682,11 +632,10 @@ func TestAgentTurnRunnerDoesNotBlockTerminalBeforeRequiredFileWrite(t *testing.T
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "build deck",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"write"},
+		ConversationID:  "conversation-1",
+		Prompt:          "build deck",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected turn to succeed: %v", errorValue)
@@ -771,26 +720,20 @@ func TestARequiredFileResultIsNotRequiredWhenNothingCanDeliverIt(t *testing.T) {
 func TestEveryCopyOfTheContractIsReducedToWhatTheTaskCanCall(t *testing.T) {
 	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
 	undeliverable := OutcomeContract{
-		RequiredEvidenceTools:      []string{toolcontract.FileDeliverToolName},
 		RequiredAttachmentSuffixes: []string{".txt"},
 		ExpectedResults:            []ExpectedResult{{Type: ExpectedResultTypeFile, Required: true}},
 	}
 	request := AgentTurnRequest{
-		ToolSet:               toolSet,
-		OutcomeContract:       undeliverable,
-		ActiveGoal:            ActiveGoal{OutcomeContract: undeliverable},
-		RequiredEvidenceTools: []string{toolcontract.FileDeliverToolName},
+		ToolSet:         toolSet,
+		OutcomeContract: undeliverable,
+		ActiveGoal:      ActiveGoal{OutcomeContract: undeliverable},
 	}
 
 	request.OutcomeContract = contractReducedToCallableTools(request.ToolSet, request.OutcomeContract)
 	request.ActiveGoal.OutcomeContract = contractReducedToCallableTools(request.ToolSet, request.ActiveGoal.OutcomeContract)
-	request.RequiredEvidenceTools = callableToolNames(request.ToolSet, request.RequiredEvidenceTools)
 
 	if expectedResultRequiresFileAttachment(request.ActiveGoal.OutcomeContract) {
 		t.Fatal("the goal carries its own copy of the contract, and reducing only the request's copy left the demand alive where the gates actually read it")
-	}
-	if len(request.RequiredEvidenceTools) != 0 {
-		t.Fatalf("the request carries a third copy as a flat list, got %v", request.RequiredEvidenceTools)
 	}
 }
 

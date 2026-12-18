@@ -224,12 +224,10 @@ func TestAgentTurnRunnerCompletesWhenCallerContextExpiresDuringTheChangeCheck(t 
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "오래된 작업을 삭제해줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_delete"},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"task_delete"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "오래된 작업을 삭제해줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 
 	if errorValue != nil {
@@ -339,12 +337,11 @@ func TestAgentTurnRunnerUsesPostEvidenceWording(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "고객지원 분기 결산 업무를 이번 주 금요일까지로 추가해줘",
-		ResponseLanguage:      ResponseLanguageKorean,
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_add"},
+		ConversationID:   "conversation-1",
+		Prompt:           "고객지원 분기 결산 업무를 이번 주 금요일까지로 추가해줘",
+		ResponseLanguage: ResponseLanguageKorean,
+		ToolSet:          toolRegistry,
+		PinnedToolNames:  toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected task creation to succeed: %v", errorValue)
@@ -620,7 +617,7 @@ func TestActionSchemaRequiresFailureResolutionWhenRecoveryIsExhausted(t *testing
 func TestActionSchemaOffersFailureReportAndRecoveryWhileBudgetRemains(t *testing.T) {
 	toolRegistry := newTestToolSet([]string{"document_share", "write"})
 	request := nativeAgentActionRequestFor(t, agentTaskState{
-		Request: AgentTurnRequest{ToolSet: toolRegistry, RequiredEvidenceTools: []string{"document_share"}},
+		Request: AgentTurnRequest{ToolSet: toolRegistry},
 		Options: TurnOptions{RecoveryBudget: defaultRecoveryBudget()},
 		Observations: []turnObservation{{
 			ToolCallResult:     agentcontract.ToolCallResult{ObservationID: "obs-001", Failure: &toolcontract.ToolFailure{Kind: toolcontract.FailureInvalidInput, Code: toolcontract.FailureCodes.InvalidInput.String(), Stage: "document_share", UserSafeSummary: "starter scaffold remains"}},
@@ -884,13 +881,12 @@ func TestAgentTurnRunnerCompletesBrowserOpenWithPostEvidenceReply(t *testing.T) 
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "브라우저 열어줘.",
-		TaskLevel:             TaskLevelXLow,
-		TaskShape:             TaskShapeResearchTask,
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"browser_open"},
+		ConversationID:  "conversation-1",
+		Prompt:          "브라우저 열어줘.",
+		TaskLevel:       TaskLevelXLow,
+		TaskShape:       TaskShapeResearchTask,
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected turn to succeed: %v", errorValue)
@@ -1153,11 +1149,10 @@ func TestAgentTurnRunnerFinishesReadAfterCorrectedInputRecovery(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "업무를 조회해줘",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_list"},
+		ConversationID:  "conversation-1",
+		Prompt:          "업무를 조회해줘",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected completed turn, got error: %v", errorValue)

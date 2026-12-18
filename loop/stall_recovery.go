@@ -78,30 +78,12 @@ func stalledExitDirectiveObservation(observationID string, observations []turnOb
 		failedTool = strings.TrimSpace(failureDebt.LatestFailure.Tool)
 	}
 	message := "You are repeating actions without making progress. Stop retrying the same thing and stop re-emitting a final reply that keeps getting rejected. Take one of two exits now: either take a genuinely different action that changes workspace, tool, or evidence state; or, if you cannot obtain what you need because a tool keeps failing or the required evidence is unavailable, end immediately with fail, giving the user a short honest explanation of what you could not do. Do not loop and do not ask the user how to proceed."
-	missingOperationName := latestMissingRequiredEvidenceOperationName(observations)
-	if missingOperationName != "" {
-		message = "You have not yet called " + missingOperationName + ". Call that direct tool with the appropriate input before attempting to close again. If it is genuinely not needed for this request, end with fail, explaining why in the user reply. Do not re-emit a final reply again without this evidence."
-	}
 	observation := newContentObservation(observationID, "policy", "", marshalEventBody(map[string]string{
-		"directive":                message,
-		"failedTool":               failedTool,
-		"missingEvidenceOperation": missingOperationName,
+		"directive":  message,
+		"failedTool": failedTool,
 	}))
 	observation.Summary = message
 	return observation
-}
-
-func latestMissingRequiredEvidenceOperationName(observations []turnObservation) string {
-	for index := len(observations) - 1; index >= 0; index-- {
-		observation := observations[index]
-		if observation.Action != "evidence_missing" || observation.RecoveryPacket == nil {
-			continue
-		}
-		if len(observation.RecoveryPacket.AllowedTools) > 0 {
-			return strings.TrimSpace(observation.RecoveryPacket.AllowedTools[0])
-		}
-	}
-	return ""
 }
 
 func stalledOnRedundantInspection(observations []turnObservation) bool {

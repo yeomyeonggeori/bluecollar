@@ -47,7 +47,7 @@ func RegisteredToolNamesOnly(toolRegistry *toolcontract.ToolSet, toolNames []str
 	registeredToolNames := []string{}
 	for _, toolName := range toolcontract.AppendUniqueStrings([]string{}, toolNames...) {
 		trimmedToolName := strings.TrimSpace(toolName)
-		if toolRegistry.IsAllowed(trimmedToolName) || RequiredEvidenceToolCanBeSatisfied(toolRegistry, trimmedToolName) {
+		if toolRegistry.IsAllowed(trimmedToolName) || ToolCanBeCalledOrExposed(toolRegistry, trimmedToolName) {
 			registeredToolNames = toolcontract.AppendUniqueStrings(registeredToolNames, trimmedToolName)
 		}
 	}
@@ -82,7 +82,7 @@ func HasTool(toolRegistry *toolcontract.ToolSet, toolName string) bool {
 	return false
 }
 
-func RequiredEvidenceToolCanBeSatisfied(toolSet *toolcontract.ToolSet, toolName string) bool {
+func ToolCanBeCalledOrExposed(toolSet *toolcontract.ToolSet, toolName string) bool {
 	trimmedToolName := strings.TrimSpace(toolName)
 	if trimmedToolName == "" || toolSet == nil || !toolSet.IsRegistered(trimmedToolName) {
 		return false

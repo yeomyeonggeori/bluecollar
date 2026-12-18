@@ -6,30 +6,18 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func TestCalendarFullCrudFinishIsBackedByObservedFacts(t *testing.T) {
-	goalSatisfied := true
+func TestCalendarFullCrudIsBackedByObservedFacts(t *testing.T) {
 	addDescriptor, addObservation := calendarEffectObservation("calendar_add", "scheduled")
 	updateDescriptor, updateObservation := calendarEffectObservation("calendar_update", "updated")
 	deleteDescriptor, deleteObservation := calendarEffectObservation("calendar_delete", "deleted")
 	projection := buildObservedResultProjection(
-		AgentTurnRequest{
-			ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{addDescriptor, updateDescriptor, deleteDescriptor}),
-			OutcomeContract: OutcomeContract{RequiredEffects: []OutcomeEffect{
-				{ObjectType: "calendar_event", Effect: "scheduled"},
-				{ObjectType: "calendar_event", Effect: "updated"},
-				{ObjectType: "calendar_event", Effect: "deleted"},
-			}},
-		},
+		AgentTurnRequest{ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{addDescriptor, updateDescriptor, deleteDescriptor})},
 		[]turnObservation{addObservation, updateObservation, deleteObservation},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "Created, updated, and then deleted the event.",
-			GoalSatisfied: &goalSatisfied,
-		},
 	)
-	if len(projection.MissingRequirements) != 0 {
-		t.Fatalf("expected calendar add+update+delete to satisfy all claims, got missing %+v; facts %+v", projection.MissingRequirements, projection.ObservedFacts)
+	for _, effect := range []string{"scheduled", "updated", "deleted"} {
+		if !projectionHasObservedFact(projection.ObservedFacts, "calendar_event", effect) {
+			t.Fatalf("expected calendar %s fact, got %+v", effect, projection.ObservedFacts)
+		}
 	}
 }
 

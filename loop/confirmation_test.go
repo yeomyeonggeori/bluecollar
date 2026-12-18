@@ -122,7 +122,7 @@ func TestConfirmationPlanMessagesIncludeTemporalContextAndScheduleGuard(t *testi
 	messages := confirmationPlanMessages(AgentRequest{
 		Prompt:        "다음 주 회의 안건 정리해서 팀 채널에 공지해줘",
 		TurnStartedAt: time.Date(2026, time.May, 17, 1, 2, 3, 0, time.UTC),
-	}, []string{"message_send"})
+	})
 
 	body := joinMessageContent(messages)
 	if strings.Contains(body, "Now:") {
@@ -134,38 +134,23 @@ func TestConfirmationPlanMessagesIncludeTemporalContextAndScheduleGuard(t *testi
 }
 
 func TestApprovalGatedTaskStillBuildsConfirmationPlan(t *testing.T) {
-	toolSet := newTestToolSet([]string{"task_delete", "bash"})
-	request := AgentRequest{
-		Prompt:  "지난 분기 업무 전부 지워줘",
-		ToolSet: toolSet,
-	}
 	decision := IntakeDecision{
 		Classification: IntakeClassificationBoundedTask,
 		TaskShape:      TaskShapeApprovalGatedTask,
 	}
 
-	if !shouldBuildExecutionPlanForConfirmation(request, decision, []string{"task_delete"}) {
+	if !shouldBuildExecutionPlanForConfirmation(decision) {
 		t.Fatal("an approval-gated task should still request confirmation")
 	}
 }
 
 func TestALikelySendToolDoesNotBuildAConfirmationPlan(t *testing.T) {
-	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{{
-		Name:            "message_send",
-		Namespace:       "message",
-		SideEffectClass: toolcontract.ToolSideEffectExternalSend,
-	}})
-	request := AgentRequest{
-		Prompt:          "update the records",
-		ToolSet:         toolSet,
-		LikelyToolNames: []string{"message_send"},
-	}
 	intakeDecision := IntakeDecision{
 		Classification:   IntakeClassificationBoundedTask,
 		TaskShape:        TaskShapeMaintenanceTask,
 		InitialToolNames: []string{"message_send"},
 	}
-	if shouldBuildExecutionPlanForConfirmation(request, intakeDecision, nil) {
+	if shouldBuildExecutionPlanForConfirmation(intakeDecision) {
 		t.Fatal("a likely or available send tool does not mean the requester asked to send externally")
 	}
 }
@@ -222,7 +207,7 @@ func TestTheConfirmationPlannerIsToldWhoCanAuthorizeAndWhoIsJustTalking(t *testi
 		}},
 	}
 
-	messages := confirmationPlanMessages(request, nil)
+	messages := confirmationPlanMessages(request)
 
 	assembled := ""
 	for _, message := range messages {
@@ -237,7 +222,7 @@ func TestTheConfirmationPlannerIsToldWhoCanAuthorizeAndWhoIsJustTalking(t *testi
 }
 
 func TestConfirmationPlannerDoesNotBlockIndependentWorkForOneMissingChoice(t *testing.T) {
-	messages := confirmationPlanMessages(AgentRequest{Prompt: "update the records and change their owner"}, nil)
+	messages := confirmationPlanMessages(AgentRequest{Prompt: "update the records and change their owner"})
 	body := joinMessageContent(messages)
 	for _, instruction := range []string{
 		"blocks every independently requested part from starting",
@@ -257,14 +242,13 @@ func TestConfirmationPlannerDoesNotBlockIndependentWorkForOneMissingChoice(t *te
 }
 
 func TestConfirmationPlannerIncludesOnlySelectedAvailableToolDescriptions(t *testing.T) {
-	toolSet := toolcontract.NewToolSet([]string{"selected_tool", "evidence_tool", "unrelated_tool", "unavailable_tool"})
+	toolSet := toolcontract.NewToolSet([]string{"selected_tool", "unrelated_tool", "unavailable_tool"})
 	for _, testCase := range []struct {
 		name         string
 		description  string
 		availability string
 	}{
 		{name: "selected_tool", description: "Selected tool description.", availability: toolcontract.ToolAvailabilityAvailable},
-		{name: "evidence_tool", description: "Evidence tool description.", availability: toolcontract.ToolAvailabilityAvailable},
 		{name: "unrelated_tool", description: "Unrelated tool description.", availability: toolcontract.ToolAvailabilityAvailable},
 		{name: "unavailable_tool", description: "Unavailable tool description.", availability: toolcontract.ToolAvailabilityUnavailable},
 	} {
@@ -286,12 +270,10 @@ func TestConfirmationPlannerIncludesOnlySelectedAvailableToolDescriptions(t *tes
 		Prompt:          "complete the requested work",
 		ToolSet:         toolSet,
 		LikelyToolNames: []string{"selected_tool", "selected_tool", "unavailable_tool"},
-	}, []string{"evidence_tool", "selected_tool"})
+	})
 	body := joinMessageContent(messages)
-	for _, expected := range []string{"selected_tool: Selected tool description.", "evidence_tool: Evidence tool description."} {
-		if !strings.Contains(body, expected) {
-			t.Fatalf("expected selected tool context %q, got %s", expected, body)
-		}
+	if !strings.Contains(body, "selected_tool: Selected tool description.") {
+		t.Fatalf("expected selected tool context, got %s", body)
 	}
 	for _, excluded := range []string{"Unrelated tool description.", "Unavailable tool description."} {
 		if strings.Contains(body, excluded) {
@@ -304,7 +286,7 @@ func TestConfirmationPlannerIncludesOnlySelectedAvailableToolDescriptions(t *tes
 }
 
 func TestConfirmationPlannerAllowsMissingToolSet(t *testing.T) {
-	messages := confirmationPlanMessages(AgentRequest{Prompt: "complete the requested work"}, nil)
+	messages := confirmationPlanMessages(AgentRequest{Prompt: "complete the requested work"})
 	if !strings.Contains(joinMessageContent(messages), "Only return the structured plan") {
 		t.Fatal("expected confirmation planning to work when the request has no tool set")
 	}

@@ -152,13 +152,12 @@ func TestElapsedClosingBlocksBeforeReplyWhenEvidenceIsMissing(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "분기 결산 운영 검토 업무를 등록해줘",
-		ResponseLanguage:      ResponseLanguageKorean,
-		ToolSet:               toolSet,
-		PinnedToolNames:       toolSet.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_add"},
-		EffortStartedAt:       time.Now().Add(-500 * time.Millisecond),
+		ConversationID:   "conversation-1",
+		Prompt:           "분기 결산 운영 검토 업무를 등록해줘",
+		ResponseLanguage: ResponseLanguageKorean,
+		ToolSet:          toolSet,
+		PinnedToolNames:  toolSet.ListToolNames(),
+		EffortStartedAt:  time.Now().Add(-500 * time.Millisecond),
 	})
 
 	if errorValue != nil {
@@ -191,12 +190,11 @@ func TestAnElapsedClosingThatWritesTheDeliverableIsNotSentAsTheNotice(t *testing
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "Draft a residential lease as a docx and send it to me.",
-		ToolSet:               toolSet,
-		PinnedToolNames:       toolSet.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_add"},
-		EffortStartedAt:       time.Now().Add(-500 * time.Millisecond),
+		ConversationID:  "conversation-1",
+		Prompt:          "Draft a residential lease as a docx and send it to me.",
+		ToolSet:         toolSet,
+		PinnedToolNames: toolSet.ListToolNames(),
+		EffortStartedAt: time.Now().Add(-500 * time.Millisecond),
 	})
 
 	if errorValue != nil {
@@ -1052,14 +1050,13 @@ func TestAGrantThatAddsNoTimeStopsAtTheElapsedLimitWithItsClosingReply(t *testin
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "분기 결산 운영 검토 업무를 등록해줘",
-		ResponseLanguage:      ResponseLanguageKorean,
-		TaskLevel:             TaskLevelMedium,
-		ToolSet:               toolSet,
-		PinnedToolNames:       toolSet.ListToolNames(),
-		RequiredEvidenceTools: []string{"task_add"},
-		EffortStartedAt:       time.Now().Add(-2500 * time.Millisecond),
+		ConversationID:   "conversation-1",
+		Prompt:           "분기 결산 운영 검토 업무를 등록해줘",
+		ResponseLanguage: ResponseLanguageKorean,
+		TaskLevel:        TaskLevelMedium,
+		ToolSet:          toolSet,
+		PinnedToolNames:  toolSet.ListToolNames(),
+		EffortStartedAt:  time.Now().Add(-2500 * time.Millisecond),
 	})
 
 	if errorValue != nil {

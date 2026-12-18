@@ -37,7 +37,6 @@ type (
 	CompanyContext            = agentcontract.CompanyContext
 	PlanStep                  = toolcontract.PlanStep
 	ToolSelector              = agentcontract.ToolSelector
-	ContractToolWorkingSet    = agentcontract.ContractToolWorkingSet
 	DeliverableKind           = agentcontract.DeliverableKind
 	ExecutionPlan             = agentcontract.ExecutionPlan
 	ExpectedResult            = agentcontract.ExpectedResult
@@ -51,7 +50,6 @@ type (
 	IntakeOptions             = agentcontract.IntakeOptions
 	MemoryFact                = agentcontract.MemoryFact
 	OutcomeContract           = agentcontract.OutcomeContract
-	OutcomeEffect             = agentcontract.OutcomeEffect
 	PendingInputContext       = agentcontract.PendingInputContext
 	PriorTaskContext          = agentcontract.PriorTaskContext
 	PriorTaskReference        = agentcontract.PriorTaskReference

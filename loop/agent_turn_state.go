@@ -552,7 +552,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 			if parseError == nil {
 				return action, nil
 			}
-			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), state, correctionCount)
+			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), correctionCount)
 			if !canRetry {
 				return turnActionDocument{}, parseError
 			}
@@ -566,7 +566,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 		if !isCorrectable {
 			return turnActionDocument{}, errorValue
 		}
-		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, state, correctionCount)
+		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, correctionCount)
 		if !canRetry {
 			return turnActionDocument{}, errorValue
 		}
@@ -574,14 +574,14 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 	}
 }
 
-func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, state agentTaskState, correctionCount int) (model.ChatCompletionRequest, bool) {
+func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, correctionCount int) (model.ChatCompletionRequest, bool) {
 	if correctionCount >= maximumAgentActionCorrectionCount {
 		return model.ChatCompletionRequest{}, false
 	}
-	return retryAgentActionChatCompletionRequest(request, correction, state)
+	return retryAgentActionChatCompletionRequest(request, correction)
 }
 
-func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, state agentTaskState) (model.ChatCompletionRequest, bool) {
+func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection) (model.ChatCompletionRequest, bool) {
 	retryRequest := request
 	retryRequest.Messages = append([]model.ChatCompletionMessage{}, request.Messages...)
 	retryRequest.Messages = append(retryRequest.Messages, runtimeTurn("correction", agentActionCorrectionMessage(correction)))
@@ -591,10 +591,7 @@ func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, 
 			correction.Diagnostic.FinishReason != model.StructuredOutputDiagnosticFinishStop {
 			return retryRequest, true
 		}
-		toolName = firstPendingActionToolName(state)
-		if toolName == "" {
-			return requireAnyAgentActionCall(retryRequest), true
-		}
+		return requireAnyAgentActionCall(retryRequest), true
 	}
 	return restrictAgentActionChatCompletionRequest(retryRequest, toolName)
 }
@@ -615,16 +612,6 @@ func restrictAgentActionChatCompletionRequest(request model.ChatCompletionReques
 		return request, true
 	}
 	return model.ChatCompletionRequest{}, false
-}
-
-func firstPendingActionToolName(state agentTaskState) string {
-	if _, hasFailureDebt := activeFailureDebt(state.Observations); hasFailureDebt {
-		return ""
-	}
-	return firstPendingRequiredToolName(
-		state.Request.ContractToolWorkingSet.RequiredNextTools,
-		state.Observations,
-	)
 }
 
 func nativeActionParseCorrection(parseError error) model.StructuredOutputCorrection {

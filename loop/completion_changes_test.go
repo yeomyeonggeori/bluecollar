@@ -132,9 +132,8 @@ func expectedChangesDocument(changes ...string) string {
 
 func deleteRequest(toolSet *toolcontract.ToolSet) AgentTurnRequest {
 	return AgentTurnRequest{
-		Prompt:          "오래된 작업을 삭제해줘",
-		ToolSet:         toolSet,
-		OutcomeContract: OutcomeContract{RequiredEvidenceTools: []string{"task_delete"}},
+		Prompt:  "오래된 작업을 삭제해줘",
+		ToolSet: toolSet,
 	}
 }
 

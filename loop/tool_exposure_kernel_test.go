@@ -71,26 +71,7 @@ func TestToolExposureRequiresExplicitPinForImmediateReply(t *testing.T) {
 	}
 }
 
-func TestInstructionBundleFromTurnRequestPreservesContractWorkingSet(t *testing.T) {
-	instructionBundle := instructionBundleFromTurnRequest(AgentTurnRequest{
-		ContractToolWorkingSet: ContractToolWorkingSet{
-			RequiredNextTools:     []string{"task_add"},
-			RequiredEvidenceTools: []string{"task_add"},
-		},
-	})
-
-	if !sameStringSet(instructionBundle.RequiredNextTools, []string{"task_add"}) {
-		t.Fatalf("expected required next tools to survive reconstruction, got %+v", instructionBundle)
-	}
-	if !instructionBundle.HasContractSkillArbitration {
-		t.Fatalf("expected arbitration authority to survive reconstruction, got %+v", instructionBundle)
-	}
-	if !sameStringSet(instructionBundle.RequiredEvidenceTools, []string{"task_add"}) {
-		t.Fatalf("expected arbitrated evidence to survive reconstruction, got %+v", instructionBundle)
-	}
-}
-
-func TestReconstructedEvidenceOnlyArbitrationPreservesEvidenceWorkingSet(t *testing.T) {
+func TestReconstructedInstructionBundleExposesSelectedSkillTools(t *testing.T) {
 	flowToolNames := []string{"task_add", "task_list", "task_update", "task_delete"}
 	toolSet := testToolSet(append(testBuiltInToolNames(), flowToolNames...))
 	request := AgentTurnRequest{
@@ -100,10 +81,6 @@ func TestReconstructedEvidenceOnlyArbitrationPreservesEvidenceWorkingSet(t *test
 			ToolReferences: flowToolNames,
 		}},
 		SkillDecisions: []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
-		ContractToolWorkingSet: ContractToolWorkingSet{
-			RequiredEvidenceTools: []string{"task_add"},
-		},
-		OutcomeContract: OutcomeContract{RequiredEvidenceTools: []string{"task_add"}},
 	}
 
 	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
@@ -118,7 +95,7 @@ func TestReconstructedEvidenceOnlyArbitrationPreservesEvidenceWorkingSet(t *test
 
 	expectedToolNames := append(testBuiltInToolNames(), flowToolNames...)
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
-		t.Fatalf("expected reconstructed evidence working set with skill tools, got %+v", filteredToolSet.ListToolNames())
+		t.Fatalf("expected the reconstructed bundle to expose the selected skill tools, got %+v", filteredToolSet.ListToolNames())
 	}
 }
 

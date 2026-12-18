@@ -9,8 +9,7 @@ import (
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-func TestObservedResultProjectionAcceptsCalendarClaimWithCalendarFact(t *testing.T) {
-	goalSatisfied := true
+func TestObservedResultProjectionRecordsTheCalendarFact(t *testing.T) {
 	descriptor, observation := canonicalEffectObservation(
 		"calendar_add",
 		`{"eventID":"event-1"}`,
@@ -20,17 +19,8 @@ func TestObservedResultProjectionAcceptsCalendarClaimWithCalendarFact(t *testing
 	projection := buildObservedResultProjection(
 		AgentTurnRequest{ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{descriptor})},
 		[]turnObservation{observation},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "Registered the July 13 meeting from 10 to 11am.",
-			GoalSatisfied: &goalSatisfied,
-		},
 	)
 
-	if len(projection.MissingRequirements) != 0 {
-		t.Fatalf("expected no missing requirements, got %+v", projection.MissingRequirements)
-	}
 	if !projectionHasObservedFact(projection.ObservedFacts, "calendar_event", "scheduled") {
 		t.Fatalf("expected calendar scheduled fact, got %+v", projection.ObservedFacts)
 	}
@@ -69,8 +59,6 @@ func TestObservedResultProjectionPreservesFileDeliveryEffect(t *testing.T) {
 	projection := buildObservedResultProjection(
 		AgentTurnRequest{ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{descriptor})},
 		[]turnObservation{observation},
-		[]toolcontract.FileAttachment{{Filename: "quarterly.docx"}},
-		turnActionDocument{},
 	)
 
 	if len(projection.ObservedFacts) != 1 {
@@ -118,32 +106,7 @@ func TestObservedResultProjectionDoesNotTreatUnpublishedStatusAsPublished(t *tes
 	}
 }
 
-func TestObservedResultProjectionRequiresCurrentDocumentModificationEffects(t *testing.T) {
-	goalSatisfied := true
-	projection := buildObservedResultProjection(
-		AgentTurnRequest{
-			ToolSet: newTestToolSet([]string{"document_read", "edit", "document_share"}),
-			OutcomeContract: OutcomeContract{RequiredEffects: []OutcomeEffect{
-				{ObjectType: "workspace", Effect: "modified", SuggestedNextTools: []string{"edit"}},
-				{ObjectType: "document", Effect: "published", SuggestedNextTools: []string{"document_share"}},
-			}},
-		},
-		[]turnObservation{newContentObservation("obs-001", "continue", "document_read", `{"documentID":"document-1","status":"published","publicURL":"https://pretty-gyul.example"}`)},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "The tangerine document is already published: https://pretty-gyul.example",
-			GoalSatisfied: &goalSatisfied,
-		},
-	)
-
-	if !projectionMissingRequirementContains(projection.MissingRequirements, "workspace", "modified") {
-		t.Fatalf("expected missing workspace modification, got %+v", projection.MissingRequirements)
-	}
-}
-
-func TestObservedResultProjectionAcceptsCurrentDocumentModificationEffects(t *testing.T) {
-	goalSatisfied := true
+func TestObservedResultProjectionRecordsCurrentDocumentModificationEffects(t *testing.T) {
 	fileDescriptor, fileObservation := canonicalEffectObservation(
 		"edit",
 		`{"paths":["/workspace/circles/staff/documents/pretty-gyul/draft/notes.md"]}`,
@@ -163,57 +126,30 @@ func TestObservedResultProjectionAcceptsCurrentDocumentModificationEffects(t *te
 		[]toolcontract.ResourceEffectContract{{ObjectType: "document", Effect: "published", ResultField: "documentID", EffectIdentity: "id"}},
 	)
 	projection := buildObservedResultProjection(
-		AgentTurnRequest{
-			ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{fileDescriptor, publishDescriptor}),
-			OutcomeContract: OutcomeContract{RequiredEffects: []OutcomeEffect{
-				{ObjectType: "workspace", Effect: "modified", SuggestedNextTools: []string{"edit"}},
-				{ObjectType: "document", Effect: "published", SuggestedNextTools: []string{"document_share"}},
-			}},
-		},
+		AgentTurnRequest{ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{fileDescriptor, publishDescriptor})},
 		[]turnObservation{fileObservation, publishObservation},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "Made it prettier and redeployed: https://pretty-gyul.example",
-			GoalSatisfied: &goalSatisfied,
-		},
 	)
 
-	if len(projection.MissingRequirements) != 0 {
-		t.Fatalf("expected no missing requirements, got %+v", projection.MissingRequirements)
-	}
 	if !projectionHasObservedFact(projection.ObservedFacts, "workspace", "modified") {
 		t.Fatalf("expected workspace modification fact, got %+v", projection.ObservedFacts)
+	}
+	if !projectionHasObservedFact(projection.ObservedFacts, "document", "published") {
+		t.Fatalf("expected document published fact, got %+v", projection.ObservedFacts)
 	}
 }
 
 func TestObservedResultProjectionDoesNotInferTaskReadEffectFromStatus(t *testing.T) {
-	goalSatisfied := true
 	projection := buildObservedResultProjection(
-		AgentTurnRequest{
-			ToolSet: newTestToolSet([]string{"task_list"}),
-			OutcomeContract: OutcomeContract{RequiredEffects: []OutcomeEffect{{
-				ObjectType:         "task",
-				Effect:             "read",
-				SuggestedNextTools: []string{"task_list"},
-			}}},
-		},
+		AgentTurnRequest{ToolSet: newTestToolSet([]string{"task_list"})},
 		[]turnObservation{newContentObservation("obs-001", "continue", "task_list", `{"taskID":"task-1","status":"published"}`)},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "Checked the task status.",
-			GoalSatisfied: &goalSatisfied,
-		},
 	)
 
-	if !projectionMissingRequirementContains(projection.MissingRequirements, "task", "read") {
-		t.Fatalf("expected status without a canonical effect to remain missing, got %+v", projection.MissingRequirements)
+	if projectionHasObservedFact(projection.ObservedFacts, "task", "read") {
+		t.Fatalf("a status without a canonical effect must not become a read fact, got %+v", projection.ObservedFacts)
 	}
 }
 
-func TestObservedResultProjectionAllowsTaskDeleteEffect(t *testing.T) {
-	goalSatisfied := true
+func TestObservedResultProjectionRecordsTaskDeleteEffect(t *testing.T) {
 	descriptor, observation := canonicalEffectObservation(
 		"task_delete",
 		`{"taskID":"task-1"}`,
@@ -221,26 +157,10 @@ func TestObservedResultProjectionAllowsTaskDeleteEffect(t *testing.T) {
 		[]toolcontract.ResourceEffectContract{{ObjectType: "task", Effect: "deleted", ResultField: "taskID", EffectIdentity: "id"}},
 	)
 	projection := buildObservedResultProjection(
-		AgentTurnRequest{
-			ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{descriptor}),
-			OutcomeContract: OutcomeContract{RequiredEffects: []OutcomeEffect{{
-				ObjectType:         "task",
-				Effect:             "deleted",
-				SuggestedNextTools: []string{"task_delete"},
-			}}},
-		},
+		AgentTurnRequest{ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{descriptor})},
 		[]turnObservation{observation},
-		nil,
-		turnActionDocument{
-			Action:        "finish",
-			Message:       "Deleted the task.",
-			GoalSatisfied: &goalSatisfied,
-		},
 	)
 
-	if len(projection.MissingRequirements) != 0 {
-		t.Fatalf("expected no missing requirements, got %+v", projection.MissingRequirements)
-	}
 	if !projectionHasObservedFact(projection.ObservedFacts, "task", "deleted") {
 		t.Fatalf("expected task deleted fact, got %+v", projection.ObservedFacts)
 	}
@@ -260,9 +180,9 @@ func canonicalEffectObservation(toolName string, resultData string, effects []to
 	}
 }
 
-func projectionMissingRequirementContains(requirements []ProjectionMissingRequirement, objectType string, effect string) bool {
-	for _, requirement := range requirements {
-		if requirement.ObjectType == objectType && requirement.Effect == effect {
+func projectionHasObservedFact(facts []ObservedFact, objectType string, effect string) bool {
+	for _, fact := range facts {
+		if fact.ObjectType == objectType && fact.Effect == effect {
 			return true
 		}
 	}

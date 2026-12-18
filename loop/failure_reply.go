@@ -265,13 +265,7 @@ func requestRequiresFileAttachment(request AgentTurnRequest) bool {
 	if request.OutcomeContract.ArtifactRequirement == ArtifactRequirementRequired {
 		return true
 	}
-	if len(request.RequiredAttachmentSuffixes) > 0 {
-		return true
-	}
-	if requiredEvidenceContains(request.RequiredEvidenceTools, toolcontract.FileDeliverToolName) {
-		return true
-	}
-	return evidenceAnyOfContainsTool(request.OutcomeContract.RequiredEvidenceAnyOf, toolcontract.FileDeliverToolName)
+	return len(request.RequiredAttachmentSuffixes) > 0
 }
 
 const limitObservationSummaryLineBytes = 2000

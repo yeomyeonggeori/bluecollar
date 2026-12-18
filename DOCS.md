@@ -300,7 +300,7 @@ A delegated child runs with the same identity and tool set, its own outcome cont
 
 What intake and the selected skills expect the task to involve.
 
-An `OutcomeContract` carries evidence tools, groups of which any one will do, attachment suffixes, expected results and an artifact requirement. It is built from intake's expected results, the selected skills and the tool descriptors. It decides which tools are exposed and pinned, which skills are arbitrated, and which sends the request never asked for are refused. It is a guess about the work, so it never decides whether the work is done.
+An `OutcomeContract` carries attachment suffixes, expected results and an artifact requirement. It is built from intake's expected results and the requested output formats, and it names no tool: the model picks its tools from what the selected skills, the pins and `equip` put in reach, and a contract that asks for a file keeps `file_deliver` in reach. It is a guess about the work, so it never decides whether the work is done.
 
 A follow-up turn does not inherit the previous task's contract. The host supplies the previous task's prompt, recorded calls, failures, effects and contract as context, the current intake reads the latest message against them, and the goal keeps the original instruction beside the latest message.
 

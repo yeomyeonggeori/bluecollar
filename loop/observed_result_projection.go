@@ -16,31 +16,22 @@ type ObservedFact struct {
 	URL           string `json:"url,omitempty"`
 }
 
-type ProjectionMissingRequirement struct {
-	Description        string   `json:"description"`
-	ObjectType         string   `json:"objectType"`
-	Effect             string   `json:"effect"`
-	SuggestedNextTools []string `json:"suggestedNextTools,omitempty"`
-}
-
 type ProjectionRecoverableAction struct {
 	ToolName string `json:"toolName"`
 	Reason   string `json:"reason"`
 }
 
 type ObservedResultProjection struct {
-	ObservedFacts       []ObservedFact                 `json:"observedFacts,omitempty"`
-	MissingRequirements []ProjectionMissingRequirement `json:"missingRequirements,omitempty"`
-	RecoverableActions  []ProjectionRecoverableAction  `json:"recoverableActions,omitempty"`
+	ObservedFacts      []ObservedFact                `json:"observedFacts,omitempty"`
+	RecoverableActions []ProjectionRecoverableAction `json:"recoverableActions,omitempty"`
 }
 
-func buildObservedResultProjection(request AgentTurnRequest, observations []turnObservation, _ []toolcontract.FileAttachment, actionDocument turnActionDocument) ObservedResultProjection {
+func buildObservedResultProjection(request AgentTurnRequest, observations []turnObservation) ObservedResultProjection {
 	facts := observedFactsFromObservations(request.ToolSet, observations)
 	facts = deduplicateObservedFacts(facts)
 	return ObservedResultProjection{
-		ObservedFacts:       facts,
-		MissingRequirements: missingRequirementsForFinishClaims(request, facts, actionDocument),
-		RecoverableActions:  recoverableActionsForProjection(observations),
+		ObservedFacts:      facts,
+		RecoverableActions: recoverableActionsForProjection(observations),
 	}
 }
 
@@ -86,62 +77,6 @@ func observedFactsFromResourceEffects(observation turnObservation) []ObservedFac
 	return facts
 }
 
-func missingRequirementsForFinishClaims(request AgentTurnRequest, facts []ObservedFact, actionDocument turnActionDocument) []ProjectionMissingRequirement {
-	if strings.TrimSpace(actionDocument.Action) != "finish" {
-		return nil
-	}
-	requirements := requiredProjectionRequirementsFromContract(request)
-	missingRequirements := []ProjectionMissingRequirement{}
-	for _, requirement := range requirements {
-		if projectionHasObservedFact(facts, requirement.ObjectType, requirement.Effect) {
-			continue
-		}
-		missingRequirements = append(missingRequirements, requirement)
-	}
-	return missingRequirements
-}
-
-func requiredProjectionRequirementsFromContract(request AgentTurnRequest) []ProjectionMissingRequirement {
-	requirements := []ProjectionMissingRequirement{}
-	for _, effect := range normalizeOutcomeEffects(request.OutcomeContract.RequiredEffects) {
-		description := effect.Description
-		if description == "" {
-			description = "the final reply is missing required observed effect " + effect.ObjectType + "/" + effect.Effect
-		}
-		requirements = append(requirements, projectionRequirement(request, description, effect.ObjectType, effect.Effect, effect.SuggestedNextTools))
-	}
-	return deduplicateProjectionRequirements(requirements)
-}
-
-func projectionRequirement(request AgentTurnRequest, description string, objectType string, effect string, suggestedTools []string) ProjectionMissingRequirement {
-	return ProjectionMissingRequirement{
-		Description:        description,
-		ObjectType:         objectType,
-		Effect:             effect,
-		SuggestedNextTools: projectionSuggestedToolNames(request, suggestedTools),
-	}
-}
-
-func projectionSuggestedToolNames(request AgentTurnRequest, suggestedTools []string) []string {
-	if request.ToolSet == nil {
-		return appendUniqueStrings(nil, suggestedTools...)
-	}
-	registeredTools := registeredToolNamesOnly(request.ToolSet, suggestedTools)
-	if len(registeredTools) > 0 {
-		return registeredTools
-	}
-	return appendUniqueStrings(nil, suggestedTools...)
-}
-
-func projectionHasObservedFact(facts []ObservedFact, objectType string, effect string) bool {
-	for _, fact := range facts {
-		if fact.ObjectType == objectType && fact.Effect == effect {
-			return true
-		}
-	}
-	return false
-}
-
 func recoverableActionsForProjection(observations []turnObservation) []ProjectionRecoverableAction {
 	actions := []ProjectionRecoverableAction{}
 	for _, observation := range observations {
@@ -171,18 +106,4 @@ func deduplicateObservedFacts(facts []ObservedFact) []ObservedFact {
 		deduplicatedFacts = append(deduplicatedFacts, fact)
 	}
 	return deduplicatedFacts
-}
-
-func deduplicateProjectionRequirements(requirements []ProjectionMissingRequirement) []ProjectionMissingRequirement {
-	seenRequirements := map[string]bool{}
-	deduplicatedRequirements := []ProjectionMissingRequirement{}
-	for _, requirement := range requirements {
-		key := requirement.ObjectType + "\x00" + requirement.Effect
-		if seenRequirements[key] {
-			continue
-		}
-		seenRequirements[key] = true
-		deduplicatedRequirements = append(deduplicatedRequirements, requirement)
-	}
-	return deduplicatedRequirements
 }

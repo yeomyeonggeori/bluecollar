@@ -126,13 +126,11 @@ func TestAgentTurnRunnerRejectsSecondDMSendAfterSuccess(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "send Dana a DM",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "send Dana a DM",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
+		SkillDecisions:  []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
 	})
 	if errorValue != nil {
 		t.Fatalf("expected turn to complete from first send: %v", errorValue)
@@ -166,13 +164,11 @@ func TestAgentTurnRunnerAllowsSendToDifferentRecipients(t *testing.T) {
 		RequesterIdentity: RequesterIdentity{
 			RequesterPersonID: "person-1",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "send a DM to Dana and Grace",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		SkillDecisions:        []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "send a DM to Dana and Grace",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
+		SkillDecisions:  []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
 	})
 	if errorValue != nil {
 		t.Fatalf("expected fan-out turn to complete: %v", errorValue)
@@ -279,12 +275,10 @@ func TestAgentTurnRunnerRejectsRepeatedFailedFingerprint(t *testing.T) {
 			RequesterPersonID: "person-1",
 			RequesterName:     "Dana Lee",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "send Dana a DM",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "send Dana a DM",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected exhausted retry failure result: %v", errorValue)
@@ -322,12 +316,10 @@ func TestAgentTurnRunnerRejectsUnsafeRepeatedExternalSend(t *testing.T) {
 			RequesterPersonID: "person-1",
 			RequesterName:     "Dana Lee",
 		},
-		ConversationID:        "conversation-1",
-		Prompt:                "send Dana a DM",
-		ToolSet:               toolRegistry,
-		PinnedToolNames:       toolRegistry.ListToolNames(),
-		RequiredEvidenceTools: []string{"message_send"},
-		OutcomeContract:       OutcomeContract{RequiredEvidenceTools: []string{"message_send"}},
+		ConversationID:  "conversation-1",
+		Prompt:          "send Dana a DM",
+		ToolSet:         toolRegistry,
+		PinnedToolNames: toolRegistry.ListToolNames(),
 	})
 	if errorValue != nil {
 		t.Fatalf("expected safe failure: %v", errorValue)
@@ -590,31 +582,6 @@ func TestRepeatedSuccessfulCompletionCandidateUsesPersistedObservation(t *testin
 
 	if !isFound || observation.ObservationID != "obs-001" {
 		t.Fatalf("expected persisted successful observation, got %+v found=%v", observation, isFound)
-	}
-}
-
-func TestRepeatedSuccessfulReadIsNotACompletionCandidateWhenContractExpectsMutation(t *testing.T) {
-	toolSet := taskToolsTestToolSet()
-	toolInput := json.RawMessage(`{"query":"settlement"}`)
-	toolInputKey := canonicalToolCallKey("task_list", toolInput)
-	state := &agentTaskState{Request: AgentTurnRequest{
-		ToolSet:         toolSet,
-		OutcomeContract: OutcomeContract{RequiredEvidenceAnyOf: [][]string{{"task_add"}}},
-	}, Observations: []turnObservation{{
-		ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"},
-		Action:         "continue",
-		Tool:           "task_list",
-		ToolInputKey:   toolInputKey,
-		Output:         toolcontract.ToolOutput{Content: `{"tasks":[]}`},
-	}}}
-
-	_, isFound := repeatedSuccessfulCompletionCandidate(state, turnActionDocument{
-		ToolName:  "task_list",
-		ToolInput: toolInput,
-	}, map[string]turnObservation{})
-
-	if isFound {
-		t.Fatal("expected a repeated read never to trigger completion finalization")
 	}
 }
 

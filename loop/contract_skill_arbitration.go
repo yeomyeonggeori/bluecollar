@@ -27,8 +27,6 @@ type contractSkillArbitrationResult struct {
 type contractSkillArbitration struct {
 	SelectedSkillNames []string `json:"selectedSkillNames"`
 	RejectedSkillNames []string `json:"rejectedSkillNames"`
-	RequiredNextTools  []string `json:"requiredNextToolNames"`
-	ExpectedEvidence   []string `json:"expectedEvidence"`
 	UnmetPreconditions []string `json:"unmetPreconditions"`
 	Reason             string   `json:"reason"`
 }
@@ -44,10 +42,7 @@ type contractSkillCandidateCard struct {
 }
 
 type contractSkillArbitrationVocabulary struct {
-	SkillNames       []string
-	ToolNames        []string
-	EvidenceNames    []string
-	RequiresEvidence bool
+	SkillNames []string
 }
 
 func (skillSearchQueryRouter SkillSearchQueryRouter) ArbitrateContractSkills(ctx context.Context, request AgentRequest, candidates []SkillInstruction, candidateByName map[string]SkillCandidate) contractSkillArbitrationResult {
@@ -59,12 +54,12 @@ func (skillSearchQueryRouter SkillSearchQueryRouter) ArbitrateContractSkills(ctx
 	}
 	candidates = limitSkillInstructions(candidates, maxContractSkillArbitrationCandidates)
 	messages := contractSkillArbitrationMessages(request, candidates, candidateByName)
-	vocabulary := buildContractSkillArbitrationVocabulary(request, candidates)
+	vocabulary := buildContractSkillArbitrationVocabulary(candidates)
 	schema := contractSkillArbitrationSchema(vocabulary)
 	for attempt := 0; attempt < 2; attempt++ {
 		arbitration, errorValue := skillSearchQueryRouter.generateContractSkillArbitration(ctx, messages, schema)
 		if errorValue == nil {
-			errorValue = validateContractSkillArbitration(arbitration, request, candidates, vocabulary)
+			errorValue = validateContractSkillArbitration(arbitration, vocabulary)
 		}
 		if errorValue == nil {
 			return contractSkillArbitrationResult{Arbitration: arbitration, Status: contractSkillArbitrationSucceeded}
@@ -98,12 +93,10 @@ func contractSkillArbitrationSchema(vocabulary contractSkillArbitrationVocabular
 	document := map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"required":             []string{"selectedSkillNames", "rejectedSkillNames", "requiredNextToolNames", "expectedEvidence", "unmetPreconditions", "reason"},
+		"required":             []string{"selectedSkillNames", "rejectedSkillNames", "unmetPreconditions", "reason"},
 		"properties": map[string]any{
-			"selectedSkillNames":    exactStringArraySchema(vocabulary.SkillNames, 3),
-			"rejectedSkillNames":    exactStringArraySchema(vocabulary.SkillNames, len(vocabulary.SkillNames)),
-			"requiredNextToolNames": exactStringArraySchema(vocabulary.ToolNames, 12),
-			"expectedEvidence":      exactStringArraySchema(vocabulary.EvidenceNames, 8),
+			"selectedSkillNames": exactStringArraySchema(vocabulary.SkillNames, 3),
+			"rejectedSkillNames": exactStringArraySchema(vocabulary.SkillNames, len(vocabulary.SkillNames)),
 			"unmetPreconditions": map[string]any{
 				"type":     "array",
 				"maxItems": 8,
@@ -130,62 +123,22 @@ func exactStringArraySchema(values []string, maximumItems int) map[string]any {
 	}
 }
 
-func buildContractSkillArbitrationVocabulary(request AgentRequest, candidates []SkillInstruction) contractSkillArbitrationVocabulary {
-	vocabulary := contractSkillArbitrationVocabulary{
-		RequiresEvidence: requiredEvidenceIncludesSideEffect(request.ToolSet, request.ActiveGoal.OutcomeContract.RequiredEvidenceTools),
-	}
+func buildContractSkillArbitrationVocabulary(candidates []SkillInstruction) contractSkillArbitrationVocabulary {
+	vocabulary := contractSkillArbitrationVocabulary{}
 	for _, candidate := range candidates {
 		vocabulary.SkillNames = appendUniqueStrings(vocabulary.SkillNames, candidate.Name)
-		for _, toolName := range SkillToolNames(candidate) {
-			if requestHasToolName(request, toolName) {
-				vocabulary.ToolNames = appendUniqueStrings(vocabulary.ToolNames, toolName)
-			}
-		}
-	}
-	for _, toolName := range request.ToolSet.BuiltInToolNames() {
-		if requestHasToolName(request, toolName) {
-			vocabulary.ToolNames = appendUniqueStrings(vocabulary.ToolNames, toolName)
-		}
-	}
-	evidenceCandidates := appendUniqueStrings(request.ActiveGoal.OutcomeContract.RequiredEvidenceTools)
-	for _, candidate := range candidates {
-		evidenceCandidates = appendUniqueStrings(evidenceCandidates, SkillToolNames(candidate)...)
-	}
-	for _, toolName := range evidenceCandidates {
-		if requiredEvidenceToolCanBeSatisfied(request.ToolSet, toolName) {
-			vocabulary.EvidenceNames = appendUniqueStrings(vocabulary.EvidenceNames, toolName)
-		}
 	}
 	return vocabulary
 }
 
-func validateContractSkillArbitration(arbitration contractSkillArbitration, request AgentRequest, candidates []SkillInstruction, vocabulary contractSkillArbitrationVocabulary) error {
+func validateContractSkillArbitration(arbitration contractSkillArbitration, vocabulary contractSkillArbitrationVocabulary) error {
 	if len(arbitration.SelectedSkillNames)+len(arbitration.RejectedSkillNames) == 0 {
 		return fmt.Errorf("no skill was selected or rejected")
 	}
 	if errorValue := validateExactContractNames(arbitration.SelectedSkillNames, stringSet(vocabulary.SkillNames)); errorValue != nil {
 		return errorValue
 	}
-	if errorValue := validateExactContractNames(arbitration.RejectedSkillNames, stringSet(vocabulary.SkillNames)); errorValue != nil {
-		return errorValue
-	}
-	selectedSkills := contractSelectedSkillInstructions(arbitration.SelectedSkillNames, candidates)
-	if errorValue := validateExactContractNames(arbitration.RequiredNextTools, selectedSkillNextToolNameSet(selectedSkills, request)); errorValue != nil {
-		return fmt.Errorf("required next: %w", errorValue)
-	}
-	if errorValue := validateExactContractNames(arbitration.ExpectedEvidence, selectedSkillEvidenceToolNameSet(selectedSkills, request)); errorValue != nil {
-		return fmt.Errorf("expected evidence: %w", errorValue)
-	}
-	if vocabulary.RequiresEvidence && len(arbitration.ExpectedEvidence) == 0 {
-		return fmt.Errorf("expected evidence is required")
-	}
-	evidenceNames := stringSet(vocabulary.EvidenceNames)
-	for _, toolName := range arbitration.ExpectedEvidence {
-		if !evidenceNames[toolName] {
-			return fmt.Errorf("expected evidence %s cannot prove completion", toolName)
-		}
-	}
-	return nil
+	return validateExactContractNames(arbitration.RejectedSkillNames, stringSet(vocabulary.SkillNames))
 }
 
 func validateExactContractNames(values []string, allowedValues map[string]bool) error {
@@ -199,23 +152,9 @@ func validateExactContractNames(values []string, allowedValues map[string]bool) 
 	return nil
 }
 
-func contractSelectedSkillInstructions(selectedSkillNames []string, candidates []SkillInstruction) []SkillInstruction {
-	selectedNames := stringSet(selectedSkillNames)
-	selectedSkills := []SkillInstruction{}
-	for _, candidate := range candidates {
-		if selectedNames[candidate.Name] {
-			selectedSkills = append(selectedSkills, candidate)
-		}
-	}
-	return selectedSkills
-}
-
 func requestHasOutcomeContractForSkillArbitration(request AgentRequest) bool {
 	contract := request.ActiveGoal.OutcomeContract
 	if len(artifactContractRequirementsForRequest(request)) > 0 {
-		return true
-	}
-	if len(contract.RequiredEvidenceTools) > 0 || len(contract.RequiredEvidenceAnyOf) > 0 || len(contract.RequiredEffects) > 0 {
 		return true
 	}
 	for _, expectedResult := range normalizeExpectedResults(contract.ExpectedResults) {
@@ -234,7 +173,6 @@ func contractSkillArbitrationMessages(request AgentRequest, candidates []SkillIn
 			"Select only skill names from the candidate list. Do not invent skills or tools.",
 			"The latest user request is authoritative. Use prior conversation only to understand the current requested outcome.",
 			"Choose capabilities needed to create, verify, deliver, or update the required result. Do not select skills merely because the requested content mentions their domain.",
-			"requiredNextToolNames describes execution order. expectedEvidence contains only exact successful operations whose results prove the final requested outcome; do not promote intermediate operations to evidence.",
 			"If no candidate is useful for the contract, return an empty selectedSkillNames array and reject the unsuitable candidates.",
 		}, " "),
 	}, {

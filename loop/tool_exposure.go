@@ -23,27 +23,18 @@ func toolSetForAgentTurnWithExposure(toolSet *toolcontract.ToolSet, instructionB
 	}
 	recoveryToolNames := activeRecoveryToolNames(recentObservations)
 	recoveryGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "recovery tools", ToolIDs: recoveryToolNames})
-	pendingToolName := firstPendingRequiredToolName(instructionBundle.RequiredNextTools, recentObservations)
-	pendingGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "pending working-set tool", ToolIDs: []string{pendingToolName}})
-	requiredEvidenceGroup, evidenceAlternativesGroup := outcomeContractEvidenceGroups(toolSet, outcomeContract)
+	fileDeliveryGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "file delivery", ToolIDs: fileDeliveryToolNamesFor(outcomeContract)})
 	selectedSkillGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "selected skills", ToolIDs: selectedSkillToolNames(instructionBundle)})
 	pinnedGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "pinned tools", ToolIDs: request.PinnedToolNames})
-	requiredNextGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "required next tools", ToolIDs: instructionBundle.RequiredNextTools})
-	hasAuthoritativeWorkingSet := instructionBundle.HasContractSkillArbitration &&
-		len(selectedSkillInstructionList(instructionBundle)) > 0 &&
-		(len(instructionBundle.RequiredNextTools) > 0 || len(instructionBundle.RequiredEvidenceTools) > 0)
-	groups := []toolExposureGroup{recoveryGroup, pendingGroup, requiredEvidenceGroup, pinnedGroup, selectedSkillGroup, evidenceAlternativesGroup}
-	if hasAuthoritativeWorkingSet {
-		groups = []toolExposureGroup{recoveryGroup, pendingGroup, requiredEvidenceGroup, pinnedGroup, requiredNextGroup, selectedSkillGroup, evidenceAlternativesGroup}
-	}
+	groups := []toolExposureGroup{recoveryGroup, fileDeliveryGroup, pinnedGroup, selectedSkillGroup}
 	extensionToolIDs, droppedGroups := selectToolGroups(extensionToolGroups(toolSet, groups), toolexposure.MaxExtensionCallableToolCount)
 	kernelToolIDs := []string{}
 	if requestNeedsToolAccess(request, groups) {
 		kernelToolIDs = filterGroupTools(toolSet, toolExposureGroup{ToolIDs: toolSet.BuiltInToolNames()}).ToolIDs
 	}
 	exposedToolIDs := appendUniqueStrings(kernelToolIDs, extensionToolIDs...)
-	selectionEvent.SelectionSource = firstNonEmptyString(selectionEvent.SelectionSource, toolSelectionSource(selectedSkillGroup, hasAuthoritativeWorkingSet))
-	selectionEvent.SelectionReason = firstNonEmptyString(selectionEvent.SelectionReason, toolSelectionReason(selectedSkillGroup, hasAuthoritativeWorkingSet))
+	selectionEvent.SelectionSource = firstNonEmptyString(selectionEvent.SelectionSource, toolSelectionSource(selectedSkillGroup))
+	selectionEvent.SelectionReason = firstNonEmptyString(selectionEvent.SelectionReason, toolSelectionReason(selectedSkillGroup))
 	selectionEvent.ValidSelectedToolIDs = nil
 	selectionEvent.ExposedToolIDs = append([]string{}, exposedToolIDs...)
 	selectionEvent.SelectedSkillToolIDs = exposedGroupToolIDs(selectedSkillGroup, exposedToolIDs)
@@ -53,19 +44,11 @@ func toolSetForAgentTurnWithExposure(toolSet *toolcontract.ToolSet, instructionB
 	return toolSet.WithAllowedToolNames(exposedToolIDsForFiltering(exposedToolIDs)), selectionEvent
 }
 
-func outcomeContractEvidenceGroups(toolSet *toolcontract.ToolSet, outcomeContract OutcomeContract) (toolExposureGroup, toolExposureGroup) {
-	requiredToolNames := appendUniqueStrings(outcomeContract.RequiredEvidenceTools)
-	alternativeToolNames := []string{}
-	for _, toolNameGroup := range outcomeContract.RequiredEvidenceAnyOf {
-		availableGroup := filterGroupTools(toolSet, toolExposureGroup{ToolIDs: toolNameGroup})
-		if len(availableGroup.ToolIDs) == 0 {
-			continue
-		}
-		requiredToolNames = appendUniqueStrings(requiredToolNames, availableGroup.ToolIDs[0])
-		alternativeToolNames = appendUniqueStrings(alternativeToolNames, availableGroup.ToolIDs[1:]...)
+func fileDeliveryToolNamesFor(outcomeContract OutcomeContract) []string {
+	if !expectedResultRequiresFileAttachment(outcomeContract) {
+		return nil
 	}
-	return filterGroupTools(toolSet, toolExposureGroup{Name: "required evidence", ToolIDs: requiredToolNames}),
-		filterGroupTools(toolSet, toolExposureGroup{Name: "evidence alternatives", ToolIDs: alternativeToolNames})
+	return []string{toolcontract.FileDeliverToolName}
 }
 
 func exposedGroupToolIDs(group toolExposureGroup, exposedToolIDs []string) []string {
@@ -136,20 +119,14 @@ func droppedExposureToolNames(exposure ToolExposureEvent) []string {
 	return toolNames
 }
 
-func toolSelectionSource(selectedSkillGroup toolExposureGroup, hasAuthoritativeWorkingSet bool) string {
-	if hasAuthoritativeWorkingSet {
-		return "contract_arbitration"
-	}
+func toolSelectionSource(selectedSkillGroup toolExposureGroup) string {
 	if len(selectedSkillGroup.ToolIDs) > 0 {
 		return "selected_skills"
 	}
 	return "fixed_kernel"
 }
 
-func toolSelectionReason(selectedSkillGroup toolExposureGroup, hasAuthoritativeWorkingSet bool) string {
-	if hasAuthoritativeWorkingSet {
-		return "the runtime exposes the validated contract working set"
-	}
+func toolSelectionReason(selectedSkillGroup toolExposureGroup) string {
 	if len(selectedSkillGroup.ToolIDs) > 0 {
 		return "the runtime exposes direct tools declared by the selected skills"
 	}
@@ -277,22 +254,4 @@ func outcomeContractJSON(contract OutcomeContract) string {
 		return ""
 	}
 	return string(document)
-}
-
-func firstPendingRequiredToolName(requiredNextToolNames []string, observations []turnObservation) string {
-	nextToolIndex := 0
-	requiredNextToolNames = appendUniqueStrings(requiredNextToolNames)
-	for _, observation := range observations {
-		if nextToolIndex >= len(requiredNextToolNames) {
-			break
-		}
-		if observation.Failed() || strings.TrimSpace(observation.Tool) != requiredNextToolNames[nextToolIndex] {
-			continue
-		}
-		nextToolIndex++
-	}
-	if nextToolIndex < len(requiredNextToolNames) {
-		return requiredNextToolNames[nextToolIndex]
-	}
-	return ""
 }

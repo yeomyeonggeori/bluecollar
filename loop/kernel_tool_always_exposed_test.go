@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -13,7 +14,7 @@ import (
 // Availability had been set to denied, which made IsAllowed report it as
 // hidden. Kernel tools are always model-callable; the permission boundary is
 // enforced at execution (POSIX/policy), never by hiding the tool from the
-// model or from required-evidence validation.
+// model.
 func TestKernelToolsStayExposedEvenWhenAvailabilityDenied(t *testing.T) {
 	deniedTool := func(name string) toolcontract.BoundTool {
 		definition := testToolDescriptor(name)
@@ -33,8 +34,8 @@ func TestKernelToolsStayExposedEvenWhenAvailabilityDenied(t *testing.T) {
 		if !toolSet.IsAllowed(kernelToolName) {
 			t.Fatalf("%s must stay exposed even with denied availability", kernelToolName)
 		}
-		if _, isValid := requiredEvidenceToolKind(toolSet, kernelToolName); !isValid {
-			t.Fatalf("%s must be valid required evidence even with denied availability", kernelToolName)
+		if !turnclassification.ToolCanBeCalledOrExposed(toolSet, kernelToolName) {
+			t.Fatalf("%s must stay callable even with denied availability", kernelToolName)
 		}
 	}
 

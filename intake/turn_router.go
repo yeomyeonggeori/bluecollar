@@ -404,7 +404,7 @@ func turnRouterCallableToolNames(request agentcontract.AgentRequest) []string {
 		registeredToolNames := []string{}
 		for _, toolDefinition := range request.ToolSet.ListRegisteredToolDefinitions() {
 			toolName := strings.TrimSpace(toolDefinition.Name)
-			if toolIsSelectableForTurn(request.ToolSet, toolName) && turnclassification.RequiredEvidenceToolCanBeSatisfied(request.ToolSet, toolName) {
+			if toolIsSelectableForTurn(request.ToolSet, toolName) && turnclassification.ToolCanBeCalledOrExposed(request.ToolSet, toolName) {
 				registeredToolNames = append(registeredToolNames, toolName)
 			}
 		}
