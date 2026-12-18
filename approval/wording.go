@@ -29,6 +29,9 @@ Do not answer the question, report status, or explain the policy. The question c
 Unless choices are given, write no options, no numbered list and no instructions for how to answer: the conversation shows the requester how to approve or decline.
 When choices are given, the question offers exactly those choices, in the order given, followed by cancelling, as a short numbered list the requester can answer by number. A choice with startsAt runs the action at that moment, written as a local date and time; a choice without startsAt runs it now. Offer no choice that is not given.`
 
+const foldRule = `
+The runtime prints the exact record of this action beneath your question, folded under detailLabel, where the requester can open it; you are not shown it. targetFacts are what that record says, so instead of stating each of their values the question gives their gist in plain words, with counts in place of long lists, and leaves identifiers and exact values to the record. detailLabel is a few words in the response language naming what opening the fold shows.`
+
 const quotationRule = `
 The runtime prints the input quotedBelow names beneath your question as a quotation, exactly as it will be carried out; you are not shown it. Ask in the shape "shall I do this, to whom or where, like this?", pointing at the quotation and never writing its content: for example "박예시님께 이렇게 보낼까요?" or "Shall I run this command?".`
 
@@ -42,10 +45,13 @@ Do not add anything the step does not state, do not write the link yourself, and
 const questionSchemaName = "approval_question"
 
 type wordedQuestion struct {
-	Question string `json:"question"`
+	Question    string `json:"question"`
+	DetailLabel string `json:"detailLabel"`
 }
 
 const questionSchemaDocument = `{"type":"object","properties":{"question":{"type":"string"}},"required":["question"],"additionalProperties":false}`
+
+const foldedQuestionSchemaDocument = `{"type":"object","properties":{"question":{"type":"string"},"detailLabel":{"type":"string"}},"required":["question","detailLabel"],"additionalProperties":false}`
 
 type Worder struct {
 	languageModel model.LanguageModelProvider
@@ -58,16 +64,19 @@ func NewWorder(languageModel model.LanguageModelProvider) Worder {
 func (worder Worder) WordQuestion(ctx context.Context, facts holdrecord.QuestionFacts) holdrecord.QuestionWording {
 	worded, errorValue := worder.generateQuestion(ctx, facts)
 	if errorValue != nil {
-		return holdrecord.QuestionWording{Text: withDetailsBeneath(rawApprovalSummary(facts), rawCallDetails(facts)), Failure: errorValue}
+		return holdrecord.QuestionWording{Text: withDetailsBeneath(rawApprovalSummary(facts), rawCallDetails(facts), foldedDetail(facts, "")), Failure: errorValue}
 	}
-	return holdrecord.QuestionWording{Text: withDetailsBeneath(worded.Question, quotation(facts))}
+	return holdrecord.QuestionWording{Text: withDetailsBeneath(worded.Question, quotation(facts), foldedDetail(facts, worded.DetailLabel))}
 }
 
-func withDetailsBeneath(sentence string, details string) string {
-	if details == "" {
-		return sentence
+func withDetailsBeneath(sentence string, details ...string) string {
+	parts := []string{strings.TrimSpace(sentence)}
+	for _, detail := range details {
+		if detail != "" {
+			parts = append(parts, detail)
+		}
 	}
-	return strings.TrimSpace(sentence) + "\n\n" + details
+	return strings.Join(parts, "\n\n")
 }
 
 func (gate *Gate) wordQuestion(ctx context.Context, request approvalRequest) string {
@@ -124,7 +133,7 @@ func (worder Worder) generateQuestion(ctx context.Context, facts holdrecord.Ques
 	if errorValue != nil {
 		return wordedQuestion{}, errorValue
 	}
-	asking := questionAsking{facts: facts, schema: model.StructuredOutputSchema{Name: questionSchemaName, Document: questionSchemaDocument, IsStrictlyEnforced: true}}
+	asking := questionAsking{facts: facts, schema: model.StructuredOutputSchema{Name: questionSchemaName, Document: questionSchemaDocumentFor(facts), IsStrictlyEnforced: true}}
 	messages := questionMessages(facts, encodedContext)
 	worded, answered, errorValue := worder.askForQuestion(ctx, asking, messages)
 	redo, isRedoable := errors.AsType[answerToRedo](errorValue)
@@ -179,10 +188,21 @@ func systemPromptFor(facts holdrecord.QuestionFacts) string {
 	if isHandoff(facts) {
 		return handoffSystemPrompt
 	}
+	prompt := questionSystemPrompt
 	if quotedNameOf(facts) != "" {
-		return questionSystemPrompt + quotationRule
+		prompt += quotationRule
 	}
-	return questionSystemPrompt
+	if foldableDetail(facts) != "" {
+		prompt += foldRule
+	}
+	return prompt
+}
+
+func questionSchemaDocumentFor(facts holdrecord.QuestionFacts) string {
+	if foldableDetail(facts) != "" {
+		return foldedQuestionSchemaDocument
+	}
+	return questionSchemaDocument
 }
 
 func isHandoff(facts holdrecord.QuestionFacts) bool {
@@ -198,7 +218,7 @@ func readQuestion(content string) (wordedQuestion, error) {
 	if question == "" {
 		return wordedQuestion{}, errors.New("the model returned an empty approval question")
 	}
-	return wordedQuestion{Question: question}, nil
+	return wordedQuestion{Question: question, DetailLabel: strings.TrimSpace(answer.DetailLabel)}, nil
 }
 
 func quotedNameOf(facts holdrecord.QuestionFacts) string {
@@ -224,6 +244,7 @@ func actionDetails(facts holdrecord.QuestionFacts) map[string]json.RawMessage {
 		addDetail(described, resolvedTargetAddressDetail, facts.Target.Address)
 		addDetail(described, resolvedTargetStartsAtDetail, facts.Target.StartsAt)
 		addDetail(described, targetPreviewDetail, facts.Target.Preview)
+		addStructuredDetail(described, targetFactsDetail, facts.Target.Facts)
 	}
 	if len(described) == 0 {
 		return nil
@@ -239,6 +260,13 @@ func addDetail(details map[string]json.RawMessage, name string, value string) {
 	if errorValue == nil {
 		details[name] = encoded
 	}
+}
+
+func addStructuredDetail(details map[string]json.RawMessage, name string, value json.RawMessage) {
+	if len(value) == 0 || !json.Valid(value) {
+		return
+	}
+	details[name] = value
 }
 
 func describingInputs(fieldNames []string, toolInput json.RawMessage) map[string]json.RawMessage {
