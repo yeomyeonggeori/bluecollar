@@ -58,11 +58,23 @@ func (builder LLMContextBuilder) Build(input LLMContextInput) string {
 
 func (builder LLMContextBuilder) BuildUnchangingContext(input LLMContextInput) string {
 	return strings.Join(nonEmptyStrings([]string{
+		builder.BuildSessionContext(input),
+		builder.BuildTurnContext(input),
+	}), "\n\n")
+}
+
+func (builder LLMContextBuilder) BuildSessionContext(input LLMContextInput) string {
+	return strings.Join(nonEmptyStrings([]string{
 		builder.requesterContext(input),
 		builder.companyContext(input),
 		buildInstructionContext(input.InstructionPrompt),
 		strings.TrimSpace(input.ToolDescription),
 		builder.workspaceContext(input.WorkspaceContext),
+	}), "\n\n")
+}
+
+func (builder LLMContextBuilder) BuildTurnContext(input LLMContextInput) string {
+	return strings.Join(nonEmptyStrings([]string{
 		builder.conversationContext(input.VisibleContext, input.Company.TimeZone),
 		builder.taskContext(input),
 		builder.memoryContext(input),

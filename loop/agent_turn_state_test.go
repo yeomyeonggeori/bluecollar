@@ -1444,8 +1444,8 @@ func TestNativeActionRequestOmitsDuplicateKnownFileContext(t *testing.T) {
 func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.T) {
 	state := nativeAgentActionTestState()
 	stepZero := nativeAgentActionRequestFor(t, state)
-	if len(stepZero.Messages) != 2 || stepZero.Messages[0].Role != "system" || stepZero.Messages[1].Role != "user" {
-		t.Fatalf("expected step zero to have [system, user], got %+v", stepZero.Messages)
+	if len(stepZero.Messages) != 3 || stepZero.Messages[0].Role != "system" || !IsRuntimeTurn(stepZero.Messages[1]) || stepZero.Messages[2].Role != "user" {
+		t.Fatalf("expected step zero to have [system, turn context, the person's message], got %+v", stepZero.Messages)
 	}
 
 	firstObservation := newContentObservation("obs-001", "continue", toolcontract.BashToolName, "hello")
@@ -1469,9 +1469,9 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 		t.Fatalf("expected native tools array to remain byte-identical across normal steps for prompt caching.\nstep0=%s\nstep1=%s\nstep2=%s", stepZeroTools, stepOneTools, stepTwoTools)
 	}
 	stepZeroPrefix, _ := json.Marshal(stepZero.Messages)
-	stepOnePrefix, _ := json.Marshal(stepOne.Messages[:2])
+	stepOnePrefix, _ := json.Marshal(stepOne.Messages[:3])
 	if string(stepZeroPrefix) != string(stepOnePrefix) {
-		t.Fatalf("expected [system, user] prefix to stay byte-identical between step 0 and step 1.\nstep0=%s\nstep1=%s", stepZeroPrefix, stepOnePrefix)
+		t.Fatalf("expected [system, turn context, the person's message] to stay byte-identical between step 0 and step 1.\nstep0=%s\nstep1=%s", stepZeroPrefix, stepOnePrefix)
 	}
 	stepOneAppendPrefix, _ := json.Marshal(stepOne.Messages[:len(stepOne.Messages)-1])
 	stepTwoAppendPrefix, _ := json.Marshal(stepTwo.Messages[:len(stepOne.Messages)-1])

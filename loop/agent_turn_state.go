@@ -44,7 +44,7 @@ type agentTaskState struct {
 	CompletionIntentToolName           string
 	ShouldRestrictNextActionToTerminal bool
 	DidNudgePlan                       bool
-	SystemInstruction                  string
+	SystemInstruction                  SystemInstruction
 	ActivePlanStepTitle                string
 	PlanStepToolNames                  []string
 	DeliveredAttachmentPaths           []string
@@ -58,10 +58,14 @@ type stepToolExposure struct {
 }
 
 func (state agentTaskState) systemInstructionText() string {
-	if state.SystemInstruction != "" {
+	return state.systemInstruction().Text()
+}
+
+func (state agentTaskState) systemInstruction() SystemInstruction {
+	if len(state.SystemInstruction.Sections) > 0 {
 		return state.SystemInstruction
 	}
-	return systemInstructionFor(state.Options, state.Request).Text()
+	return systemInstructionFor(state.Options, state.Request)
 }
 
 func (state agentTaskState) didExtendBudgetOneLevel() bool {
@@ -85,7 +89,7 @@ func buildInitialAgentTaskState(request AgentTurnRequest, options TurnOptions, t
 		Status:            agentcontract.TaskStatusRunning,
 		Request:           request,
 		Options:           normalizedOptions,
-		SystemInstruction: systemInstructionFor(normalizedOptions, request).Text(),
+		SystemInstruction: systemInstructionFor(normalizedOptions, request),
 		TurnStartedAt:     request.TurnStartedAt,
 		Observations:      []turnObservation{},
 		Attachments:       []toolcontract.FileAttachment{},
@@ -678,20 +682,18 @@ func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest
 func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessage {
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
-	staticSystem, userMessage, changingText := (PromptAssembler{}).buildNativeTurnParts(
-		state.Request,
-		state.Observations,
-		state.systemInstructionText(),
-		state.ExecutionState,
-	)
+	parts := (PromptAssembler{}).buildNativeTurnParts(state.Request, state.Observations, state.systemInstruction(), state.ExecutionState)
 	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens)
-	messages := make([]model.ChatCompletionMessage, 0, 3+len(transcript))
-	if strings.TrimSpace(staticSystem.Content) != "" {
-		messages = append(messages, chatMessageFromModelMessage(staticSystem))
+	messages := make([]model.ChatCompletionMessage, 0, 4+len(transcript))
+	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
+		messages = append(messages, chatMessageFromModelMessage(parts.sessionSystem))
 	}
-	messages = append(messages, chatMessageFromModelMessage(userMessage))
+	if strings.TrimSpace(parts.turnContext) != "" {
+		messages = append(messages, runtimeTurn("context", parts.turnContext))
+	}
+	messages = append(messages, chatMessageFromModelMessage(parts.personMessage))
 	messages = append(messages, transcript...)
-	messages = append(messages, trailingNativeRuntimeMessages(changingText, failureFacts, hasFailureDebt, len(transcript) > 0)...)
+	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, failureFacts, hasFailureDebt, len(transcript) > 0)...)
 	return messages
 }
 
