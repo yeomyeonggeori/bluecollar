@@ -712,7 +712,13 @@ func agentActionMenu(state agentTaskState) actionMenu {
 // API's system parameter hold one instruction ahead of every turn, so a system
 // message sent after the turns is moved in front of them.
 func runtimeTurn(kind string, content string) model.ChatCompletionMessage {
-	return model.ChatCompletionMessage{Role: "user", Content: "<runtime kind=\"" + kind + "\">\n" + strings.TrimSpace(content) + "\n</runtime>"}
+	return model.ChatCompletionMessage{Role: "user", Content: runtimeTurnOpening + kind + "\">\n" + strings.TrimSpace(content) + "\n</runtime>"}
+}
+
+const runtimeTurnOpening = "<runtime kind=\""
+
+func IsRuntimeTurn(message model.ChatCompletionMessage) bool {
+	return message.Role == "user" && strings.HasPrefix(message.Content, runtimeTurnOpening)
 }
 
 func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMessage {
