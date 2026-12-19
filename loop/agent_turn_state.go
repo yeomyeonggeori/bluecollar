@@ -688,6 +688,9 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
 		messages = append(messages, chatMessageFromModelMessage(parts.sessionSystem))
 	}
+	for _, exchangeTurn := range parts.exchangeTurns {
+		messages = append(messages, chatMessageFromModelMessage(exchangeTurn))
+	}
 	if strings.TrimSpace(parts.turnContext) != "" {
 		messages = append(messages, runtimeTurn("context", parts.turnContext))
 	}
