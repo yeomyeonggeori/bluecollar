@@ -253,6 +253,7 @@ func failurePromptContext(request AgentTurnRequest, observations []turnObservati
 		TurnStartedAt:     request.TurnStartedAt,
 		EnvironmentNow:    request.EnvironmentNow,
 		InstructionPrompt: request.InstructionPrompt,
+		SkillPrompt:       request.SkillPrompt,
 		WorkspaceContext: WorkspaceContext{
 			RootPath:          request.WorkspaceRootPath,
 			DefaultPath:       request.WorkspaceDefaultPath,

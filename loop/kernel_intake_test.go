@@ -163,7 +163,7 @@ func TestAgentKernelSelectsSkillThroughModelGuidedRetrieval(t *testing.T) {
 	if skillRetriever.searchCount != 1 || len(intakeLanguageModel.requests) == 0 {
 		t.Fatal("expected model-guided skill retrieval")
 	}
-	if !strings.Contains(bundle.Prompt, "Use task.add.") {
+	if !strings.Contains(bundle.SkillPrompt, "Use task.add.") {
 		t.Fatal("expected selected skill body to be loaded")
 	}
 }

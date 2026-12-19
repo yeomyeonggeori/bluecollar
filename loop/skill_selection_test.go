@@ -40,21 +40,21 @@ func TestSelectInstructionBundleIncludesPresentationForKoreanPPTRequest(t *testi
 		ToolSet: testToolSet([]string{"bash", "write", "file_deliver"}),
 	})
 
-	if !strings.Contains(selectedBundle.Prompt, "Generate PPTX with Marp.") {
-		t.Fatalf("expected presentation skill prompt for Korean PPT request, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Generate PPTX with Marp.") {
+		t.Fatalf("expected presentation skill prompt for Korean PPT request, got %q", selectedBundle.SkillPrompt)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Available skill index") || !strings.Contains(selectedBundle.Prompt, "presentation: Create presentation decks, 피피티") {
-		t.Fatalf("expected compact skill index, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Available skill index") || !strings.Contains(selectedBundle.SkillPrompt, "presentation: Create presentation decks, 피피티") {
+		t.Fatalf("expected compact skill index, got %q", selectedBundle.SkillPrompt)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Available skill references") || !strings.Contains(selectedBundle.Prompt, "They are not mandatory") {
-		t.Fatalf("expected selected skill prompt to be framed as references, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Available skill references") || !strings.Contains(selectedBundle.SkillPrompt, "They are not mandatory") {
+		t.Fatalf("expected selected skill prompt to be framed as references, got %q", selectedBundle.SkillPrompt)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Source: /srv/agent/skills/presentation/SKILL.md") ||
-		!strings.Contains(selectedBundle.Prompt, "Resolve relative scripts, references, and assets from the source directory.") {
-		t.Fatalf("expected selected skill resources to have a canonical base path, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Source: /srv/agent/skills/presentation/SKILL.md") ||
+		!strings.Contains(selectedBundle.SkillPrompt, "Resolve relative scripts, references, and assets from the source directory.") {
+		t.Fatalf("expected selected skill resources to have a canonical base path, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "Selected skill instructions") {
-		t.Fatalf("expected no mandatory selected skill framing, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "Selected skill instructions") {
+		t.Fatalf("expected no mandatory selected skill framing, got %q", selectedBundle.SkillPrompt)
 	}
 	if len(selectedBundle.Sources) != 1 || selectedBundle.Sources[0].SkillName != "presentation" {
 		t.Fatalf("expected presentation instruction source, got %+v", selectedBundle.Sources)
@@ -91,8 +91,8 @@ func TestSelectInstructionBundleDoesNotUseStaleVisibleContextForRetrieval(t *tes
 	if len(selectedBundle.SkillDecisions) != 0 {
 		t.Fatalf("expected raw request retrieval not to inherit stale context, got %+v", selectedBundle.SkillDecisions)
 	}
-	if strings.Contains(selectedBundle.Prompt, "Generate PPTX with Marp.") {
-		t.Fatalf("expected stale-context skill body to stay unloaded, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "Generate PPTX with Marp.") {
+		t.Fatalf("expected stale-context skill body to stay unloaded, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -116,8 +116,8 @@ func TestSelectInstructionBundleDoesNotUseTriggerHintOutsideRetrievalCandidates(
 		ToolSet: testToolSet([]string{"bash", "task_add", "task_list"}),
 	})
 
-	if strings.Contains(selectedBundle.Prompt, "Use task_add") {
-		t.Fatalf("expected trigger hint not to load full skill body, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "Use task_add") {
+		t.Fatalf("expected trigger hint not to load full skill body, got %q", selectedBundle.SkillPrompt)
 	}
 	for _, skillDecision := range selectedBundle.SkillDecisions {
 		if skillDecision.Name == "task-manager" && skillDecision.Status == "selected" {
@@ -470,8 +470,8 @@ func TestSelectInstructionBundleKeepsUnselectedFullSkillBodyOutOfPrompt(t *testi
 		ToolSet: testToolSet([]string{"bash"}),
 	})
 
-	if strings.Contains(selectedBundle.Prompt, "SECRET FULL BODY") {
-		t.Fatalf("expected unselected full body to be omitted, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "SECRET FULL BODY") {
+		t.Fatalf("expected unselected full body to be omitted, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -505,11 +505,11 @@ func TestBM25RetrieverSelectsStandardSkill(t *testing.T) {
 	if len(selectedBundle.SkillDecisions) != 1 || selectedBundle.SkillDecisions[0].Name != "presentation" || selectedBundle.SkillDecisions[0].Status != "selected" {
 		t.Fatalf("expected presentation selected, got %+v", selectedBundle.SkillDecisions)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Generate slides.") {
-		t.Fatalf("expected selected skill body, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Generate slides.") {
+		t.Fatalf("expected selected skill body, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "Follow calendar workflow.") {
-		t.Fatalf("expected unselected skill body to stay out of prompt, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "Follow calendar workflow.") {
+		t.Fatalf("expected unselected skill body to stay out of prompt, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -561,8 +561,8 @@ func TestNonArtifactFlowTaskRequestIsNotDominatedByPresentation(t *testing.T) {
 	if skillDecisionHasStatus(selectedBundle.SkillDecisions, "internkim-flow", "skipped") {
 		t.Fatalf("expected internkim-flow not to be skipped by presentation dominance, got %+v", selectedBundle.SkillDecisions)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Use flow.task capability operations.") {
-		t.Fatalf("expected internkim-flow instructions in prompt, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Use flow.task capability operations.") {
+		t.Fatalf("expected internkim-flow instructions in prompt, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -596,11 +596,11 @@ func TestBM25RetrieverSelectsSkillManagement(t *testing.T) {
 	if len(selectedBundle.SkillDecisions) != 1 || selectedBundle.SkillDecisions[0].Name != "skill-management" || selectedBundle.SkillDecisions[0].Status != "selected" {
 		t.Fatalf("expected skill-management selected, got %+v", selectedBundle.SkillDecisions)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Use skill_add and skill.remove.") {
-		t.Fatalf("expected selected skill-management body, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Use skill_add and skill.remove.") {
+		t.Fatalf("expected selected skill-management body, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "Follow calendar workflow.") {
-		t.Fatalf("expected unselected skill body to stay out of prompt, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "Follow calendar workflow.") {
+		t.Fatalf("expected unselected skill body to stay out of prompt, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -636,8 +636,8 @@ func TestBM25RetrieverSelectsScheduledTaskForFiniteRepeat(t *testing.T) {
 	if len(selectedBundle.SkillDecisions) != 1 || selectedBundle.SkillDecisions[0].Name != "scheduled-task" || selectedBundle.SkillDecisions[0].Status != "selected" {
 		t.Fatalf("expected scheduled-task selected, got %+v", selectedBundle.SkillDecisions)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "maxRunCount") {
-		t.Fatalf("expected scheduled-task body, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "maxRunCount") {
+		t.Fatalf("expected scheduled-task body, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -661,7 +661,7 @@ func TestEmptyStructuredSkillQueryStillSearchesRawRequest(t *testing.T) {
 		t.Fatalf("expected raw request retrieval, got mode=%q status=%q", selectedBundle.RetrievalMode, selectedBundle.IndexStatus)
 	}
 	if len(selectedBundle.SkillDecisions) != 1 || selectedBundle.SkillDecisions[0].Name != "mail" || selectedBundle.SkillDecisions[0].Status != "selected" {
-		t.Fatalf("expected raw request to select mail skill, got decisions=%+v prompt=%q", selectedBundle.SkillDecisions, selectedBundle.Prompt)
+		t.Fatalf("expected raw request to select mail skill, got decisions=%+v prompt=%q", selectedBundle.SkillDecisions, selectedBundle.SkillPrompt)
 	}
 }
 
@@ -697,8 +697,8 @@ func TestStructuredSkillQuerySelectsMailSkill(t *testing.T) {
 	if len(selectedBundle.SkillQueries) != 2 || selectedBundle.SkillQueries[0] != "나 최근 github한테 온 메일 있어?" || !strings.Contains(selectedBundle.SkillQueries[1], "email messages") {
 		t.Fatalf("expected raw request and supplemental query to be recorded, got %+v", selectedBundle.SkillQueries)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "mail_message_search") {
-		t.Fatalf("expected selected mail instructions, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "mail_message_search") {
+		t.Fatalf("expected selected mail instructions, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -767,8 +767,8 @@ func TestContractSkillArbitrationSelectsUsefulCandidateFromTopK(t *testing.T) {
 	if skillDecisionHasStatus(selectedBundle.SkillDecisions, "public-page-publisher", "selected") {
 		t.Fatalf("expected public page skill not to be selected by artifact contract arbitration, got %+v", selectedBundle.SkillDecisions)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Create the document") || strings.Contains(selectedBundle.Prompt, "Use public page publish") {
-		t.Fatalf("expected only arbitrated document instructions, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Create the document") || strings.Contains(selectedBundle.SkillPrompt, "Use public page publish") {
+		t.Fatalf("expected only arbitrated document instructions, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -1115,11 +1115,11 @@ func TestDirectSkillNameRequiresExactSlashToken(t *testing.T) {
 		Prompt: "/git-review please",
 	}, retriever)
 
-	if strings.Contains(selectedBundle.Prompt, "GIT BODY") {
-		t.Fatalf("expected /git-review not to select /git, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "GIT BODY") {
+		t.Fatalf("expected /git-review not to select /git, got %q", selectedBundle.SkillPrompt)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "GIT REVIEW BODY") {
-		t.Fatalf("expected exact direct skill match, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "GIT REVIEW BODY") {
+		t.Fatalf("expected exact direct skill match, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -1145,8 +1145,8 @@ func TestSelectedFullSkillBodiesAreLimited(t *testing.T) {
 		Prompt: "피피티",
 	}, retriever)
 
-	if strings.Count(selectedBundle.Prompt, "BODY ") != maxSelectedSkillInstructionCount {
-		t.Fatalf("expected selected full bodies to be limited, got %q", selectedBundle.Prompt)
+	if strings.Count(selectedBundle.SkillPrompt, "BODY ") != maxSelectedSkillInstructionCount {
+		t.Fatalf("expected selected full bodies to be limited, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -1173,11 +1173,11 @@ func TestFifthRetrievedSkillIsSelectedBeforeLimit(t *testing.T) {
 		Prompt: "select several skills",
 	}, retriever)
 
-	if !strings.Contains(selectedBundle.Prompt, "BODY 5") {
-		t.Fatalf("expected fifth skill body to be selected, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "BODY 5") {
+		t.Fatalf("expected fifth skill body to be selected, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "BODY 6") {
-		t.Fatalf("expected sixth skill body to be limited out, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "BODY 6") {
+		t.Fatalf("expected sixth skill body to be limited out, got %q", selectedBundle.SkillPrompt)
 	}
 	for _, skillDecision := range selectedBundle.SkillDecisions {
 		if skillDecision.Name == "skill-5" && skillDecision.Status != "selected" {
@@ -1223,11 +1223,11 @@ func TestTaskSkillSurvivesWhenSkillIsFifthCandidate(t *testing.T) {
 		}),
 	}, retriever)
 
-	if !strings.Contains(selectedBundle.Prompt, "TASK BODY") {
-		t.Fatalf("expected fifth candidate task skill body to be selected, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "TASK BODY") {
+		t.Fatalf("expected fifth candidate task skill body to be selected, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "EXTRA BODY") {
-		t.Fatalf("expected sixth candidate body to stay out, got %q", selectedBundle.Prompt)
+	if strings.Contains(selectedBundle.SkillPrompt, "EXTRA BODY") {
+		t.Fatalf("expected sixth candidate body to stay out, got %q", selectedBundle.SkillPrompt)
 	}
 }
 
@@ -1254,10 +1254,10 @@ func TestSkillIndexPromptStaysBoundedForManySkills(t *testing.T) {
 		Prompt: "피피티",
 	}, retriever)
 
-	if strings.Count(selectedBundle.Prompt, "\n- ") > maxSkillIndexCandidateCount {
-		t.Fatalf("expected bounded skill index, got %q", selectedBundle.Prompt)
+	if strings.Count(selectedBundle.SkillPrompt, "\n- ") > maxSkillIndexCandidateCount {
+		t.Fatalf("expected bounded skill index, got %q", selectedBundle.SkillPrompt)
 	}
-	if strings.Contains(selectedBundle.Prompt, "UNRELATED BODY") {
+	if strings.Contains(selectedBundle.SkillPrompt, "UNRELATED BODY") {
 		t.Fatalf("expected unrelated full bodies to stay out of prompt")
 	}
 }
@@ -1300,8 +1300,8 @@ func TestSkillIndexReembedsDocumentsOfAnotherDimension(t *testing.T) {
 	if selectedBundle.RetrievalMode != "embedding" || selectedBundle.IndexStatus != "ready" {
 		t.Fatalf("expected an index embedded by another model to be re-embedded, got mode=%q status=%q", selectedBundle.RetrievalMode, selectedBundle.IndexStatus)
 	}
-	if !strings.Contains(selectedBundle.Prompt, "Generate slides.") {
-		t.Fatalf("expected the re-embedded skill to be selected, got %q", selectedBundle.Prompt)
+	if !strings.Contains(selectedBundle.SkillPrompt, "Generate slides.") {
+		t.Fatalf("expected the re-embedded skill to be selected, got %q", selectedBundle.SkillPrompt)
 	}
 }
 

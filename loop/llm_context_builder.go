@@ -19,6 +19,7 @@ type LLMContextInput struct {
 	TurnStartedAt              time.Time
 	EnvironmentNow             time.Time
 	InstructionPrompt          string
+	SkillPrompt                string
 	ToolDescription            string
 	WorkspaceContext           WorkspaceContext
 	VisibleContext             VisibleContext
@@ -75,6 +76,7 @@ func (builder LLMContextBuilder) BuildSessionContext(input LLMContextInput) stri
 
 func (builder LLMContextBuilder) BuildTurnContext(input LLMContextInput) string {
 	return strings.Join(nonEmptyStrings([]string{
+		strings.TrimSpace(input.SkillPrompt),
 		builder.conversationContext(input.VisibleContext, input.Company.TimeZone),
 		builder.taskContext(input),
 		builder.memoryContext(input),
