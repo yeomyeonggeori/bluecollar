@@ -126,43 +126,7 @@ func (agentKernel *AgentKernel) RunTurn(responseContext context.Context, request
 }
 
 func (agentKernel *AgentKernel) RunPlannedTurn(responseContext context.Context, request AgentTurnRequest, routing turnclassification.Routing) (AgentTurnResult, error) {
-	return agentKernel.RunAgentRequest(responseContext, routing, AgentRequest{
-		RequesterIdentity:          request.RequesterIdentity.Clone(),
-		Platform:                   request.Platform,
-		Company:                    request.Company,
-		AgentIdentity:              request.AgentIdentity,
-		SourceReference:            request.SourceReference,
-		IsRuntimeRestartResume:     request.IsRuntimeRestartResume,
-		ExistingTaskRunID:          request.ExistingTaskRunID,
-		IsTaskRunOpenedForThisTurn: request.IsTaskRunOpenedForThisTurn,
-		OriginReplyTargetID:        request.OriginReplyTargetID,
-		OriginIsThread:             request.OriginIsThread,
-		ProfileName:                request.ProfileName,
-		ConversationID:             request.ConversationID,
-		Prompt:                     request.Prompt,
-		BriefedPrompt:              request.BriefedPrompt,
-		InputParts:                 append([]AgentPart{}, request.InputParts...),
-		ResponseLanguage:           request.ResponseLanguage,
-		VisibleContext:             request.VisibleContext,
-		MemoryFacts:                request.MemoryFacts,
-		ToolSet:                    request.ToolSet,
-		PinnedToolNames:            append([]string{}, request.PinnedToolNames...),
-		LikelyToolNames:            append([]string{}, request.LikelyToolNames...),
-		PinnedSkillNames:           append([]string{}, request.PinnedSkillNames...),
-		WorkspaceRootPath:          request.WorkspaceRootPath,
-		ActivePaths:                request.ActivePaths,
-		ActiveGoal:                 request.ActiveGoal,
-		PriorTask:                  request.PriorTask,
-		ScheduledRun:               request.ScheduledRun,
-		SkipSkillSelection:         request.SkipSkillSelection,
-		TaskLevel:                  request.TaskLevel,
-		TurnStartedAt:              request.TurnStartedAt,
-		ExecutionStartedAt:         request.ExecutionStartedAt,
-		EnvironmentNow:             request.EnvironmentNow,
-		CarriedOutCalls:            request.CarriedOutCalls,
-		CheckpointSender:           request.CheckpointSender,
-		TaskRunChosen:              request.TaskRunChosen,
-	})
+	return agentKernel.RunAgentRequest(responseContext, routing, agentRequestFromTurnRequest(request))
 }
 
 func (agentKernel *AgentKernel) CompleteLaunchFailure(responseContext context.Context, request AgentTurnRequest, phase string, stepName string, errorValue error) AgentTurnResult {
@@ -383,6 +347,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		CarriedOutCalls:            request.CarriedOutCalls,
 		CheckpointSender:           request.CheckpointSender,
 		TaskRunChosen:              request.TaskRunChosen,
+		HostInstruction:            request.HostInstruction,
 	}
 	agentTurnRunner := NewAgentTurnRunnerWithRecoveryModel(
 		agentKernel.taskRunService,
@@ -442,6 +407,7 @@ func launchFailureRequest(request AgentRequest) AgentTurnRequest {
 		BriefedPrompt:       request.BriefedPrompt,
 		ResponseLanguage:    request.ResponseLanguage,
 		ToolSet:             request.ToolSet,
+		HostInstruction:     request.HostInstruction,
 	}
 }
 
@@ -485,19 +451,7 @@ func pinnedToolNamesForResolvedRequest(
 }
 
 func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext context.Context, request AgentRequest, errorValue error, routerCallRecords []llmCallRecord) AgentTurnResult {
-	result := agentKernel.CompleteLaunchFailure(responseContext, AgentTurnRequest{
-		RequesterIdentity:   request.RequesterIdentity.Clone(),
-		Platform:            request.Platform,
-		SourceReference:     request.SourceReference,
-		ExistingTaskRunID:   request.ExistingTaskRunID,
-		OriginReplyTargetID: request.OriginReplyTargetID,
-		OriginIsThread:      request.OriginIsThread,
-		ConversationID:      request.ConversationID,
-		Prompt:              request.Prompt,
-		BriefedPrompt:       request.BriefedPrompt,
-		ResponseLanguage:    request.ResponseLanguage,
-		ToolSet:             request.ToolSet,
-	}, "routing", "turn_router", errorValue)
+	result := agentKernel.CompleteLaunchFailure(responseContext, launchFailureRequest(request), "routing", "turn_router", errorValue)
 	agentKernel.appendTurnRouterCallRecords(result.TaskRun.TaskRunID, routerCallRecords)
 	return result
 }
