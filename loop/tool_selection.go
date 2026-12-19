@@ -146,7 +146,7 @@ func pinRequestedSkills(request AgentTurnRequest, skillNames []string, result to
 		}
 		result.PinnedSkillNames = appendUniqueStrings(result.PinnedSkillNames, trimmedSkillName)
 		request.PinnedSkillNames = appendUniqueStrings(request.PinnedSkillNames, trimmedSkillName)
-		request.InstructionPrompt = appendPinnedSkillPrompt(request.InstructionPrompt, []SkillInstruction{skillInstruction})
+		request.SkillPrompt = appendPinnedSkillPrompt(request.SkillPrompt, []SkillInstruction{skillInstruction})
 	}
 	return request, result
 }

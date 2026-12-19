@@ -44,7 +44,7 @@ func selectInstructionBundleForRequestWithRetriever(ctx context.Context, instruc
 }
 
 func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, skillRetriever SkillRetriever, skillSearchQueryRouter SkillSearchQueryRouter) InstructionBundle {
-	prompts := []string{strings.TrimSpace(instructionBundle.Prompt)}
+	skillPrompts := []string{strings.TrimSpace(instructionBundle.SkillPrompt)}
 	sources := append([]InstructionSource{}, instructionBundle.Sources...)
 	skillDecisions := []SkillSelectionDecision{}
 	defaultSkillInstructions := DefaultSkillInstructions()
@@ -92,11 +92,12 @@ func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context
 		fmt.Printf("DBG2 mode=%s candidates=%d decisions=%+v\n", retrievalResult.RetrievalMode, len(candidateInstructions), skillDecisions)
 	}
 	skillDecisions = append(skillDecisions, blockedSkillSelectionDecisions(instructionBundle.Skills, skillDecisions, request, normalizedAgentProfileName(request.ProfileName))...)
-	prompts = append(prompts, buildCompactSkillIndexPrompt(candidateInstructions))
-	prompts = append(prompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)))
-	prompts = append(prompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, selectedSkillInstructions)))
+	skillPrompts = append(skillPrompts, buildCompactSkillIndexPrompt(candidateInstructions))
+	skillPrompts = append(skillPrompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)))
+	skillPrompts = append(skillPrompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, selectedSkillInstructions)))
 	return InstructionBundle{
-		Prompt:                         strings.Join(nonEmptyStrings(prompts), "\n\n"),
+		Prompt:                         strings.TrimSpace(instructionBundle.Prompt),
+		SkillPrompt:                    strings.Join(nonEmptyStrings(skillPrompts), "\n\n"),
 		Sources:                        sources,
 		Skills:                         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
 		SkillDecisions:                 skillDecisions,
@@ -126,8 +127,8 @@ func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, requ
 	if len(pinnedSkillInstructions) == 0 {
 		return instructionBundle
 	}
-	instructionBundle.Prompt = strings.Join(nonEmptyStrings([]string{
-		instructionBundle.Prompt,
+	instructionBundle.SkillPrompt = strings.Join(nonEmptyStrings([]string{
+		instructionBundle.SkillPrompt,
 		buildSelectedSkillInstructionPrompt(pinnedSkillInstructions),
 	}), "\n\n")
 	return instructionBundle
@@ -155,8 +156,8 @@ func instructionBundleWithToolOwningSkills(instructionBundle InstructionBundle, 
 	if len(owningSkillInstructions) == 0 {
 		return instructionBundle
 	}
-	instructionBundle.Prompt = strings.Join(nonEmptyStrings([]string{
-		instructionBundle.Prompt,
+	instructionBundle.SkillPrompt = strings.Join(nonEmptyStrings([]string{
+		instructionBundle.SkillPrompt,
 		buildSelectedSkillInstructionPrompt(owningSkillInstructions),
 	}), "\n\n")
 	return instructionBundle

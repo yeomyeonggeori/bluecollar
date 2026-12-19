@@ -15,6 +15,7 @@ type PromptAssembler struct{}
 type InjectedContextInput struct {
 	BaseInstruction   string
 	InstructionPrompt string
+	SkillPrompt       string
 	ToolDescription   string
 	TurnStartedAt     time.Time
 	EnvironmentNow    time.Time
@@ -36,6 +37,7 @@ func BuildInjectedContextMessages(input InjectedContextInput) []model.Message {
 		TurnStartedAt:     input.TurnStartedAt,
 		EnvironmentNow:    input.EnvironmentNow,
 		InstructionPrompt: input.InstructionPrompt,
+		SkillPrompt:       input.SkillPrompt,
 		ToolDescription:   input.ToolDescription,
 		WorkspaceContext: WorkspaceContext{
 			RootPath:          input.RuntimeRequest.WorkspaceRootPath,
@@ -89,6 +91,7 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		TurnStartedAt:     request.TurnStartedAt,
 		EnvironmentNow:    request.EnvironmentNow,
 		InstructionPrompt: request.InstructionPrompt,
+		SkillPrompt:       request.SkillPrompt,
 		WorkspaceContext: WorkspaceContext{
 			RootPath:          request.WorkspaceRootPath,
 			DefaultPath:       request.WorkspaceDefaultPath,
@@ -149,6 +152,7 @@ func (promptAssembler PromptAssembler) buildTurnMessages(request AgentTurnReques
 	messages := BuildInjectedContextMessages(InjectedContextInput{
 		BaseInstruction:   baseInstruction,
 		InstructionPrompt: request.InstructionPrompt,
+		SkillPrompt:       request.SkillPrompt,
 		ToolDescription:   toolDescription,
 		TurnStartedAt:     request.TurnStartedAt,
 		EnvironmentNow:    request.EnvironmentNow,

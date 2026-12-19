@@ -253,6 +253,7 @@ func hasSuccessfulArtifactDeliveryObservation(observations []turnObservation) bo
 func instructionBundleFromTurnRequest(request AgentTurnRequest) InstructionBundle {
 	return InstructionBundle{
 		Prompt:         request.InstructionPrompt,
+		SkillPrompt:    request.SkillPrompt,
 		Skills:         append([]SkillInstruction{}, request.AvailableSkills...),
 		Sources:        append([]InstructionSource{}, request.InstructionSources...),
 		SkillDecisions: append([]SkillSelectionDecision{}, request.SkillDecisions...),
