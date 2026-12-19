@@ -199,13 +199,9 @@ func TestTurnRouterHandsAnEmptyAskQuestionToTheAgentLoopAfterOneRepair(t *testin
 
 func TestTurnRouterCarriesTheImageIntoTheWordsCall(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"reason":"","userFacingReply":"화이트보드에 적힌 일정이 보이네요.","clarificationQuestion":"","clarificationOptions":[],"expectedResults":[]}`,
+		`{"reason":"","userFacingReply":"","clarificationDisposition":"ask","clarificationQuestion":"화이트보드의 어느 일정을 등록할까요?","clarificationOptions":[],"expectedResults":[]}`,
 	}}
-	outcome := clarifyOutcome()
-	outcome.TurnDecision.Route = agentcontract.TurnRouteAnswerQuestion
-	outcome.TurnDecision.Classification = agentcontract.IntakeClassificationQuickReply
-	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeImmediateReply
-	turnRouter := turnRouterWith(languageModel, outcome)
+	turnRouter := turnRouterWith(languageModel, clarifyOutcome())
 
 	request := agentcontract.AgentRequest{
 		Prompt:           "이거 뭐라고 적혀 있어?",
@@ -408,5 +404,42 @@ func TestEveryWordsCallAPersonReadsIsToldToNameThingsTheWayThePersonKnowsThem(t 
 		if !strings.Contains(prompt, agentcontract.PeopleReadWhatTheyRecognize) {
 			t.Errorf("%s is not told to name things the way the person knows them", writer)
 		}
+	}
+}
+
+func TestAQuickReplyIsLeftToTheAgentWithoutTheRouterWritingIt(t *testing.T) {
+	languageModel := &sequenceLanguageModel{}
+	outcome := clarifyOutcome()
+	outcome.TurnDecision.Route = agentcontract.TurnRouteAnswerQuestion
+	outcome.TurnDecision.Classification = agentcontract.IntakeClassificationQuickReply
+	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeImmediateReply
+	turnRouter := turnRouterWith(languageModel, outcome)
+
+	decision, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "크리스마스까지 며칠 남았어?", ResponseLanguage: "ko"})
+
+	if errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	if len(languageModel.requests) != 0 {
+		t.Fatalf("the agent answers a quick reply in its own turn, so a reply the router writes first is thrown away after the time it took; got %d words call(s)", len(languageModel.requests))
+	}
+	if decision.Route != agentcontract.TurnRouteAnswerQuestion || decision.UserFacingReply != "" {
+		t.Fatalf("expected the decision to hand the answer to the agent, got %+v", decision)
+	}
+}
+
+func TestAnAnswerThatNeedsWorkStatesOnlyWhatItExpects(t *testing.T) {
+	languageModel := &sequenceLanguageModel{contents: []string{`{"expectedResults":[]}`}}
+	outcome := clarifyOutcome()
+	outcome.TurnDecision.Route = agentcontract.TurnRouteAnswerQuestion
+	outcome.TurnDecision.Classification = agentcontract.IntakeClassificationBoundedTask
+	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeMaintenanceTask
+	turnRouter := turnRouterWith(languageModel, outcome)
+
+	if _, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "이번 주 일정 알려줘", ResponseLanguage: "ko"}); errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	if len(languageModel.requests) != 1 || strings.Contains(languageModel.requests[0].StructuredOutputSchema.Document, "userFacingReply") {
+		t.Fatalf("an answer that needs tools is worked on by the agent, which writes the reply; the router states only the expected results, got %+v", languageModel.requests)
 	}
 }

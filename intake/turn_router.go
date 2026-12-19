@@ -172,26 +172,30 @@ func turnWordsShapeFor(decision turnclassification.TurnDecision) (turnWordsShape
 	if isClarificationReview(decision) {
 		return turnWordsShape{systemPrompt: clarificationWordsSystemPrompt, schemaDocument: clarificationTurnWordsSchema()}, true
 	}
-	if turnRouteNeedsWords(decision) {
+	if turnRouteEndsInTheRoutersWords(decision) {
 		return turnWordsShape{systemPrompt: turnWordsSystemPrompt, schemaDocument: turnWordsSchema()}, true
 	}
-	if turnRouteStartsWork(decision) {
+	if turnRouteStartsWork(decision) || isAnswerThatNeedsWork(decision) {
 		return turnWordsShape{systemPrompt: expectedResultsSystemPrompt, schemaDocument: expectedResultsOnlySchema()}, true
 	}
 	return turnWordsShape{}, false
+}
+
+func isAnswerThatNeedsWork(decision turnclassification.TurnDecision) bool {
+	switch decision.Route {
+	case agentcontract.TurnRouteAnswerQuestion, agentcontract.TurnRouteAnswerMeta:
+		return agentcontract.NormalizeIntakeClassification(decision.Classification) != agentcontract.IntakeClassificationQuickReply
+	default:
+		return false
+	}
 }
 
 func isClarificationReview(decision turnclassification.TurnDecision) bool {
 	return decision.Route == agentcontract.TurnRouteClarify || agentcontract.NormalizeIntakeClassification(decision.Classification) == agentcontract.IntakeClassificationNeedsConfirmation
 }
 
-func turnRouteNeedsWords(decision turnclassification.TurnDecision) bool {
-	switch decision.Route {
-	case agentcontract.TurnRouteClarify, agentcontract.TurnRouteAnswerQuestion, agentcontract.TurnRouteAnswerMeta, agentcontract.TurnRouteGiveUp:
-		return true
-	default:
-		return false
-	}
+func turnRouteEndsInTheRoutersWords(decision turnclassification.TurnDecision) bool {
+	return decision.Route == agentcontract.TurnRouteClarify || decision.Route == agentcontract.TurnRouteGiveUp
 }
 
 func turnRouteStartsWork(decision turnclassification.TurnDecision) bool {
