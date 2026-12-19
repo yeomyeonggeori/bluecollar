@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
@@ -72,6 +73,7 @@ func (promptAssembler PromptAssembler) BuildTurnMessages(request AgentTurnReques
 
 type nativeTurnParts struct {
 	sessionSystem model.Message
+	exchangeTurns []model.Message
 	turnContext   string
 	personMessage model.Message
 	changingText  string
@@ -109,11 +111,13 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		OutcomeContract:            request.OutcomeContract,
 	}
 	contextBuilder := LLMContextBuilder{}
+	contextInput.VisibleContext = request.VisibleContext.WithoutTheExchange()
 	return nativeTurnParts{
 		sessionSystem: systemMessage(strings.Join(nonEmptyStrings([]string{
 			systemInstruction.SessionText(),
 			contextBuilder.BuildSessionContext(contextInput),
 		}), "\n\n")),
+		exchangeTurns: exchangeTurnMessages(request.VisibleContext.ExchangeTurns()),
 		turnContext: strings.Join(nonEmptyStrings([]string{
 			systemInstruction.TurnText(),
 			contextBuilder.runtimeContext(contextInput),
@@ -123,6 +127,18 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		personMessage: userMessageFromPromptAndParts(request.PromptAsBriefed(), request.InputParts),
 		changingText:  contextBuilder.BuildNativeStepContext(contextInput),
 	}
+}
+
+func exchangeTurnMessages(turns []agentcontract.ExchangeTurn) []model.Message {
+	messages := make([]model.Message, 0, len(turns))
+	for _, turn := range turns {
+		role := "user"
+		if turn.IsFromTheAgent {
+			role = "assistant"
+		}
+		messages = append(messages, model.Message{Role: role, Content: turn.Text})
+	}
+	return messages
 }
 
 func (promptAssembler PromptAssembler) buildTurnMessages(request AgentTurnRequest, observations []turnObservation, baseInstruction string, toolDescription string, toolResultsCarriedNatively bool, executionStates ...ExecutionState) []model.Message {
