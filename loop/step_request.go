@@ -263,35 +263,6 @@ func instructionBundleFromTurnRequest(request AgentTurnRequest) InstructionBundl
 	}
 }
 
-func agentRequestFromTurnRequest(request AgentTurnRequest) AgentRequest {
-	return AgentRequest{
-		RequesterIdentity: request.RequesterIdentity.Clone(),
-		Platform:          request.Platform,
-		Company:           request.Company,
-		ExistingTaskRunID: request.ExistingTaskRunID,
-		ProfileName:       request.ProfileName,
-		ConversationID:    request.ConversationID,
-		ConversationType:  request.ConversationType,
-		Prompt:            request.Prompt,
-		BriefedPrompt:     request.BriefedPrompt,
-		ResponseLanguage:  request.ResponseLanguage,
-		VisibleContext:    request.VisibleContext,
-		MemoryFacts:       append([]MemoryFact{}, request.MemoryFacts...),
-		ToolSet:           request.ToolSet,
-		PinnedToolNames:   append([]string{}, request.PinnedToolNames...),
-		LikelyToolNames:   append([]string{}, request.LikelyToolNames...),
-		PinnedSkillNames:  append([]string{}, request.PinnedSkillNames...),
-		WorkspaceRootPath: request.WorkspaceRootPath,
-		ActivePaths:       append([]string{}, request.ActivePaths...),
-		InstructionPrompt: request.InstructionPrompt,
-		ActiveGoal:        request.ActiveGoal,
-		TaskShape:         request.TaskShape,
-		TurnStartedAt:     request.TurnStartedAt,
-		CheckpointSender:  request.CheckpointSender,
-		TaskRunChosen:     request.TaskRunChosen,
-	}
-}
-
 func (agentTurnRunner *AgentTurnRunner) buildTurnMessages(request AgentTurnRequest, observations []turnObservation, executionState ExecutionState) []model.Message {
 	return (PromptAssembler{}).BuildTurnMessages(
 		request,
