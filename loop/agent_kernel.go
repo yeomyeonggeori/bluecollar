@@ -272,7 +272,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	request.PinnedToolNames = appendUniqueStrings(append([]string{}, request.PinnedToolNames...), intakeDecision.InitialToolNames...)
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
-	if !request.SkipSkillSelection {
+	if !request.SkipSkillSelection && !isPureReply(intakeDecision) {
 		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(taskContext, baseInstructionBundle, request, intakeDecision)
 	}
 	if instructionBundle.ContractSkillArbitrationFailed {
@@ -465,6 +465,10 @@ func taskLifecycleModeForRequest(turnDecision TurnDecision, request AgentRequest
 		return taskLifecycleFresh
 	}
 	return taskLifecycleContinuation
+}
+
+func isPureReply(intakeDecision IntakeDecision) bool {
+	return intakeDecision.TaskShape == TaskShapeImmediateReply && intakeDecision.ExpectedToolCount == agentcontract.ExpectedToolCountNone
 }
 
 func pinnedToolNamesForResolvedRequest(

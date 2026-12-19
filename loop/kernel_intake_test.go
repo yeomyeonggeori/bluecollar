@@ -769,3 +769,80 @@ func TestAgentKernelRunTurnPreservesCheckpointSender(t *testing.T) {
 		t.Fatalf("expected checkpoint sender to be preserved, got %+v", checkpoints)
 	}
 }
+
+func weatherSkillKernel(t *testing.T) (kernelIntakeTestServices, *countingSkillRetriever, *toolcontract.ToolSet) {
+	t.Helper()
+	intakeLanguageModel := &sequenceLanguageModel{contents: []string{`{"queries":[{"description":"Look up the weather."}]}`}}
+	replyLanguageModel := &sequenceLanguageModel{contents: []string{finishMessageDocument("안녕하세요.")}}
+	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
+	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
+		RetrievalMode:      "embedding",
+		IndexStatus:        "ready",
+		CandidateCount:     1,
+		SelectedCandidates: []SkillCandidate{{Name: "weather", Score: 1, Reason: "embedding_similarity"}},
+	}}
+	services.kernel.UseSkillRetriever(skillRetriever)
+	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
+		return InstructionBundle{Skills: []SkillInstruction{{
+			Name:           "weather",
+			Description:    "Look up the weather.",
+			Prompt:         "Read the forecast with weather_get before answering.",
+			ToolReferences: []string{"bash", "weather_get"},
+			Source:         InstructionSource{Path: "skills/weather/SKILL.md", SkillName: "weather"},
+		}}}
+	})
+	return services, skillRetriever, newTestToolSet(append(testBuiltInToolNames(), "weather_get"))
+}
+
+func immediateReplyRouting(expectedToolCount agentcontract.ExpectedToolCount, initialToolNames ...string) turnclassification.Routing {
+	return turnclassification.Routing{Decision: &TurnDecision{
+		Route:             TurnRouteStartTask,
+		Classification:    IntakeClassificationQuickReply,
+		TaskShape:         TaskShapeImmediateReply,
+		TaskLevel:         TaskLevelLow,
+		ResponseLanguage:  "ko",
+		Reason:            "answered in the reply",
+		ExpectedToolCount: expectedToolCount,
+		InitialToolNames:  initialToolNames,
+	}}
+}
+
+func TestAPureReplyReadsNoSkillAndHoldsOnlyEquip(t *testing.T) {
+	services, skillRetriever, toolSet := weatherSkillKernel(t)
+
+	result, errorValue := services.kernel.RunAgentRequest(context.Background(), immediateReplyRouting(agentcontract.ExpectedToolCountNone), AgentRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "hello",
+		ToolSet:           toolSet,
+	})
+	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusCompleted {
+		t.Fatalf("expected the greeting answered, got %v %+v", errorValue, result.TaskRun)
+	}
+	if skillRetriever.searchCount != 0 {
+		t.Fatalf("a pure reply searched skills %d times", skillRetriever.searchCount)
+	}
+	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.step_working_set", `"exposedToolIDs":["equip"]`) {
+		t.Fatalf("expected the reply step to hold only equip, got %+v", services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID))
+	}
+}
+
+func TestAnImmediateReplyTheRouterGaveAToolStillSelectsItsSkill(t *testing.T) {
+	services, skillRetriever, toolSet := weatherSkillKernel(t)
+
+	result, errorValue := services.kernel.RunAgentRequest(context.Background(), immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"), AgentRequest{
+		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
+		ConversationID:    "conversation-1",
+		Prompt:            "오늘 날씨 어때?",
+		ToolSet:           toolSet,
+	})
+	if errorValue != nil {
+		t.Fatalf("expected the forecast question to run: %v", errorValue)
+	}
+	if skillRetriever.searchCount != 1 {
+		t.Fatalf("an immediate reply that needs a tool searched skills %d times, want once", skillRetriever.searchCount)
+	}
+	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.step_working_set", "weather_get") {
+		t.Fatal("expected the routed tool to be exposed")
+	}
+}
