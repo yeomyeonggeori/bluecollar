@@ -70,7 +70,14 @@ func (promptAssembler PromptAssembler) BuildTurnMessages(request AgentTurnReques
 	return promptAssembler.buildTurnMessages(request, observations, baseInstruction, toolDescription, false, executionStates...)
 }
 
-func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnRequest, observations []turnObservation, baseInstruction string, executionState ExecutionState) (model.Message, model.Message, string) {
+type nativeTurnParts struct {
+	sessionSystem model.Message
+	turnContext   string
+	personMessage model.Message
+	changingText  string
+}
+
+func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnRequest, observations []turnObservation, systemInstruction SystemInstruction, executionState ExecutionState) nativeTurnParts {
 	contextInput := LLMContextInput{
 		ResponseLanguage:  request.ResponseLanguage,
 		RequesterIdentity: request.RequesterIdentity.Clone(),
@@ -102,15 +109,20 @@ func (promptAssembler PromptAssembler) buildNativeTurnParts(request AgentTurnReq
 		OutcomeContract:            request.OutcomeContract,
 	}
 	contextBuilder := LLMContextBuilder{}
-	staticSystem := systemMessage(strings.Join(nonEmptyStrings([]string{
-		strings.TrimSpace(baseInstruction),
-		contextBuilder.BuildUnchangingContext(contextInput),
-		contextBuilder.runtimeContext(contextInput),
-		contextBuilder.artifactManifestContext(contextInput.ArtifactManifest),
-	}), "\n\n"))
-	userMessage := userMessageFromPromptAndParts(request.PromptAsBriefed(), request.InputParts)
-	changingText := contextBuilder.BuildNativeStepContext(contextInput)
-	return staticSystem, userMessage, changingText
+	return nativeTurnParts{
+		sessionSystem: systemMessage(strings.Join(nonEmptyStrings([]string{
+			systemInstruction.SessionText(),
+			contextBuilder.BuildSessionContext(contextInput),
+		}), "\n\n")),
+		turnContext: strings.Join(nonEmptyStrings([]string{
+			systemInstruction.TurnText(),
+			contextBuilder.runtimeContext(contextInput),
+			contextBuilder.BuildTurnContext(contextInput),
+			contextBuilder.artifactManifestContext(contextInput.ArtifactManifest),
+		}), "\n\n"),
+		personMessage: userMessageFromPromptAndParts(request.PromptAsBriefed(), request.InputParts),
+		changingText:  contextBuilder.BuildNativeStepContext(contextInput),
+	}
 }
 
 func (promptAssembler PromptAssembler) buildTurnMessages(request AgentTurnRequest, observations []turnObservation, baseInstruction string, toolDescription string, toolResultsCarriedNatively bool, executionStates ...ExecutionState) []model.Message {
