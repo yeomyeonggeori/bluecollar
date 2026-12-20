@@ -18,15 +18,68 @@ type toolSelectionPlan struct {
 	clippedDescriptionCount int
 }
 
-func (planner DecisionPlanner) withLikelyTools(ctx context.Context, request turnclassification.IntakeDecisionRequest, decisions turnclassification.IntakeDecisions, callLedger *llmcalls.IntakeCallLedger) turnclassification.IntakeDecisions {
+type toolSelectionAhead struct {
+	plan  toolSelectionPlan
+	calls []decisionCall
+	done  chan struct{}
+}
+
+func (planner DecisionPlanner) beginToolSelectionBesideTheIntake(ctx context.Context, request turnclassification.IntakeDecisionRequest) *toolSelectionAhead {
+	candidateToolNames := resolveCallableToolNames(request)
+	if !requestCarriesDecidedWork(request) || len(candidateToolNames) == 0 {
+		return nil
+	}
+	messageKeys := everyMessageKey(request)
+	ahead := &toolSelectionAhead{plan: planToolSelectionForEveryShape(request, messageKeys, candidateToolNames), done: make(chan struct{})}
+	go func() {
+		defer close(ahead.done)
+		ahead.calls = planner.decideEveryRequest(ctx, ahead.plan.requests)
+	}()
+	return ahead
+}
+
+func requestCarriesDecidedWork(request turnclassification.IntakeDecisionRequest) bool {
+	switch request.DecidedWork {
+	case agentcontract.WorkEasy, agentcontract.WorkNormal, agentcontract.WorkHard:
+		return true
+	default:
+		return false
+	}
+}
+
+func everyMessageKey(request turnclassification.IntakeDecisionRequest) []string {
+	messageKeys := make([]string, 0, len(request.Messages))
+	for index := range request.Messages {
+		messageKeys = append(messageKeys, decisionMessageKey(index))
+	}
+	return messageKeys
+}
+
+func planToolSelectionForEveryShape(request turnclassification.IntakeDecisionRequest, messageKeys []string, candidateToolNames []string) toolSelectionPlan {
+	plan := planToolSelection(request, messageKeys, candidateToolNames)
+	singleChoiceRequests := singleToolChoiceRequests(request, messageKeys, candidateToolNames)
+	if len(plan.requests) != 1 || len(singleChoiceRequests) != 1 {
+		plan.requests = append(plan.requests, singleChoiceRequests...)
+		return plan
+	}
+	for questionName, question := range singleChoiceRequests[0].Questions {
+		plan.requests[0].Questions[questionName] = question
+	}
+	return plan
+}
+
+func (planner DecisionPlanner) withLikelyTools(ctx context.Context, request turnclassification.IntakeDecisionRequest, decisions turnclassification.IntakeDecisions, callLedger *llmcalls.IntakeCallLedger, ahead *toolSelectionAhead) turnclassification.IntakeDecisions {
 	messageKeys := messageKeysThatStartWork(decisions)
 	candidateToolNames := resolveCallableToolNames(request)
+	if ahead != nil {
+		<-ahead.done
+	}
 	if len(messageKeys) == 0 || len(candidateToolNames) == 0 {
+		recordUnreadToolSelection(callLedger, ahead)
 		return decisions
 	}
 	singleToolKeys, severalToolKeys := messageKeysBySelectionShape(decisions, messageKeys)
-	plan := planToolSelectionForShapes(request, singleToolKeys, severalToolKeys, candidateToolNames)
-	calls := planner.decideEveryRequest(ctx, plan.requests)
+	plan, calls := planner.toolSelectionCalls(ctx, request, singleToolKeys, severalToolKeys, candidateToolNames, ahead)
 	answers := mergedDecisionAnswers(calls)
 	selectedToolNames, selectionError := likelyToolNamesByShape(singleToolKeys, severalToolKeys, candidateToolNames, answers, firstCallError(calls), likelyToolCountLimit)
 	recordDecisionCalls(observerOf(callLedger), calls, decisionCallContext{
@@ -34,6 +87,21 @@ func (planner DecisionPlanner) withLikelyTools(ctx context.Context, request turn
 		toolSelection: toolSelectionRecord(messageKeys, plan, answers, selectionError, likelyToolCountLimit),
 	})
 	return withLikelyToolNames(decisions, selectedToolNames)
+}
+
+func (planner DecisionPlanner) toolSelectionCalls(ctx context.Context, request turnclassification.IntakeDecisionRequest, singleToolKeys []string, severalToolKeys []string, candidateToolNames []string, ahead *toolSelectionAhead) (toolSelectionPlan, []decisionCall) {
+	if ahead != nil {
+		return ahead.plan, ahead.calls
+	}
+	plan := planToolSelectionForShapes(request, singleToolKeys, severalToolKeys, candidateToolNames)
+	return plan, planner.decideEveryRequest(ctx, plan.requests)
+}
+
+func recordUnreadToolSelection(callLedger *llmcalls.IntakeCallLedger, ahead *toolSelectionAhead) {
+	if ahead == nil {
+		return
+	}
+	recordDecisionCalls(observerOf(callLedger), ahead.calls, decisionCallContext{errorValue: firstCallError(ahead.calls)})
 }
 
 func messageKeysBySelectionShape(decisions turnclassification.IntakeDecisions, messageKeys []string) (singleToolKeys []string, severalToolKeys []string) {

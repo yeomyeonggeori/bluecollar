@@ -30,7 +30,7 @@ func (decisionModel *LanguageModelDecisionModel) Decide(ctx context.Context, req
 	if decisionModel.LanguageModel == nil {
 		return model.DecisionResponse{}, ErrLanguageModelUnavailable
 	}
-	if outcome, isRouted := decisionModel.routedTurn(); isRouted && asksOnlyAboutTools(request.Questions) {
+	if outcome, isRouted := decisionModel.routedTurn(); isRouted && AsksOnlyAboutTools(request.Questions) {
 		return model.DecisionResponse{Answers: Answers(request.Questions, func(string) Outcome { return outcome }), ModelName: decisionModel.ModelName}, nil
 	}
 	structuredRequest, errorValue := turnDecisionRequest(request.State)
@@ -66,13 +66,17 @@ func (decisionModel *LanguageModelDecisionModel) rememberRoutedTurn(outcome Outc
 	decisionModel.hasRoutedTurn = true
 }
 
-func asksOnlyAboutTools(questions map[string]model.DecisionQuestion) bool {
+func AsksOnlyAboutTools(questions map[string]model.DecisionQuestion) bool {
 	for questionName := range questions {
-		if !strings.Contains(questionName, "."+agentcontract.IntakeQuestionPrefixTool) {
+		if !isToolQuestionName(questionName) {
 			return false
 		}
 	}
 	return len(questions) > 0
+}
+
+func isToolQuestionName(questionName string) bool {
+	return strings.Contains(questionName, "."+agentcontract.IntakeQuestionPrefixTool) || strings.HasSuffix(questionName, "."+agentcontract.IntakeQuestionSingleToolChoice)
 }
 
 func turnDecisionRequest(state any) (model.StructuredResponseRequest, error) {

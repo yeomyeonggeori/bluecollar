@@ -41,6 +41,7 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 		return turnclassification.IntakeDecisions{}, errors.New("intake decision request carries no message")
 	}
 	describedRequest, hasDescribedAttachments := planner.describeAttachmentsOnlyMessages(ctx, request)
+	toolsAhead := planner.beginToolSelectionBesideTheIntake(ctx, describedRequest)
 	calls := planner.decideEveryRequest(ctx, requestsWithQuestions(buildIntakeDecisionRequest(describedRequest)))
 	callError := firstCallError(calls)
 	answers := mergedDecisionAnswers(calls)
@@ -58,7 +59,7 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 	if readError != nil {
 		return turnclassification.IntakeDecisions{}, readError
 	}
-	return planner.withLikelyTools(ctx, describedRequest, decisions, callLedger), nil
+	return planner.withLikelyTools(ctx, describedRequest, decisions, callLedger, toolsAhead), nil
 }
 
 type decisionCall struct {
