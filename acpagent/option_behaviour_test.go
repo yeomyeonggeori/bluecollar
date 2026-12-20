@@ -450,7 +450,7 @@ func (retriever *choosingSkillRetriever) chosen() agentcontract.SkillRetrievalRe
 	}
 }
 
-func TestASkillRetrieverTheHostGivesDecidesWhichSkillIsOffered(t *testing.T) {
+func TestTheDecisionModelsJudgementOfTheSkillsComesBeforeTheHostsRetriever(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	workingDirectory := t.TempDir()
 	writeSkill(t, workingDirectory, "meeting-minutes", "정리해줘 회의록 minutes marker", "Always list decisions first.")
@@ -465,11 +465,8 @@ func TestASkillRetrieverTheHostGivesDecidesWhichSkillIsOffered(t *testing.T) {
 		t.Fatalf("session/prompt: %v", errorValue)
 	}
 
-	if retriever.callCount == 0 || !containsSubstring(languageModel.actionPrompts, "ledger rounding marker") {
-		t.Fatalf("the host's retriever picked tax-rules, so the model has to be offered it, retriever calls %d", retriever.callCount)
-	}
-	if containsSubstring(languageModel.actionPrompts, "minutes marker") {
-		t.Fatal("a skill the host's retriever did not pick must not be offered")
+	if retriever.callCount != 0 || containsSubstring(languageModel.actionPrompts, "ledger rounding marker") {
+		t.Fatalf("the decision model judged this turn's skills, so the host's retriever is not asked and its pick is not offered, retriever calls %d", retriever.callCount)
 	}
 }
 

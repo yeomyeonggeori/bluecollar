@@ -21,7 +21,7 @@ func (runningAgent *Agent) planTurn(ctx context.Context, openSession *session, t
 	if decision, isFromFacts := DecisionFromFacts(openSession.recordedEvents(turnRequest), turnRequest); isFromFacts {
 		return plannedTurn{decision: decision}, nil
 	}
-	routed, errorValue := runningAgent.routeTurn(ctx, turnRequest)
+	routed, errorValue := runningAgent.routeTurn(ctx, openSession, turnRequest)
 	routed.decision = withHostTaskLevel(routed.decision, turnRequest)
 	return routed, errorValue
 }
@@ -36,8 +36,8 @@ func DecisionFromFacts(taskEvents []agentcontract.TaskEvent, turnRequest agentco
 	return turnclassification.TurnDecision{}, false
 }
 
-func (runningAgent *Agent) routeTurn(ctx context.Context, turnRequest agentcontract.AgentTurnRequest) (plannedTurn, error) {
-	router := intake.NewTurnRouter(runningAgent.routingLanguageModel(), runningAgent.decisionPlanner, agentcontract.IntakeOptions{IsEnabled: true})
+func (runningAgent *Agent) routeTurn(ctx context.Context, openSession *session, turnRequest agentcontract.AgentTurnRequest) (plannedTurn, error) {
+	router := intake.NewTurnRouter(runningAgent.routingLanguageModel(), runningAgent.decisionPlanner, agentcontract.IntakeOptions{IsEnabled: true}).WithAvailableSkills(openSession.kernel.AvailableSkills())
 	callLedger := &llmcalls.IntakeCallLedger{SchemaNames: llmcalls.IntakeSchemaNames}
 	decision, errorValue := router.PlanObserved(ctx, turnRequest.RoutingRequest(), turnclassification.Routing{}, callLedger)
 	return plannedTurn{decision: decision, callRecords: callLedger.Records}, errorValue

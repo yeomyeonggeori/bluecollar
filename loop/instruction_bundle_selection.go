@@ -42,13 +42,17 @@ func selectInstructionBundleForRequestWithRetriever(ctx context.Context, instruc
 }
 
 func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, skillRetriever SkillRetriever, skillSearchQueryRouter SkillSearchQueryRouter) InstructionBundle {
+	querySet, hasStructuredQueries := skillSearchQueryRouter.Build(ctx, request)
+	retrievalResult := retrieveSkillCandidates(ctx, request, instructionBundle.Skills, skillRetriever, querySet, hasStructuredQueries)
+	return selectInstructionBundleFromRetrieval(ctx, instructionBundle, request, retrievalResult, skillSearchQueryRouter)
+}
+
+func selectInstructionBundleFromRetrieval(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, retrievalResult SkillRetrievalResult, skillSearchQueryRouter SkillSearchQueryRouter) InstructionBundle {
 	skillPrompts := []string{strings.TrimSpace(instructionBundle.SkillPrompt)}
 	sources := append([]InstructionSource{}, instructionBundle.Sources...)
 	skillDecisions := []SkillSelectionDecision{}
 	defaultSkillInstructions := DefaultSkillInstructions()
 	selectedSkillInstructions := []SkillInstruction{}
-	querySet, hasStructuredQueries := skillSearchQueryRouter.queriesFor(ctx, request)
-	retrievalResult := retrieveSkillCandidates(ctx, request, instructionBundle.Skills, skillRetriever, querySet, hasStructuredQueries)
 	candidateByName := skillCandidateByName(retrievalResult.SelectedCandidates)
 	candidateInstructions := visibleCandidateSkillInstructions(candidateSkillInstructions(instructionBundle.Skills, retrievalResult.SelectedCandidates), candidateByName, request.RequesterCircles)
 	contractArbitrationResult := skillSearchQueryRouter.ArbitrateContractSkills(ctx, request, candidateInstructions, candidateByName)

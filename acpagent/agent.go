@@ -135,7 +135,6 @@ func (runningAgent *Agent) runPrompt(ctx context.Context, openSession *session, 
 	stopObserving := openSession.taskEvents.RegisterTurnObserver(ledgerObserver(ctx, runningAgent.sessionUpdates, request.SessionId, openSession.rememberTaskRun, openSession.catalog.ledger))
 	defer stopObserving()
 
-	ctx = openSession.kernel.BeginSkillSearchBesideTheRouting(ctx, turnRequest)
 	planned, errorValue := runningAgent.planTurn(ctx, openSession, turnRequest)
 	if errorValue != nil {
 		return acp.PromptResponse{}, errorValue
