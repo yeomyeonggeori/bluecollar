@@ -22,6 +22,7 @@ type TurnRouter struct {
 	decisionPlanner DecisionPlanner
 	options         agentcontract.IntakeOptions
 	callCost        modelCallCost
+	availableSkills []agentcontract.SkillInstruction
 }
 
 const turnWordsSystemPrompt = "You write the words for one turn of a workplace assistant. Every decision about this turn is already made and handed to you under \"Decided for this turn\"; do not re-decide it, do not argue with it, and do not mention it. Fill only the fields the schema asks for." +
@@ -48,6 +49,11 @@ func NewTurnRouter(languageModel model.LanguageModelProvider, decisionPlanner De
 		options:         turnclassification.NormalizeIntakeOptions(options),
 		callCost:        newModelCallCost(),
 	}
+}
+
+func (turnRouter TurnRouter) WithAvailableSkills(availableSkills []agentcontract.SkillInstruction) TurnRouter {
+	turnRouter.availableSkills = append([]agentcontract.SkillInstruction{}, availableSkills...)
+	return turnRouter
 }
 
 func (turnRouter TurnRouter) Plan(ctx context.Context, request agentcontract.AgentRequest) (turnclassification.TurnDecision, error) {
@@ -119,7 +125,9 @@ func handToAgentLoop(decidedFields turnclassification.TurnDecision, malformedAns
 }
 
 func (turnRouter TurnRouter) decideTurnFields(ctx context.Context, request agentcontract.AgentRequest, callLedger *llmcalls.IntakeCallLedger) (turnclassification.TurnDecision, error) {
-	return turnRouter.decideGeneralTurnFields(ctx, TurnRequestDecisionRequest(request), callLedger)
+	decisionRequest := TurnRequestDecisionRequest(request)
+	decisionRequest.AvailableSkills = turnRouter.availableSkills
+	return turnRouter.decideGeneralTurnFields(ctx, decisionRequest, callLedger)
 }
 
 func (turnRouter TurnRouter) decideGeneralTurnFields(ctx context.Context, decisionRequest turnclassification.IntakeDecisionRequest, callLedger *llmcalls.IntakeCallLedger) (turnclassification.TurnDecision, error) {

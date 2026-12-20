@@ -22,6 +22,8 @@ type decisionState struct {
 	CallableTools    []string                 `json:"callableTools,omitempty"`
 	AvailableTools   []decisionTool           `json:"availableTools,omitempty"`
 	ToolGuidance     string                   `json:"toolLikelihoodGuidance,omitempty"`
+	AvailableSkills  []decisionSkill          `json:"availableSkills,omitempty"`
+	SkillGuidance    string                   `json:"skillLikelihoodGuidance,omitempty"`
 	PriorTask        *decisionPriorTask       `json:"priorTask,omitempty"`
 	ScheduledRun     *decisionScheduledRun    `json:"scheduledRun,omitempty"`
 	ActiveGoal       *decisionActiveGoal      `json:"activeGoal,omitempty"`

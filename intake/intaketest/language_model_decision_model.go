@@ -76,7 +76,7 @@ func AsksOnlyAboutTools(questions map[string]model.DecisionQuestion) bool {
 }
 
 func isToolQuestionName(questionName string) bool {
-	return strings.Contains(questionName, "."+agentcontract.IntakeQuestionPrefixTool) || strings.HasSuffix(questionName, "."+agentcontract.IntakeQuestionSingleToolChoice)
+	return strings.Contains(questionName, "."+agentcontract.IntakeQuestionPrefixTool) || strings.Contains(questionName, "."+agentcontract.IntakeQuestionPrefixSkill) || strings.HasSuffix(questionName, "."+agentcontract.IntakeQuestionSingleToolChoice)
 }
 
 func turnDecisionRequest(state any) (model.StructuredResponseRequest, error) {

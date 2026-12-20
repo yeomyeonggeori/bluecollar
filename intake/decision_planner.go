@@ -431,16 +431,20 @@ func (reader answerReader) noul(questionName string) (bool, error) {
 }
 
 func (reader answerReader) toolProbabilities(toolNames []string) (map[string]float64, error) {
-	probabilityByToolName := map[string]float64{}
-	for _, toolName := range toolNames {
-		questionName := agentcontract.IntakeQuestionPrefixTool + toolName
+	return reader.probabilities(agentcontract.IntakeQuestionPrefixTool, toolNames)
+}
+
+func (reader answerReader) probabilities(questionPrefix string, names []string) (map[string]float64, error) {
+	probabilityByName := map[string]float64{}
+	for _, name := range names {
+		questionName := questionPrefix + name
 		answer, isAnswered := reader.answers[reader.questionKey(questionName)]
 		if !isAnswered {
 			return nil, errors.New("intake decision is missing an answer for " + reader.questionKey(questionName))
 		}
-		probabilityByToolName[toolName] = answer.Noul
+		probabilityByName[name] = answer.Noul
 	}
-	return probabilityByToolName, nil
+	return probabilityByName, nil
 }
 
 func (reader answerReader) yesMembers(questionPrefix string, memberNames []string) ([]string, error) {

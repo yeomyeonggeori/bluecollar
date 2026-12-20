@@ -30,6 +30,7 @@ type IntakeDecisionRequest struct {
 	ActiveGoal        agentcontract.ActiveGoal
 	ToolSet           *toolcontract.ToolSet
 	CallableToolNames []string
+	AvailableSkills   []agentcontract.SkillInstruction
 	ResponseLanguage  string
 	DecidedWork       agentcontract.Work
 	EnvironmentNow    time.Time

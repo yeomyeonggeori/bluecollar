@@ -89,6 +89,9 @@ func answerFor(shortName string, question model.DecisionQuestion, outcome Outcom
 	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixTool) {
 		return toolAnswer(strings.TrimPrefix(shortName, agentcontract.IntakeQuestionPrefixTool), outcome), true
 	}
+	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixSkill) {
+		return noulAnswer(containsValue(outcome.TurnDecision.InitialSkillNames, strings.TrimPrefix(shortName, agentcontract.IntakeQuestionPrefixSkill))), true
+	}
 	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixFormat) {
 		return noulAnswer(containsValue(outcome.TurnDecision.RequestedOutputFormats, strings.TrimPrefix(shortName, agentcontract.IntakeQuestionPrefixFormat))), true
 	}
