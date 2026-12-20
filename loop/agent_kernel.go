@@ -239,6 +239,9 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
 	if !request.SkipSkillSelection && !isPureReply(intakeDecision) {
 		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(agentcontract.WithLLMCallObserver(taskContext, routerCallLedger.Observe), baseInstructionBundle, request, intakeDecision)
+		for _, record := range consumedSkillSearchRecords(taskContext) {
+			routerCallLedger.Observe(record)
+		}
 	}
 	if instructionBundle.ContractSkillArbitrationFailed {
 		agentKernel.taskRunService.AppendTaskEvent(request.ExistingTaskRunID, agentcontract.TaskEventAgentContractArbitrationDegraded, marshalEventBody(map[string]string{
