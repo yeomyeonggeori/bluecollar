@@ -47,7 +47,7 @@ func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context
 	skillDecisions := []SkillSelectionDecision{}
 	defaultSkillInstructions := DefaultSkillInstructions()
 	selectedSkillInstructions := []SkillInstruction{}
-	querySet, hasStructuredQueries := skillSearchQueryRouter.Build(ctx, request)
+	querySet, hasStructuredQueries := skillSearchQueryRouter.queriesFor(ctx, request)
 	retrievalResult := retrieveSkillCandidates(ctx, request, instructionBundle.Skills, skillRetriever, querySet, hasStructuredQueries)
 	candidateByName := skillCandidateByName(retrievalResult.SelectedCandidates)
 	candidateInstructions := visibleCandidateSkillInstructions(candidateSkillInstructions(instructionBundle.Skills, retrievalResult.SelectedCandidates), candidateByName, request.RequesterCircles)
