@@ -26,6 +26,14 @@ type TurnDecision struct {
 	RoutingFallbackReason  string                              `json:"routingFallbackReason,omitempty"`
 }
 
+func (turnDecision TurnDecision) EndsInTheRoutersWords() bool {
+	return turnDecision.IsClarificationReview() || turnDecision.Route == agentcontract.TurnRouteGiveUp
+}
+
+func (turnDecision TurnDecision) IsClarificationReview() bool {
+	return turnDecision.Route == agentcontract.TurnRouteClarify || agentcontract.NormalizeIntakeClassification(turnDecision.Classification) == agentcontract.IntakeClassificationNeedsConfirmation
+}
+
 func (turnDecision TurnDecision) WithTurnWords(turnWords TurnWords) TurnDecision {
 	turnDecision.Reason = turnWords.Reason
 	turnDecision.UserFacingReply = turnWords.UserFacingReply

@@ -34,34 +34,6 @@ func clarifyOutcome() intaketest.Outcome {
 	}
 }
 
-func TestTurnRouterAsksAWorkRouteOnlyForItsAcceptanceContract(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"expectedResults":[{"id":"deck","type":"file","description":"초안 덱 파일 하나","required":true,"acceptanceHints":[".pptx"]}]}`,
-	}}
-	turnRouter := turnRouterWith(languageModel, startTaskOutcome())
-
-	decision, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "다음 주 발표자료 초안 만들어줘", ResponseLanguage: "ko"})
-	if errorValue != nil {
-		t.Fatalf("expected a routed turn: %v", errorValue)
-	}
-
-	if decision.Route != agentcontract.TurnRouteStartTask {
-		t.Fatalf("expected the start_task route, got %q", decision.Route)
-	}
-	if len(decision.ExpectedResults) == 0 || decision.ExpectedResults[0].ID != "deck" {
-		t.Fatalf("expected the acceptance contract to be written, got %+v", decision.ExpectedResults)
-	}
-	if len(languageModel.requests) != 1 {
-		t.Fatalf("expected exactly one chat call for a work route, got %d", len(languageModel.requests))
-	}
-	schemaDocument := languageModel.requests[0].StructuredOutputSchema.Document
-	for _, absentField := range []string{"userFacingReply", "clarificationQuestion", "\"route\"", "\"level\""} {
-		if strings.Contains(schemaDocument, absentField) {
-			t.Fatalf("expected %s to be gone from the acceptance schema, got %s", absentField, schemaDocument)
-		}
-	}
-}
-
 func TestTurnRouterAsksTheChatModelOnlyForTheWords(t *testing.T) {
 	languageModel := &sequenceLanguageModel{contents: []string{
 		`{"reason":"missing the deadline","userFacingReply":"","clarificationDisposition":"ask","clarificationQuestion":"언제까지 필요하세요?","clarificationOptions":[],"expectedResults":[]}`,
@@ -372,19 +344,6 @@ func TestTurnRouterHandsTheTurnToTheAgentLoopWhenTheWordsStayMalformed(t *testin
 	}
 }
 
-func TestTurnRouterStartsTheWorkWithoutAContractWhenTheContractStaysMalformed(t *testing.T) {
-	turnRouter, _ := routerWithAnswers([]string{"", ""}, []error{proseAnswerError{}, proseAnswerError{}}, startTaskOutcome())
-
-	decision, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "다음 주 발표자료 초안 만들어줘", ResponseLanguage: "ko"})
-
-	if errorValue != nil {
-		t.Fatalf("a router formatting error must never fail the turn: %v", errorValue)
-	}
-	if decision.Route != agentcontract.TurnRouteStartTask || len(decision.ExpectedResults) != 0 || decision.RoutingFallbackReason == "" {
-		t.Fatalf("expected the work to start with no contract and a stated reason, got %+v", decision)
-	}
-}
-
 func TestTurnRouterStillFailsWhenTheWordsCallIsCancelled(t *testing.T) {
 	turnRouter, _ := routerWithAnswers([]string{""}, []error{context.Canceled}, clarifyOutcome())
 
@@ -428,18 +387,18 @@ func TestAQuickReplyIsLeftToTheAgentWithoutTheRouterWritingIt(t *testing.T) {
 	}
 }
 
-func TestAnAnswerThatNeedsWorkStatesOnlyWhatItExpects(t *testing.T) {
-	languageModel := &sequenceLanguageModel{contents: []string{`{"expectedResults":[]}`}}
+func TestAnAnswerThatNeedsWorkIsLeftToTheAgent(t *testing.T) {
+	languageModel := &sequenceLanguageModel{}
 	outcome := clarifyOutcome()
 	outcome.TurnDecision.Route = agentcontract.TurnRouteAnswerQuestion
 	outcome.TurnDecision.Classification = agentcontract.IntakeClassificationBoundedTask
-	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeMaintenanceTask
+	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeResearchTask
 	turnRouter := turnRouterWith(languageModel, outcome)
 
 	if _, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "이번 주 일정 알려줘", ResponseLanguage: "ko"}); errorValue != nil {
 		t.Fatal(errorValue)
 	}
-	if len(languageModel.requests) != 1 || strings.Contains(languageModel.requests[0].StructuredOutputSchema.Document, "userFacingReply") {
-		t.Fatalf("an answer that needs tools is worked on by the agent, which writes the reply; the router states only the expected results, got %+v", languageModel.requests)
+	if len(languageModel.requests) != 0 {
+		t.Fatalf("an answer that needs tools is worked on and written by the agent, got %d router calls", len(languageModel.requests))
 	}
 }
