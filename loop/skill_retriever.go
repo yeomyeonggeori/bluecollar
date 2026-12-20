@@ -20,6 +20,7 @@ const defaultEmbeddingModelName = "embedding_create"
 const skillEmbeddingSearchTimeout = 15 * time.Second
 const skillSearchDocumentVersion = "skill-description-v2"
 const maxGeneratedSkillSearchQueries = 5
+const skillEmbeddingBatchSize = 64
 const skillIndexStatusDimensionMismatch = "embedding_dimension_mismatch"
 
 type SkillSearchDocument struct {
@@ -51,17 +52,6 @@ func NewEmbeddingSkillRetriever(embeddingProvider model.EmbeddingProvider, index
 
 func (skillRetriever *EmbeddingSkillRetriever) embedQuery(ctx context.Context, text string) ([]float32, error) {
 	return skillRetriever.EmbeddingProvider.EmbedQuery(ctx, text)
-}
-
-func (skillRetriever *EmbeddingSkillRetriever) embedDocument(ctx context.Context, text string) ([]float32, error) {
-	embeddings, errorValue := skillRetriever.EmbeddingProvider.EmbedDocuments(ctx, []string{text})
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	if len(embeddings) != 1 {
-		return nil, errors.New("document embedding returned " + strconv.Itoa(len(embeddings)) + " vectors for one skill")
-	}
-	return embeddings[0], nil
 }
 
 func (skillRetriever *EmbeddingSkillRetriever) Available(request AgentRequest, skillInstructions []SkillInstruction) []SkillInstruction {
@@ -141,35 +131,101 @@ func (skillRetriever *EmbeddingSkillRetriever) refresh(ctx context.Context, skil
 		skillRetriever.documents = skillRetriever.readIndex()
 		skillRetriever.isLoaded = true
 	}
-	documentsByKey := skillSearchDocumentByKey(skillRetriever.documents)
-	nextDocuments := []SkillSearchDocument{}
+	hasPruned := skillRetriever.pruneSupersededDocuments(skillInstructions)
+	unindexed := skillRetriever.unindexedSkillInstructions(skillInstructions)
+	if len(unindexed) == 0 && !hasPruned {
+		return nil
+	}
+	embeddingError := skillRetriever.indexInBatches(ctx, unindexed)
+	if errorValue := skillRetriever.writeIndex(skillRetriever.documents); errorValue != nil {
+		return errorValue
+	}
+	return embeddingError
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) pruneSupersededDocuments(skillInstructions []SkillInstruction) bool {
+	currentTextByPath := map[string]string{}
 	for _, skillInstruction := range skillInstructions {
-		searchText := skillSearchText(skillInstruction)
-		if strings.TrimSpace(searchText) == "" {
+		currentTextByPath[skillInstruction.Source.Path] = skillSearchText(skillInstruction)
+	}
+	kept := make([]SkillSearchDocument, 0, len(skillRetriever.documents))
+	for _, document := range skillRetriever.documents {
+		currentText, isNamed := currentTextByPath[document.SourcePath]
+		if document.EmbeddingModel != skillRetriever.embeddingModel() || (isNamed && currentText != document.SearchText) {
 			continue
 		}
-		key := skillSearchDocumentKey(skillInstruction, skillRetriever.embeddingModel())
-		document, isFound := documentsByKey[key]
-		if isFound && document.SearchText == searchText && len(document.Embedding) > 0 {
-			nextDocuments = append(nextDocuments, document)
+		kept = append(kept, document)
+	}
+	hasPruned := len(kept) != len(skillRetriever.documents)
+	skillRetriever.documents = kept
+	return hasPruned
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) unindexedSkillInstructions(skillInstructions []SkillInstruction) []SkillInstruction {
+	indexed := skillRetriever.documentsByContent()
+	unindexed := []SkillInstruction{}
+	seenContent := map[string]bool{}
+	for _, skillInstruction := range skillInstructions {
+		key := skillRetriever.contentKey(skillInstruction)
+		if strings.TrimSpace(skillSearchText(skillInstruction)) == "" || seenContent[key] {
 			continue
 		}
-		embedding, errorValue := skillRetriever.embedDocument(ctx, searchText)
-		if errorValue != nil {
+		seenContent[key] = true
+		if _, isIndexed := indexed[key]; !isIndexed {
+			unindexed = append(unindexed, skillInstruction)
+		}
+	}
+	return unindexed
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) indexInBatches(ctx context.Context, skillInstructions []SkillInstruction) error {
+	for start := 0; start < len(skillInstructions); start += skillEmbeddingBatchSize {
+		batch := skillInstructions[start:min(start+skillEmbeddingBatchSize, len(skillInstructions))]
+		if errorValue := skillRetriever.indexBatch(ctx, batch); errorValue != nil {
 			return errorValue
 		}
-		nextDocuments = append(nextDocuments, SkillSearchDocument{
+	}
+	return nil
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) indexBatch(ctx context.Context, skillInstructions []SkillInstruction) error {
+	searchTexts := make([]string, 0, len(skillInstructions))
+	for _, skillInstruction := range skillInstructions {
+		searchTexts = append(searchTexts, skillSearchText(skillInstruction))
+	}
+	embeddings, errorValue := skillRetriever.EmbeddingProvider.EmbedDocuments(ctx, searchTexts)
+	if errorValue != nil {
+		return errorValue
+	}
+	if len(embeddings) != len(searchTexts) {
+		return errors.New("document embedding returned " + strconv.Itoa(len(embeddings)) + " vectors for " + strconv.Itoa(len(searchTexts)) + " skills")
+	}
+	for index, skillInstruction := range skillInstructions {
+		skillRetriever.documents = append(skillRetriever.documents, SkillSearchDocument{
 			SkillName:      skillInstruction.Name,
 			SourcePath:     skillInstruction.Source.Path,
 			SourceSHA256:   skillInstruction.Source.SHA256,
-			SearchText:     searchText,
+			SearchText:     searchTexts[index],
 			EmbeddingModel: skillRetriever.embeddingModel(),
-			Embedding:      embedding,
+			Embedding:      embeddings[index],
 			IndexedAt:      time.Now(),
 		})
 	}
-	skillRetriever.documents = nextDocuments
-	return skillRetriever.writeIndex(nextDocuments)
+	return nil
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) documentsByContent() map[string]SkillSearchDocument {
+	documents := map[string]SkillSearchDocument{}
+	for _, document := range skillRetriever.documents {
+		if len(document.Embedding) > 0 {
+			documents[document.EmbeddingModel+"\x00"+document.SearchText] = document
+		}
+	}
+	return documents
+}
+
+func (skillRetriever *EmbeddingSkillRetriever) contentKey(skillInstruction SkillInstruction) string {
+	return skillRetriever.embeddingModel() + "\x00" + skillSearchText(skillInstruction)
 }
 
 func (skillRetriever *EmbeddingSkillRetriever) reembedAndRetry(ctx context.Context, request AgentRequest, skillInstructions []SkillInstruction, queryEmbeddings [][]float32, limit int) ([]SkillCandidate, string) {
@@ -234,12 +290,12 @@ func (skillRetriever *EmbeddingSkillRetriever) queryEmbeddings(ctx context.Conte
 }
 
 func (skillRetriever *EmbeddingSkillRetriever) embeddingCandidates(request AgentRequest, skillInstructions []SkillInstruction, queryEmbeddings [][]float32, limit int) ([]SkillCandidate, string) {
-	skillInstructionByName := skillInstructionByName(skillInstructions)
+	indexed := skillRetriever.documentsByContent()
 	candidates := []SkillCandidate{}
 	hasDimensionMismatch := false
-	for _, document := range skillRetriever.documents {
-		skillInstruction, isFound := skillInstructionByName[document.SkillName]
-		if !isFound || !isSkillAllowedForAutomaticRetrieval(skillInstruction, request) {
+	for _, skillInstruction := range skillInstructions {
+		document, isIndexed := indexed[skillRetriever.contentKey(skillInstruction)]
+		if !isIndexed || !isSkillAllowedForAutomaticRetrieval(skillInstruction, request) {
 			continue
 		}
 		score, hasMatchedDimension := maximumCosineSimilarity(queryEmbeddings, document.Embedding)
@@ -251,7 +307,7 @@ func (skillRetriever *EmbeddingSkillRetriever) embeddingCandidates(request Agent
 			continue
 		}
 		candidates = append(candidates, SkillCandidate{
-			Name:   document.SkillName,
+			Name:   skillInstruction.Name,
 			Score:  score,
 			Reason: "embedding_similarity",
 			Source: skillInstruction.Source,
@@ -366,19 +422,6 @@ func isSkillAllowedForDirectRetrieval(skillInstruction SkillInstruction, request
 
 func isSkillAllowedForAutomaticRetrieval(skillInstruction SkillInstruction, request AgentRequest) bool {
 	return isSkillAllowedForDirectRetrieval(skillInstruction, request)
-}
-
-func skillSearchDocumentByKey(searchDocuments []SkillSearchDocument) map[string]SkillSearchDocument {
-	searchDocumentByKey := map[string]SkillSearchDocument{}
-	for _, searchDocument := range searchDocuments {
-		key := strings.Join([]string{searchDocument.SourcePath, searchDocument.SourceSHA256, searchDocument.EmbeddingModel}, "\x00")
-		searchDocumentByKey[key] = searchDocument
-	}
-	return searchDocumentByKey
-}
-
-func skillSearchDocumentKey(skillInstruction SkillInstruction, embeddingModel string) string {
-	return strings.Join([]string{skillInstruction.Source.Path, skillInstruction.Source.SHA256, embeddingModel}, "\x00")
 }
 
 func skillInstructionByName(skillInstructions []SkillInstruction) map[string]SkillInstruction {
