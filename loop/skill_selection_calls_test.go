@@ -12,7 +12,8 @@ import (
 func TestTheCallThatWritesTheSkillSearchIsRecordedWithTheTurn(t *testing.T) {
 	services, _, toolSet := weatherSkillKernel(t)
 	services.kernel.UseLanguageModelProvider(&sequenceLanguageModel{contents: []string{finishMessageDocument("네.")}})
-	services.kernel.UseIntakeLanguageModelProvider(&sequenceLanguageModel{contents: []string{`{"queries":[{"description":"Look up tomorrow's weather in Seoul."}]}`}})
+	queryModel := &sequenceLanguageModel{contents: []string{`{"queries":[{"description":"Look up tomorrow's weather in Seoul."}]}`}}
+	services.kernel.UseIntakeLanguageModelProvider(agentcontract.ObserveLanguageModel(queryModel, func(agentcontract.LLMCallRecord) {}))
 	request := sessionTurnRequest("내일 서울 날씨 어때?", time.Date(2026, time.December, 20, 9, 0, 0, 0, time.UTC))
 	request.ToolSet = toolSet
 	request.SkipSkillSelection = false

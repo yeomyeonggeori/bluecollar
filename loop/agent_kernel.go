@@ -238,7 +238,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
 	if !request.SkipSkillSelection && !isPureReply(intakeDecision) {
-		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(taskContext, baseInstructionBundle, request, intakeDecision, routerCallLedger.LanguageModel(agentKernel.classificationLanguageModel()))
+		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(agentcontract.WithLLMCallObserver(taskContext, routerCallLedger.Observe), baseInstructionBundle, request, intakeDecision)
 	}
 	if instructionBundle.ContractSkillArbitrationFailed {
 		agentKernel.taskRunService.AppendTaskEvent(request.ExistingTaskRunID, agentcontract.TaskEventAgentContractArbitrationDegraded, marshalEventBody(map[string]string{
@@ -458,7 +458,7 @@ func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext contex
 	return result
 }
 
-func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision, selectionLanguageModel model.LanguageModelProvider) (InstructionBundle, IntakeDecision) {
+func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) (InstructionBundle, IntakeDecision) {
 	selectionRequest := request
 	selectionContract := selectionRequest.ActiveGoal.OutcomeContract
 	selectionContract.RequiredAttachmentSuffixes = appendUniqueStrings(selectionContract.RequiredAttachmentSuffixes, attachmentSuffixesForRequestedOutputFormats(intakeDecision.RequestedOutputFormats)...)
@@ -472,7 +472,7 @@ func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx co
 		baseInstructionBundle,
 		selectionRequest,
 		agentKernel.skillRetriever,
-		NewSkillSearchQueryRouter(selectionLanguageModel),
+		NewSkillSearchQueryRouter(agentKernel.classificationLanguageModel()),
 	)
 	instructionBundle = instructionBundleWithPinnedSkills(instructionBundle, selectionRequest)
 	instructionBundle = instructionBundleWithToolOwningSkills(instructionBundle, selectionRequest, intakeDecision.InitialToolNames)

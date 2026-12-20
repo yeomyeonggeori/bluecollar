@@ -155,7 +155,7 @@ func TestAgentKernelSelectsSkillThroughModelGuidedRetrieval(t *testing.T) {
 	}}}, request, IntakeDecision{
 		Classification: IntakeClassificationBoundedTask,
 		TaskLevel:      TaskLevelLow,
-	}, services.kernel.classificationLanguageModel())
+	})
 
 	if bundle.RetrievalMode == "tool_contract" || bundle.IndexStatus == "bypassed" {
 		t.Fatalf("expected normal skill selection for typed tool contract, got %+v", bundle)
