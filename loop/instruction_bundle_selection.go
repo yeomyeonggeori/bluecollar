@@ -2,8 +2,6 @@ package loop
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
@@ -87,9 +85,6 @@ func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context
 		}
 		selectedSkillInstructions = append(selectedSkillInstructions, skillInstruction)
 		sources = append(sources, skillInstruction.Source)
-	}
-	if os.Getenv("BLUECOLLAR_DEBUG_SKILL_SELECTION") != "" {
-		fmt.Printf("DBG2 mode=%s candidates=%d decisions=%+v\n", retrievalResult.RetrievalMode, len(candidateInstructions), skillDecisions)
 	}
 	skillDecisions = append(skillDecisions, blockedSkillSelectionDecisions(instructionBundle.Skills, skillDecisions, request, normalizedAgentProfileName(request.ProfileName))...)
 	skillPrompts = append(skillPrompts, buildCompactSkillIndexPrompt(candidateInstructions))
