@@ -91,6 +91,9 @@ func testToolSuccess(content string) toolcontract.ToolResult {
 }
 
 func registerTestTool(toolSet *toolcontract.ToolSet, definition toolcontract.ToolDefinition, handler toolcontract.ToolHandler) error {
+	if definition.ProviderID == "" && isKernelToolName(definition.Name) {
+		definition.ProviderID = toolcontract.BuiltInToolProviderID
+	}
 	if definition.Visibility == "" {
 		definition.Visibility = toolcontract.ToolVisibilityModel
 	}

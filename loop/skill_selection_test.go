@@ -303,8 +303,12 @@ func TestAgentKernelActionSchemaExposesTypedInitialTools(t *testing.T) {
 		t.Fatal("expected action request")
 	}
 	actionSchema := replyLanguageModel.requests[0].StructuredOutputSchema.Document
-	if !strings.Contains(actionSchema, `"name":"schedule_create"`) {
-		t.Fatalf("expected direct initial schedule_create in action schema, got %s", actionSchema)
+	offeredText := actionSchema
+	for _, message := range replyLanguageModel.requests[0].Messages {
+		offeredText += "\n" + message.Content
+	}
+	if !strings.Contains(offeredText, "\n- schedule_create: ") {
+		t.Fatalf("expected the initial schedule_create to be offered, got %s", offeredText)
 	}
 	if strings.Contains(actionSchema, toolcontract.AskInputToolName) {
 		t.Fatalf("expected ask_input to stay hidden without a typed interaction requirement, got %s", actionSchema)

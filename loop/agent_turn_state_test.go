@@ -91,8 +91,8 @@ func TestBuildAgentActionChatRequestExposesDirectToolsAndTerminalControls(t *tes
 		MaxTokens:   &maxTokens,
 	}
 	chatRequest := nativeAgentActionRequestFor(t, state)
-	if len(chatRequest.Tools) != 3 {
-		t.Fatalf("expected one callable tool and two terminal controls, got %+v", chatRequest.Tools)
+	if len(chatRequest.Tools) != 4 {
+		t.Fatalf("expected the kernel tool, two terminal controls and call, got %+v", chatRequest.Tools)
 	}
 	tool := nativeChatTool(t, chatRequest.Tools, toolcontract.BashToolName)
 	if tool.Type != "function" {
@@ -241,8 +241,8 @@ func TestDecideAgentActionNativeChatRetryRequiresExactDiagnosticTool(t *testing.
 		t.Fatalf("expected two native requests, got %d", len(provider.chatRequests))
 	}
 	retryRequest := provider.chatRequests[1]
-	if len(retryRequest.Tools) != 1 || retryRequest.Tools[0].Function.Name != "task_add" {
-		t.Fatalf("expected exact diagnostic tool retry, got %+v", retryRequest.Tools)
+	if len(retryRequest.Tools) != 1 || retryRequest.Tools[0].Function.Name != model.CallToolName {
+		t.Fatalf("expected the retry to require call, through which task_add is called, got %+v", retryRequest.Tools)
 	}
 	if string(retryRequest.ToolChoice) != `"required"` || retryRequest.ParallelToolCalls {
 		t.Fatalf("expected portable single-tool requirement, got choice=%s parallel=%t", retryRequest.ToolChoice, retryRequest.ParallelToolCalls)
@@ -785,8 +785,8 @@ func TestBuildAgentActionRequestPreservesNativeToolCallingWireShape(t *testing.T
 	if !hasActionTool(request.Tools, toolcontract.BashToolName) {
 		t.Fatalf("expected the kernel tool to be offered, got %s", toolsDocument)
 	}
-	if !hasActionTool(request.Tools, "task_update") {
-		t.Fatalf("expected selected domain operation to remain among the model-facing tools, got %s", toolsDocument)
+	if !requestOffersTool(request, "task_update") {
+		t.Fatalf("expected selected domain operation to be offered through call, got %s", toolsDocument)
 	}
 	for _, omittedField := range []string{"nextStepPlan", "requestTools", "finishMessage", "require_capabilities"} {
 		if strings.Contains(toolsDocument, `"`+omittedField+`"`) {
@@ -827,25 +827,24 @@ func TestBuildAgentActionRequestPreservesTypedInteractionTool(t *testing.T) {
 }
 
 func TestDirectActionSchemaPreservesToolRequiredFields(t *testing.T) {
-	tools := actionToolsForDefinitions(t, []toolcontract.ToolDefinition{{
+	toolInput := listedInputSchema(t, []toolcontract.ToolDefinition{{
 		Name:        "calendar_add",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}`),
-	}}, actionMenu{})
+	}}, "calendar_add")
 
-	toolInput := actionToolParameters(t, tools, "calendar_add")
 	requiredFields := stringSliceFromAny(toolInput["required"])
 	if !containsString(requiredFields, "title") {
-		t.Fatalf("expected direct tool input fields to stay required, got %+v in %s", requiredFields, actionToolsDocument(t, tools))
+		t.Fatalf("expected listed tool input fields to stay required, got %+v", requiredFields)
 	}
 }
 
 func TestActionSchemaOmitsToolsWithoutAnObjectInputSchema(t *testing.T) {
-	schemaDocument := actionToolsDocument(t, actionToolsForDefinitions(t, []toolcontract.ToolDefinition{
+	schemaDocument := toolsCalledThroughCallText([]toolcontract.ToolDefinition{
 		{Name: "missing_schema"},
 		{Name: "invalid_schema", InputSchema: json.RawMessage(`{"type":`)},
 		{Name: "scalar_schema", InputSchema: json.RawMessage(`{"type":"string"}`)},
 		{Name: "valid_schema", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`)},
-	}, actionMenu{}))
+	})
 
 	if strings.Contains(schemaDocument, "missing_schema") {
 		t.Fatalf("expected missing schema tool to be omitted, got %s", schemaDocument)
@@ -862,13 +861,12 @@ func TestActionSchemaOmitsToolsWithoutAnObjectInputSchema(t *testing.T) {
 }
 
 func TestActionSchemaPreservesRequiredFieldsOnArrayOfNestedObjects(t *testing.T) {
-	tools := actionToolsForDefinitions(t, []toolcontract.ToolDefinition{{
+	toolInput := listedInputSchema(t, []toolcontract.ToolDefinition{{
 		Name:        "calendar_add",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},"required":["items"]}`),
-	}}, actionMenu{})
-	schemaDocument := actionToolsDocument(t, tools)
+	}}, "calendar_add")
+	schemaDocument, _ := json.Marshal(toolInput)
 
-	toolInput := actionToolParameters(t, tools, "calendar_add")
 	topLevelRequired := stringSliceFromAny(toolInput["required"])
 	if !containsString(topLevelRequired, "items") {
 		t.Fatalf("expected top-level required to include items, got %+v in %s", topLevelRequired, schemaDocument)
@@ -1217,7 +1215,7 @@ func TestArgumentsThatAreNotAnObjectAreTheModelsMistakeNotTheRuntimes(t *testing
 		Function: model.ChatCompletionToolCallFunction{Name: toolcontract.BashToolName, Arguments: `"ls -la"`},
 	}
 
-	_, errorValue := nativeAgentActionFromToolCall(toolCall, tools)
+	_, errorValue := nativeAgentActionFromToolCall(toolCall, nativeMenu{tools: tools})
 
 	if errorValue == nil {
 		t.Fatal("a string where an object belongs is not a usable action")
@@ -1401,7 +1399,7 @@ func TestTheTranscriptKeepsWhatTheModelReasoned(t *testing.T) {
 	}
 	observation.Output.Content = "ok"
 
-	transcript := toolCallTranscript([]turnObservation{observation}, 0)
+	transcript := toolCallTranscript([]turnObservation{observation}, 0, nil)
 
 	if len(transcript) == 0 || transcript[0].Content != observation.AssistantText {
 		t.Fatalf("the model worked this out and the next step starts without it, so it works it out again: %+v", transcript)
@@ -1531,7 +1529,7 @@ func TestATranscriptEntryWithNoReasoningCarriesNone(t *testing.T) {
 	observation := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-005"}, Action: "continue", Tool: toolcontract.BashToolName}
 	observation.Output.Content = "ok"
 
-	transcript := toolCallTranscript([]turnObservation{observation}, 0)
+	transcript := toolCallTranscript([]turnObservation{observation}, 0, nil)
 
 	if len(transcript) == 0 || transcript[0].Content != "" {
 		t.Fatalf("nothing was reasoned and nothing should be invented: %+v", transcript)
@@ -1604,7 +1602,7 @@ func TestReasoningIsCarriedAndStrippedFromTheToolInput(t *testing.T) {
 		},
 	}
 
-	action, errorValue := nativeAgentActionFromToolCall(toolCall, tools)
+	action, errorValue := nativeAgentActionFromToolCall(toolCall, nativeMenu{tools: tools})
 
 	if errorValue != nil {
 		t.Fatalf("parse: %v", errorValue)

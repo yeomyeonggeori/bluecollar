@@ -635,7 +635,7 @@ func TestActionSchemaOffersFailureReportAndRecoveryWhileBudgetRemains(t *testing
 	if hasActionTool(request.Tools, "finish") {
 		t.Fatalf("expected finish action to remain hidden while required recovery evidence is missing, got %s", schemaDocument)
 	}
-	if !hasActionTool(request.Tools, "document_share") || !hasActionTool(request.Tools, "write") {
+	if !requestOffersTool(request, "document_share") || !hasActionTool(request.Tools, "write") {
 		t.Fatalf("expected recovery tool actions to remain available, got %s", schemaDocument)
 	}
 }
@@ -946,7 +946,8 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 		})
 	}
 	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true})
-	schemaDocument := actionToolsDocument(t, tools)
+	listing := toolsCalledThroughCallText(actionMenu{}.offering(toolRegistry).toolDefinitions)
+	schemaDocument := actionToolsDocument(t, tools) + listing
 
 	if strings.Contains(schemaDocument, "anyOf") {
 		t.Fatalf("expected browser action tools to avoid anyOf, got %s", schemaDocument)
@@ -958,11 +959,11 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 		t.Fatalf("expected browser tool inputs to avoid string shortcut branches, got %s", schemaDocument)
 	}
 	assertActionToolsUseProviderSafeNestedSubset(t, tools)
-	if !hasActionTool(tools, "browser_open") {
+	if !strings.Contains(listing, "- browser_open: ") {
 		t.Fatalf("expected a browser_open tool, got %s", schemaDocument)
 	}
 	for _, fragment := range []string{
-		`"properties":{"milliseconds":{"type":"number"},"ref":{"type":"string"},"selector":{"type":"string"},"target":{"type":"string"},"reasoning":`,
+		`"properties":{"milliseconds":{"type":"number"},"ref":{"type":"string"},"selector":{"type":"string"},"target":{"type":"string"}}`,
 	} {
 		if !strings.Contains(schemaDocument, fragment) {
 			t.Fatalf("expected action schema to include %q, got %s", fragment, schemaDocument)

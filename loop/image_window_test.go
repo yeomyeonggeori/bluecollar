@@ -58,8 +58,8 @@ func TestImagesLeaveTheTranscriptInBatches(t *testing.T) {
 	observations := observationsCarryingImages(imageCount)
 	brokenPrefixes := 0
 	for count := 2; count <= imageCount; count++ {
-		earlier, _ := json.Marshal(toolCallTranscript(observations[:count-1], contextWindowTokens))
-		later, _ := json.Marshal(toolCallTranscript(observations[:count], contextWindowTokens))
+		earlier, _ := json.Marshal(toolCallTranscript(observations[:count-1], contextWindowTokens, nil))
+		later, _ := json.Marshal(toolCallTranscript(observations[:count], contextWindowTokens, nil))
 		if !strings.HasPrefix(string(later), strings.TrimSuffix(string(earlier), "]")) {
 			brokenPrefixes++
 		}

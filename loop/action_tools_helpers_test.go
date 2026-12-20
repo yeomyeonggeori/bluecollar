@@ -161,3 +161,25 @@ func (languageModel failingRecoveryLanguageModel) GenerateChatCompletion(ctx con
 func (languageModel localRecoveryFallbackLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
 	return answerAgentActionFromScript(ctx, languageModel, request)
 }
+
+func requestOffersTool(request model.ChatCompletionRequest, toolName string) bool {
+	return hasActionTool(request.Tools, toolName) || strings.Contains(joinChatMessageContent(request.Messages), "\n- "+toolName+": ")
+}
+
+func listedInputSchema(t *testing.T, toolDefinitions []toolcontract.ToolDefinition, toolName string) map[string]any {
+	t.Helper()
+	marker := "- " + toolName + ": "
+	for _, entry := range strings.Split(toolsCalledThroughCallText(toolDefinitions), "\n- ") {
+		if !strings.HasPrefix("- "+entry, marker) {
+			continue
+		}
+		_, schemaText, _ := strings.Cut(entry, "input schema: ")
+		schema := map[string]any{}
+		if errorValue := json.Unmarshal([]byte(strings.TrimSpace(schemaText)), &schema); errorValue != nil {
+			t.Fatalf("listed schema of %s is not JSON: %v", toolName, errorValue)
+		}
+		return schema
+	}
+	t.Fatalf("expected %s among the tools called through call, got %s", toolName, toolsCalledThroughCallText(toolDefinitions))
+	return nil
+}
