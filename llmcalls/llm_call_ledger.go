@@ -13,7 +13,13 @@ const AttachmentDescriptionSchemaName = "bluecollar_attachment_description"
 
 const AgentActionSchemaName = "bluecollar_agent_turn_action"
 
+const SkillSearchQueriesSchemaName = "bluecollar_skill_search_queries"
+
+const ContractSkillArbitrationSchemaName = "bluecollar_contract_skill_arbitration"
+
 var IntakeSchemaNames = []string{TurnRouterSchemaName, AttachmentDescriptionSchemaName}
+
+var SkillSelectionSchemaNames = []string{SkillSearchQueriesSchemaName, ContractSkillArbitrationSchemaName}
 
 type IntakeCallLedger struct {
 	Records     []agentcontract.LLMCallRecord

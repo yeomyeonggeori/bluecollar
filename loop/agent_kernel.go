@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/bluecollar/turnclock"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -173,7 +174,7 @@ func (agentKernel *AgentKernel) taskRunForLaunchFailure(request AgentTurnRequest
 
 func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context, routing turnclassification.Routing, request AgentRequest) (AgentTurnResult, error) {
 	requestReceivedAt := time.Now()
-	routerCallLedger := &intakeCallLedger{}
+	routerCallLedger := &intakeCallLedger{SchemaNames: llmcalls.SkillSelectionSchemaNames}
 	request.ActiveGoal = normalizePersistedActiveGoal(request.ActiveGoal)
 	if request.TurnStartedAt.IsZero() {
 		request.TurnStartedAt = requestReceivedAt.Add(-2 * time.Second)
@@ -237,7 +238,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
 	if !request.SkipSkillSelection && !isPureReply(intakeDecision) {
-		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(taskContext, baseInstructionBundle, request, intakeDecision)
+		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(taskContext, baseInstructionBundle, request, intakeDecision, routerCallLedger.LanguageModel(agentKernel.classificationLanguageModel()))
 	}
 	if instructionBundle.ContractSkillArbitrationFailed {
 		agentKernel.taskRunService.AppendTaskEvent(request.ExistingTaskRunID, agentcontract.TaskEventAgentContractArbitrationDegraded, marshalEventBody(map[string]string{
@@ -457,7 +458,7 @@ func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext contex
 	return result
 }
 
-func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) (InstructionBundle, IntakeDecision) {
+func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision, selectionLanguageModel model.LanguageModelProvider) (InstructionBundle, IntakeDecision) {
 	selectionRequest := request
 	selectionContract := selectionRequest.ActiveGoal.OutcomeContract
 	selectionContract.RequiredAttachmentSuffixes = appendUniqueStrings(selectionContract.RequiredAttachmentSuffixes, attachmentSuffixesForRequestedOutputFormats(intakeDecision.RequestedOutputFormats)...)
@@ -471,7 +472,7 @@ func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx co
 		baseInstructionBundle,
 		selectionRequest,
 		agentKernel.skillRetriever,
-		NewSkillSearchQueryRouter(agentKernel.classificationLanguageModel()),
+		NewSkillSearchQueryRouter(selectionLanguageModel),
 	)
 	instructionBundle = instructionBundleWithPinnedSkills(instructionBundle, selectionRequest)
 	instructionBundle = instructionBundleWithToolOwningSkills(instructionBundle, selectionRequest, intakeDecision.InitialToolNames)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 )
 
@@ -76,7 +77,7 @@ func (skillSearchQueryRouter SkillSearchQueryRouter) generateContractSkillArbitr
 	response, errorValue := skillSearchQueryRouter.languageModel.GenerateStructuredResponse(ctx, model.StructuredResponseRequest{
 		Messages: messages,
 		StructuredOutputSchema: model.StructuredOutputSchema{
-			Name:               "bluecollar_contract_skill_arbitration",
+			Name:               llmcalls.ContractSkillArbitrationSchemaName,
 			Document:           schema,
 			IsStrictlyEnforced: true,
 		},

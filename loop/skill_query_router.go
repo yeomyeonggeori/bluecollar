@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 )
 
@@ -23,7 +24,7 @@ func (skillSearchQueryRouter SkillSearchQueryRouter) Build(ctx context.Context, 
 	structuredResponse, errorValue := skillSearchQueryRouter.languageModel.GenerateStructuredResponse(ctx, model.StructuredResponseRequest{
 		Messages: skillSearchQueryRouter.buildMessages(request),
 		StructuredOutputSchema: model.StructuredOutputSchema{
-			Name:               "bluecollar_skill_search_queries",
+			Name:               llmcalls.SkillSearchQueriesSchemaName,
 			Document:           `{"type":"object","properties":{"queries":{"type":"array","minItems":0,"maxItems":5,"items":{"type":"object","properties":{"description":{"type":"string"}},"required":["description"],"additionalProperties":false}}},"required":["queries"],"additionalProperties":false}`,
 			IsStrictlyEnforced: true,
 		},
