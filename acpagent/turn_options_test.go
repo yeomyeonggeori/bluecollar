@@ -60,7 +60,7 @@ func TestAConfiguredRouterModelRoutesTheTurn(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	catalogClientTransport, catalogServerTransport := mcp.NewInMemoryTransports()
 	go publishedCatalog(t, &hostCalls).Run(t.Context(), catalogServerTransport)
-	taskModel := &scriptedLanguageModel{}
+	taskModel := &scriptedLanguageModel{route: "give_up", classification: "unsupported"}
 	routerModel := &scriptedLanguageModel{}
 	options := testOptions(taskModel)
 	options.RouterLanguageModel = routerModel

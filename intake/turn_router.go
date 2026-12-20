@@ -38,10 +38,6 @@ const clarificationWordsSystemPrompt = "You decide whether the requester still n
 	"\n\nIf the request and visible context provide enough information to start, set clarificationDisposition to start_work, leave clarificationQuestion empty and clarificationOptions empty, and write expectedResults for only the outcomes the requester asked to exist. Do not claim that work is complete or successful." +
 	"\n\nLeave userFacingReply empty. Put one short line for the log in reason."
 
-const expectedResultsSystemPrompt = "You write the acceptance contract for one task a workplace assistant is about to start. Every decision about this turn is already made and handed to you under \"Decided for this turn\"; do not re-decide it, and write nothing for the requester here." +
-	"\n\nList in expectedResults only what the request itself asks to exist when the work is done, each with the evidence that proves it: an id, a type, one sentence of description, whether it is required, and acceptanceHints naming the tool result, file, or link a reader would check." +
-	"\n\nWhen the request asks to put a choice in front of the requester, the result is the choice itself and its acceptance hint is the tool that asks it. Answer with an empty list when the whole outcome is the final reply."
-
 var ErrTurnRouterDisabled = errors.New("turn router disabled")
 var ErrTurnRouterLanguageModelUnavailable = errors.New("turn router language model unavailable")
 
@@ -93,7 +89,7 @@ func (turnRouter TurnRouter) PlanObserved(ctx context.Context, request agentcont
 		return turnclassification.TurnDecision{}, fmt.Errorf("turn router words: %w", errorValue)
 	}
 	decision := decidedFields.WithTurnWords(turnWords)
-	if isClarificationReview(decidedFields) && turnWords.ClarificationDisposition == turnclassification.ClarificationDispositionStartWork {
+	if decidedFields.IsClarificationReview() && turnWords.ClarificationDisposition == turnclassification.ClarificationDispositionStartWork {
 		decision = startClarifiedWork(decision)
 	}
 	return normalizeTurnWords(decision), nil
@@ -169,33 +165,13 @@ type turnWordsShape struct {
 }
 
 func turnWordsShapeFor(decision turnclassification.TurnDecision) (turnWordsShape, bool) {
-	if isClarificationReview(decision) {
+	if !decision.EndsInTheRoutersWords() {
+		return turnWordsShape{}, false
+	}
+	if decision.IsClarificationReview() {
 		return turnWordsShape{systemPrompt: clarificationWordsSystemPrompt, schemaDocument: clarificationTurnWordsSchema()}, true
 	}
-	if turnRouteEndsInTheRoutersWords(decision) {
-		return turnWordsShape{systemPrompt: turnWordsSystemPrompt, schemaDocument: turnWordsSchema()}, true
-	}
-	if turnRouteStartsWork(decision) || isAnswerThatNeedsWork(decision) {
-		return turnWordsShape{systemPrompt: expectedResultsSystemPrompt, schemaDocument: expectedResultsOnlySchema()}, true
-	}
-	return turnWordsShape{}, false
-}
-
-func isAnswerThatNeedsWork(decision turnclassification.TurnDecision) bool {
-	switch decision.Route {
-	case agentcontract.TurnRouteAnswerQuestion, agentcontract.TurnRouteAnswerMeta:
-		return agentcontract.NormalizeIntakeClassification(decision.Classification) != agentcontract.IntakeClassificationQuickReply
-	default:
-		return false
-	}
-}
-
-func isClarificationReview(decision turnclassification.TurnDecision) bool {
-	return decision.Route == agentcontract.TurnRouteClarify || agentcontract.NormalizeIntakeClassification(decision.Classification) == agentcontract.IntakeClassificationNeedsConfirmation
-}
-
-func turnRouteEndsInTheRoutersWords(decision turnclassification.TurnDecision) bool {
-	return decision.Route == agentcontract.TurnRouteClarify || decision.Route == agentcontract.TurnRouteGiveUp
+	return turnWordsShape{systemPrompt: turnWordsSystemPrompt, schemaDocument: turnWordsSchema()}, true
 }
 
 func turnRouteStartsWork(decision turnclassification.TurnDecision) bool {
@@ -267,7 +243,7 @@ func turnWordsRequest(messages []model.Message, wordsShape turnWordsShape) model
 }
 
 func validateClarificationQuestion(decidedFields turnclassification.TurnDecision, turnWords turnclassification.TurnWords) error {
-	if !isClarificationReview(decidedFields) {
+	if !decidedFields.IsClarificationReview() {
 		return nil
 	}
 	switch turnWords.ClarificationDisposition {
@@ -359,7 +335,7 @@ func (turnRouter TurnRouter) buildWordsMessages(request agentcontract.AgentReque
 }
 
 func turnWordsFactsDescription(decidedFields turnclassification.TurnDecision) string {
-	if !isClarificationReview(decidedFields) {
+	if !decidedFields.IsClarificationReview() {
 		return decidedTurnFactsDescription(decidedFields)
 	}
 	lines := []string{
@@ -465,19 +441,6 @@ func turnWordsSchemaWithClarificationDisposition(requiresClarificationDispositio
 	})
 	if errorValue != nil {
 		return `{"type":"object","properties":{"reason":{"type":"string"},"userFacingReply":{"type":"string"}},"required":["reason","userFacingReply"],"additionalProperties":false}`
-	}
-	return string(document)
-}
-
-func expectedResultsOnlySchema() string {
-	document, errorValue := json.Marshal(map[string]any{
-		"type":                 "object",
-		"properties":           map[string]any{"expectedResults": expectedResultsSchema()},
-		"required":             []string{"expectedResults"},
-		"additionalProperties": false,
-	})
-	if errorValue != nil {
-		return `{"type":"object","properties":{"expectedResults":{"type":"array","items":{"type":"object"}}},"required":["expectedResults"],"additionalProperties":false}`
 	}
 	return string(document)
 }

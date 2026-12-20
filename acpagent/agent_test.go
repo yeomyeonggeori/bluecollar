@@ -22,13 +22,15 @@ func scriptedDecisionModel(languageModel model.LanguageModelProvider) *intaketes
 }
 
 type scriptedLanguageModel struct {
-	contents      []string
-	callCount     int
-	actionPrompts []string
-	level         string
-	sawImageData  []string
-	generation    []model.GenerationOptions
-	routedCount   int
+	contents       []string
+	callCount      int
+	actionPrompts  []string
+	level          string
+	sawImageData   []string
+	generation     []model.GenerationOptions
+	routedCount    int
+	route          string
+	classification string
 }
 
 func (languageModel *scriptedLanguageModel) GenerateResponse(context.Context, string) (string, error) {
@@ -38,7 +40,7 @@ func (languageModel *scriptedLanguageModel) GenerateResponse(context.Context, st
 func (languageModel *scriptedLanguageModel) GenerateStructuredResponse(_ context.Context, request model.StructuredResponseRequest) (model.StructuredResponse, error) {
 	if request.StructuredOutputSchema.Name != "bluecollar_agent_turn_action" {
 		languageModel.routedCount++
-		return model.StructuredResponse{Content: `{"route":"start_task","classification":"bounded_task","taskShape":"maintenance_task","level":"` + languageModel.routedLevel() + `","responseLanguage":"en","reason":"test"}`}, nil
+		return model.StructuredResponse{Content: `{"route":"` + languageModel.routedRoute() + `","classification":"` + languageModel.routedClassification() + `","taskShape":"maintenance_task","level":"` + languageModel.routedLevel() + `","responseLanguage":"en","reason":"test"}`}, nil
 	}
 	languageModel.actionPrompts = append(languageModel.actionPrompts, allMessageContent(request))
 	languageModel.generation = append(languageModel.generation, request.GenerationOptions)
@@ -49,6 +51,20 @@ func (languageModel *scriptedLanguageModel) GenerateStructuredResponse(_ context
 	content := languageModel.contents[languageModel.callCount]
 	languageModel.callCount++
 	return model.StructuredResponse{Content: content}, nil
+}
+
+func (languageModel *scriptedLanguageModel) routedRoute() string {
+	if languageModel.route == "" {
+		return "start_task"
+	}
+	return languageModel.route
+}
+
+func (languageModel *scriptedLanguageModel) routedClassification() string {
+	if languageModel.classification == "" {
+		return "bounded_task"
+	}
+	return languageModel.classification
 }
 
 func (languageModel *scriptedLanguageModel) routedLevel() string {

@@ -239,7 +239,7 @@ func TestAnExactPrecomputedDecisionIsUsedAsItStands(t *testing.T) {
 	}
 }
 
-func TestTheWordsCallForWorkAsksOnlyForItsAcceptance(t *testing.T) {
+func TestAWorkRouteStartsWithoutTheRouterWritingAnything(t *testing.T) {
 	toolSet := newTestToolSet([]string{"task_add"})
 	outcome := startTaskOutcome()
 	outcome.TurnDecision.Route = agentcontract.TurnRouteStartTask
@@ -247,9 +247,7 @@ func TestTheWordsCallForWorkAsksOnlyForItsAcceptance(t *testing.T) {
 	outcome.TurnDecision.TaskShape = agentcontract.TaskShapeMaintenanceTask
 	outcome.TurnDecision.InitialToolNames = []string{"task_add"}
 	outcome.TurnDecision.RequestedOutputFormats = nil
-	languageModel := &sequenceLanguageModel{contents: []string{
-		`{"expectedResults":[{"id":"task","type":"message","description":"등록된 업무","required":true,"acceptanceHints":["task_add"]}]}`,
-	}}
+	languageModel := &sequenceLanguageModel{}
 	turnRouter := turnRouterWith(languageModel, outcome)
 
 	decision, errorValue := turnRouter.Plan(context.Background(), agentcontract.AgentRequest{Prompt: "업무 등록해줘", ResponseLanguage: "ko", ToolSet: toolSet})
@@ -257,21 +255,11 @@ func TestTheWordsCallForWorkAsksOnlyForItsAcceptance(t *testing.T) {
 		t.Fatalf("expected a routed turn: %v", errorValue)
 	}
 
-	if decision.Route != agentcontract.TurnRouteStartTask {
-		t.Fatalf("expected the work route to survive, got %q", decision.Route)
+	if decision.Route != agentcontract.TurnRouteStartTask || !containsString(decision.InitialToolNames, "task_add") {
+		t.Fatalf("expected the work route and its likely tool to reach the turn, got %+v", decision)
 	}
-	if !containsString(decision.InitialToolNames, "task_add") {
-		t.Fatalf("expected the likely tool to reach the turn, got %v", decision.InitialToolNames)
-	}
-	if len(languageModel.requests) != 1 {
-		t.Fatalf("expected exactly one chat call, got %d", len(languageModel.requests))
-	}
-	schemaDocument := languageModel.requests[0].StructuredOutputSchema.Document
-	if strings.Contains(schemaDocument, "userFacingReply") {
-		t.Fatalf("expected the acceptance-only schema for work, got %s", schemaDocument)
-	}
-	if len(decision.ExpectedResults) != 1 || decision.ExpectedResults[0].ID != "task" {
-		t.Fatalf("expected the completion gate to be given something to grade, got %+v", decision.ExpectedResults)
+	if len(languageModel.requests) != 0 {
+		t.Fatalf("what the work must change is written beside the work by the expected changes call; a router call before it only delays the first step, got %d calls", len(languageModel.requests))
 	}
 }
 
