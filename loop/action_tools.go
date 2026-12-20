@@ -1,9 +1,11 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/model"
@@ -19,7 +21,9 @@ type actionMenu struct {
 	canAttachFiles        bool
 	hasFailureDebt        bool
 	fileDeliverDefinition toolcontract.ToolDefinition
+	kernelToolDefinitions []toolcontract.ToolDefinition
 	toolDefinitions       []toolcontract.ToolDefinition
+	canCallTools          bool
 }
 
 type controlAction struct {
@@ -37,8 +41,25 @@ func (menu actionMenu) offering(toolSet *toolcontract.ToolSet) actionMenu {
 		return menu
 	}
 	menu.fileDeliverDefinition, _ = toolSet.ToolDefinition(toolcontract.FileDeliverToolName)
-	menu.toolDefinitions = toolSet.ListToolDefinitions()
+	menu.kernelToolDefinitions = callableDefinitionsWhere(toolSet, func(toolName string) bool { return !isCalledThroughCall(toolSet, toolName) })
+	menu.toolDefinitions = callableDefinitionsWhere(toolSet, func(toolName string) bool { return isCalledThroughCall(toolSet, toolName) })
+	menu.canCallTools = true
 	return menu
+}
+
+func callableDefinitionsWhere(toolSet *toolcontract.ToolSet, belongs func(toolName string) bool) []toolcontract.ToolDefinition {
+	definitions := []toolcontract.ToolDefinition{}
+	for _, definition := range toolSet.ListToolDefinitions() {
+		if _, isCallable := toolInputSchema(definition); isCallable && belongs(definition.Name) {
+			definitions = append(definitions, definition)
+		}
+	}
+	sort.Slice(definitions, func(first int, second int) bool { return definitions[first].Name < definitions[second].Name })
+	return definitions
+}
+
+func isCalledThroughCall(toolSet *toolcontract.ToolSet, toolName string) bool {
+	return toolSet != nil && !toolSet.IsBuiltInTool(toolName)
 }
 
 func isControlActionName(name string) bool {
@@ -59,11 +80,18 @@ func agentActionTools(menu actionMenu) ([]model.ChatCompletionTool, error) {
 		}
 		tools = append(tools, tool)
 	}
-	toolTools, errorValue := toolDefinitionTools(menu.toolDefinitions)
+	kernelTools, errorValue := toolDefinitionTools(menu.kernelToolDefinitions)
 	if errorValue != nil {
 		return nil, errorValue
 	}
-	tools = append(tools, toolTools...)
+	tools = append(tools, kernelTools...)
+	if menu.canCallTools {
+		tool, errorValue := callTool()
+		if errorValue != nil {
+			return nil, errorValue
+		}
+		tools = append(tools, tool)
+	}
 	if len(tools) == 0 {
 		return agentActionToolsOfferingOnlyFail()
 	}
@@ -143,6 +171,18 @@ func toolDefinitionTools(toolDefinitions []toolcontract.ToolDefinition) ([]model
 	return tools, nil
 }
 
+func callTool() (model.ChatCompletionTool, error) {
+	parameters, errorValue := json.Marshal(model.CallToolParameters())
+	if errorValue != nil {
+		return model.ChatCompletionTool{}, errorValue
+	}
+	parameters, errorValue = parametersWithReasoningSlot(parameters)
+	if errorValue != nil {
+		return model.ChatCompletionTool{}, errorValue
+	}
+	return model.CallTool(parameters), nil
+}
+
 func functionTool(name string, description string, parameters json.RawMessage) model.ChatCompletionTool {
 	return model.ChatCompletionTool{Type: "function", Function: model.ChatCompletionFunction{
 		Name: name, Description: description, Parameters: parameters,
@@ -195,4 +235,69 @@ func propertiesEndingWithReasoningSlot(propertiesDocument json.RawMessage) (json
 		reasoningEntry = "," + reasoningEntry
 	}
 	return json.RawMessage(strings.TrimSuffix(string(toolPropertiesDocument), "}") + reasoningEntry + "}"), nil
+}
+
+func toolsCalledThroughCallText(toolDefinitions []toolcontract.ToolDefinition) string {
+	tools := []model.ToolCalledThroughCall{}
+	for _, toolDefinition := range toolDefinitions {
+		inputSchema, isCallable := toolInputSchema(toolDefinition)
+		if !isCallable {
+			continue
+		}
+		schemaDocument, errorValue := readableJSON(inputSchema)
+		if errorValue != nil {
+			continue
+		}
+		tools = append(tools, model.ToolCalledThroughCall{Name: toolDefinition.Name, Description: toolDefinition.ModelFacingDescription(), InputSchema: schemaDocument})
+	}
+	return model.ToolsCalledThroughCallText(tools)
+}
+
+func ToolsCalledThroughCallForToolSet(toolSet *toolcontract.ToolSet) string {
+	return toolsCalledThroughCallText(actionMenu{}.offering(toolSet).toolDefinitions)
+}
+
+func readableJSON(value any) (string, error) {
+	var document bytes.Buffer
+	encoder := json.NewEncoder(&document)
+	encoder.SetEscapeHTML(false)
+	if errorValue := encoder.Encode(value); errorValue != nil {
+		return "", errorValue
+	}
+	return strings.TrimSpace(document.String()), nil
+}
+
+func calledToolAction(callArguments map[string]json.RawMessage, reasoning string) (turnActionDocument, error) {
+	toolName, toolInput, isReadable := model.CalledTool(callArguments)
+	if !isReadable {
+		return turnActionDocument{}, unreadableModelActionError{reason: "call must name a listed tool in tool and give its input as a JSON object written to that tool's input schema"}
+	}
+	return turnActionDocument{Action: "continue", ToolName: toolName, ToolInput: toolInput, AssistantText: strings.TrimSpace(reasoning)}, nil
+}
+
+type nativeMenu struct {
+	tools           []model.ChatCompletionTool
+	listedToolNames []string
+}
+
+func (menu nativeMenu) offers(toolName string) bool {
+	return containsNativeAgentTool(menu.tools, toolName) || stringSliceContains(menu.listedToolNames, toolName)
+}
+
+func (menu nativeMenu) toolThatCalls(toolName string) string {
+	if containsNativeAgentTool(menu.tools, toolName) {
+		return toolName
+	}
+	if stringSliceContains(menu.listedToolNames, toolName) {
+		return model.CallToolName
+	}
+	return ""
+}
+
+func toolDefinitionNames(toolDefinitions []toolcontract.ToolDefinition) []string {
+	toolNames := make([]string, 0, len(toolDefinitions))
+	for _, toolDefinition := range toolDefinitions {
+		toolNames = append(toolNames, toolDefinition.Name)
+	}
+	return toolNames
 }

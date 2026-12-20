@@ -119,7 +119,7 @@ func TestRecoveryHintExposesAToolTheSelectedSkillDoesNotDeclare(t *testing.T) {
 	}
 }
 
-func TestImmediateReplyWithoutToolIntentExposesOnlyEquip(t *testing.T) {
+func TestAnImmediateReplyHoldsTheKernelToolsEveryTurnHolds(t *testing.T) {
 	toolSet := testToolSet(testBuiltInToolNames())
 
 	filteredToolSet, event := toolSetForAgentTurnWithExposure(
@@ -132,11 +132,11 @@ func TestImmediateReplyWithoutToolIntentExposesOnlyEquip(t *testing.T) {
 		ToolExposureEvent{},
 	)
 
-	if !sameStringSet(filteredToolSet.ListToolNames(), []string{toolcontract.EquipToolName}) {
-		t.Fatalf("expected a pure reply to hold only equip, so a misread request can still reach its tools, got %+v", filteredToolSet.ListToolNames())
+	if !sameStringSet(filteredToolSet.ListToolNames(), testBuiltInToolNames()) {
+		t.Fatalf("a reply that held fewer kernel tools than a work turn would send the session a different tool list, got %+v", filteredToolSet.ListToolNames())
 	}
-	if !sameStringSet(event.ExposedToolIDs, []string{toolcontract.EquipToolName}) {
-		t.Fatalf("expected the pure reply event to name only equip, got %+v", event)
+	if !sameStringSet(event.ExposedToolIDs, testBuiltInToolNames()) {
+		t.Fatalf("expected the reply event to name the kernel tools, got %+v", event)
 	}
 }
 

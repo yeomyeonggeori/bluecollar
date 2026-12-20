@@ -546,17 +546,18 @@ func DecideAgentAction(ctx context.Context, languageModel model.LanguageModelPro
 
 func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatCompleter, request model.ChatCompletionRequest, state agentTaskState) (agentAction, error) {
 	currentRequest := request
+	listedToolNames := toolDefinitionNames(agentActionMenu(state).toolDefinitions)
 	for correctionCount := 0; ; correctionCount++ {
 		response, errorValue := chatCompleter.GenerateChatCompletion(ctx, currentRequest)
 		if errorValue == nil {
 			errorValue = providerFailureOf(response)
 		}
 		if errorValue == nil {
-			action, parseError := parseNativeAgentActionResponse(response, currentRequest.Tools)
+			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames})
 			if parseError == nil {
 				return action, nil
 			}
-			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), correctionCount)
+			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), correctionCount, listedToolNames)
 			if !canRetry {
 				return turnActionDocument{}, parseError
 			}
@@ -570,7 +571,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 		if !isCorrectable {
 			return turnActionDocument{}, errorValue
 		}
-		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, correctionCount)
+		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, correctionCount, listedToolNames)
 		if !canRetry {
 			return turnActionDocument{}, errorValue
 		}
@@ -578,14 +579,14 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 	}
 }
 
-func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, correctionCount int) (model.ChatCompletionRequest, bool) {
+func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, correctionCount int, listedToolNames []string) (model.ChatCompletionRequest, bool) {
 	if correctionCount >= maximumAgentActionCorrectionCount {
 		return model.ChatCompletionRequest{}, false
 	}
-	return retryAgentActionChatCompletionRequest(request, correction)
+	return retryAgentActionChatCompletionRequest(request, correction, listedToolNames)
 }
 
-func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection) (model.ChatCompletionRequest, bool) {
+func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, listedToolNames []string) (model.ChatCompletionRequest, bool) {
 	retryRequest := request
 	retryRequest.Messages = append([]model.ChatCompletionMessage{}, request.Messages...)
 	retryRequest.Messages = append(retryRequest.Messages, runtimeTurn("correction", agentActionCorrectionMessage(correction)))
@@ -597,7 +598,7 @@ func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, 
 		}
 		return requireAnyAgentActionCall(retryRequest), true
 	}
-	return restrictAgentActionChatCompletionRequest(retryRequest, toolName)
+	return restrictAgentActionChatCompletionRequest(retryRequest, nativeMenu{tools: retryRequest.Tools, listedToolNames: listedToolNames}.toolThatCalls(toolName))
 }
 
 func requireAnyAgentActionCall(request model.ChatCompletionRequest) model.ChatCompletionRequest {
@@ -683,7 +684,8 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	parts := (PromptAssembler{}).buildNativeTurnParts(state.Request, state.Observations, state.systemInstruction(), state.ExecutionState)
-	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens)
+	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens, modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
+	toolsCalledThroughCall := toolsCalledThroughCallText(agentActionMenu(state).toolDefinitions)
 	messages := make([]model.ChatCompletionMessage, 0, 4+len(transcript))
 	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
 		messages = append(messages, chatMessageFromModelMessage(parts.sessionSystem))
@@ -696,7 +698,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	}
 	messages = append(messages, chatMessageFromModelMessage(parts.personMessage))
 	messages = append(messages, transcript...)
-	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, failureFacts, hasFailureDebt, len(transcript) > 0)...)
+	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, toolsCalledThroughCall, failureFacts, hasFailureDebt, len(transcript) > 0)...)
 	return messages
 }
 
@@ -734,11 +736,12 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessages(changingText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool) []model.ChatCompletionMessage {
-	if !hasTranscript && !hasFailureDebt {
-		return nil
+func trailingNativeRuntimeMessages(changingText string, toolsCalledThroughCall string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool) []model.ChatCompletionMessage {
+	sections := []string{}
+	if hasTranscript || hasFailureDebt {
+		sections = nonEmptyStrings([]string{strings.TrimSpace(changingText)})
 	}
-	sections := nonEmptyStrings([]string{strings.TrimSpace(changingText)})
+	sections = append(sections, nonEmptyStrings([]string{toolsCalledThroughCall})...)
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}
@@ -757,11 +760,11 @@ func toolResultImageMessages(observation turnObservation) []model.ChatCompletion
 }
 
 // A result the model reads as loose text says nothing about where it came from.
-func toolCallTranscript(observations []turnObservation, contextWindowTokens int) []model.ChatCompletionMessage {
+func toolCallTranscript(observations []turnObservation, contextWindowTokens int, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
 	transcript := []model.ChatCompletionMessage{}
 	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
 	for index, observation := range observations {
-		transcript = append(transcript, observationTranscript(observation)...)
+		transcript = append(transcript, observationTranscript(observation, toolSet)...)
 		if index >= firstShowingImages {
 			transcript = append(transcript, toolResultImageMessages(observation)...)
 		}
@@ -769,7 +772,7 @@ func toolCallTranscript(observations []turnObservation, contextWindowTokens int)
 	return transcript
 }
 
-func observationTranscript(observation turnObservation) []model.ChatCompletionMessage {
+func observationTranscript(observation turnObservation, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
 	toolName := strings.TrimSpace(observation.Tool)
 	result := toolResultForTranscript(observation)
 	if result == "" {
@@ -788,12 +791,9 @@ func observationTranscript(observation turnObservation) []model.ChatCompletionMe
 			Reasoning:      observation.ModelReasoning,
 			ReasoningField: observation.ModelReasoningField,
 			ToolCalls: []model.ChatCompletionToolCall{{
-				ID:   observation.ObservationID,
-				Type: "function",
-				Function: model.ChatCompletionToolCallFunction{
-					Name:      toolName,
-					Arguments: toolCallArguments(observation.ToolInput),
-				},
+				ID:       observation.ObservationID,
+				Type:     "function",
+				Function: replayedToolCall(toolName, observation.ToolInput, toolSet),
 			}},
 		},
 		{
@@ -810,6 +810,13 @@ func toolResultForTranscript(observation turnObservation) string {
 		return content
 	}
 	return strings.TrimSpace(observation.Summary)
+}
+
+func replayedToolCall(toolName string, toolInput json.RawMessage, toolSet *toolcontract.ToolSet) model.ChatCompletionToolCallFunction {
+	if isCalledThroughCall(toolSet, toolName) {
+		return model.ChatCompletionToolCallFunction{Name: model.CallToolName, Arguments: model.CallArguments(toolName, toolInput)}
+	}
+	return model.ChatCompletionToolCallFunction{Name: toolName, Arguments: toolCallArguments(toolInput)}
 }
 
 func toolCallArguments(toolInput json.RawMessage) string {
@@ -830,7 +837,7 @@ func satisfiedFinishDocument(reply string) turnActionDocument {
 	}
 }
 
-func parseNativeAgentActionResponse(response model.ChatCompletionResponse, tools []model.ChatCompletionTool) (agentAction, error) {
+func parseNativeAgentActionResponse(response model.ChatCompletionResponse, menu nativeMenu) (agentAction, error) {
 	if response.Message.Role != "assistant" {
 		return turnActionDocument{}, errors.New("native agent action chat message must be assistant")
 	}
@@ -843,21 +850,21 @@ func parseNativeAgentActionResponse(response model.ChatCompletionResponse, tools
 	if response.FinishReason != "tool_calls" || len(response.Message.ToolCalls) == 0 {
 		return turnActionDocument{}, silentModelActionError(response.FinishReason)
 	}
-	firstAction, errorValue := nativeAgentActionFromToolCall(response.Message.ToolCalls[0], tools)
+	firstAction, errorValue := nativeAgentActionFromToolCall(response.Message.ToolCalls[0], menu)
 	firstAction.AssistantText = firstNonEmptyString(firstAction.AssistantText, strings.TrimSpace(response.Message.Content))
 	firstAction.ModelReasoning = response.Message.Reasoning
 	firstAction.ModelReasoningField = response.Message.ReasoningField
 	if errorValue != nil || !isBatchableAction(firstAction) {
 		return firstAction, errorValue
 	}
-	firstAction.BatchedActions = batchedNativeAgentActions(response.Message.ToolCalls[1:], tools)
+	firstAction.BatchedActions = batchedNativeAgentActions(response.Message.ToolCalls[1:], menu)
 	return firstAction, nil
 }
 
-func batchedNativeAgentActions(toolCalls []model.ChatCompletionToolCall, tools []model.ChatCompletionTool) []turnActionDocument {
+func batchedNativeAgentActions(toolCalls []model.ChatCompletionToolCall, menu nativeMenu) []turnActionDocument {
 	var actions []turnActionDocument
 	for _, toolCall := range toolCalls {
-		action, errorValue := nativeAgentActionFromToolCall(toolCall, tools)
+		action, errorValue := nativeAgentActionFromToolCall(toolCall, menu)
 		if errorValue != nil || !isBatchableAction(action) {
 			return actions
 		}
@@ -914,11 +921,11 @@ func isUnreadableModelActionError(errorValue error) bool {
 	return errors.As(errorValue, &typedError)
 }
 
-func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, tools []model.ChatCompletionTool) (turnActionDocument, error) {
+func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, menu nativeMenu) (turnActionDocument, error) {
 	if strings.TrimSpace(toolCall.ID) == "" {
 		return turnActionDocument{}, unreadableModelActionError{reason: "native agent action chat tool call ID is empty"}
 	}
-	if toolCall.Type != "function" || !containsNativeAgentTool(tools, toolCall.Function.Name) {
+	if toolCall.Type != "function" || !menu.offers(toolCall.Function.Name) {
 		return turnActionDocument{}, unreadableModelActionError{reason: fmt.Sprintf("native agent action chat returned unknown tool %q", toolCall.Function.Name)}
 	}
 	input := json.RawMessage(toolCall.Function.Arguments)
@@ -934,6 +941,9 @@ func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, tools 
 	strippedInput, errorValue := json.Marshal(inputDocument)
 	if errorValue != nil {
 		return turnActionDocument{}, errorValue
+	}
+	if toolCall.Function.Name == model.CallToolName {
+		return calledToolAction(inputDocument, reasoning)
 	}
 	if !isControlActionName(toolCall.Function.Name) {
 		return turnActionDocument{Action: "continue", ToolName: toolCall.Function.Name, ToolInput: strippedInput, AssistantText: strings.TrimSpace(reasoning)}, nil

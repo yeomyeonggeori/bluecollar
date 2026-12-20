@@ -120,7 +120,7 @@ func TestTheToolMessageTheModelReadsNamesWhereTheWholeOutputWent(t *testing.T) {
 		nil, "bash", "bash\x00{}", toolcontract.ToolResult{Output: toolcontract.ToolOutput{Content: oversizedToolResult(services.runner)}},
 		true, "/workspace", time.Time{}, 12)
 
-	transcript := toolCallTranscript([]turnObservation{observation}, 0)
+	transcript := toolCallTranscript([]turnObservation{observation}, 0, nil)
 	toolMessage := transcript[len(transcript)-1]
 	if !strings.Contains(toolMessage.Content, store.locator) {
 		t.Fatalf("a model given tool results natively reads the tool message, not the ledger summary, so the locator has to be in it: %q", toolMessage.Content[len(toolMessage.Content)-300:])

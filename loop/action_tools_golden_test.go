@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/yeomyeonggeori/blueprotocol/model"
@@ -78,7 +79,7 @@ func goldenToolDefinitions(t *testing.T) []toolcontract.ToolDefinition {
 	if errorValue := json.Unmarshal(document, &catalog); errorValue != nil {
 		t.Fatal(errorValue)
 	}
-	toolDefinitions := []toolcontract.ToolDefinition{goldenFileDeliverDefinition()}
+	toolDefinitions := []toolcontract.ToolDefinition{}
 	for _, tool := range catalog.Tools {
 		toolDefinitions = append(toolDefinitions, toolcontract.ToolDefinition{Name: tool.ModelName, Description: tool.Description, InputSchema: tool.InputSchema})
 	}
@@ -87,14 +88,19 @@ func goldenToolDefinitions(t *testing.T) []toolcontract.ToolDefinition {
 
 func goldenActionTools(t *testing.T, toolDefinitions []toolcontract.ToolDefinition, testCase actionToolsCase) []model.ChatCompletionTool {
 	t.Helper()
-	tools, errorValue := agentActionTools(actionMenu{
+	menu := actionMenu{
 		canReply:              testCase.allowReply,
 		canFail:               testCase.allowFail,
 		canAttachFiles:        testCase.allowAttachments,
 		hasFailureDebt:        testCase.hasFailureDebt,
 		fileDeliverDefinition: goldenFileDeliverDefinition(),
-		toolDefinitions:       toolDefinitions,
-	})
+	}
+	if toolDefinitions != nil {
+		menu.kernelToolDefinitions = []toolcontract.ToolDefinition{goldenFileDeliverDefinition()}
+		menu.toolDefinitions = toolDefinitions
+		menu.canCallTools = true
+	}
+	tools, errorValue := agentActionTools(menu)
 	if errorValue != nil {
 		t.Fatalf("%s: %v", testCase.name(), errorValue)
 	}
@@ -104,12 +110,13 @@ func goldenActionTools(t *testing.T, toolDefinitions []toolcontract.ToolDefiniti
 type actionToolsGolden struct {
 	ToolTools    []json.RawMessage            `json:"toolTools"`
 	ControlTools map[string][]json.RawMessage `json:"controlTools"`
+	ListedTools  []string                     `json:"listedTools"`
 }
 
 func renderActionToolsGolden(t *testing.T) []byte {
 	t.Helper()
 	toolDefinitions := goldenToolDefinitions(t)
-	golden := actionToolsGolden{ControlTools: map[string][]json.RawMessage{}}
+	golden := actionToolsGolden{ControlTools: map[string][]json.RawMessage{}, ListedTools: strings.Split(toolsCalledThroughCallText(toolDefinitions), "\n")}
 	cases := append(everyActionToolsCase(), actionToolsCase{})
 	for index, testCase := range cases {
 		caseToolDefinitions := toolDefinitions

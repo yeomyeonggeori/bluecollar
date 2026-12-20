@@ -229,10 +229,10 @@ func TestRunTurnExecutesBatchedReadAfterPlanChangesTheShortlist(t *testing.T) {
 	if len(languageModel.actionRequests) != 2 {
 		t.Fatalf("expected one batched model response and one follow-up request, got %d calls", len(languageModel.actionRequests))
 	}
-	if !chatRequestIncludesTool(languageModel.actionRequests[0], "deal_list") {
+	if !requestOffersTool(languageModel.actionRequests[0], "deal_list") {
 		t.Fatal("expected original model request to expose the queued read")
 	}
-	if chatRequestIncludesTool(languageModel.actionRequests[1], "deal_list") || !chatRequestIncludesTool(languageModel.actionRequests[1], "deal_update") {
+	if requestOffersTool(languageModel.actionRequests[1], "deal_list") || !requestOffersTool(languageModel.actionRequests[1], "deal_update") {
 		t.Fatalf("expected follow-up model request to use the newly selected shortlist, tools=%+v", chatRequestToolNames(languageModel.actionRequests[1]))
 	}
 }
@@ -264,10 +264,6 @@ func (languageModel *batchedPlanExposureLanguageModel) GenerateChatCompletion(_ 
 		}}}, nil
 	}
 	return nativeAgentActionChatResponse("reply", `{"final":true,"message":"done","goalStatus":"satisfied","goalSatisfied":true,"hasRemainingWork":false}`), nil
-}
-
-func chatRequestIncludesTool(request model.ChatCompletionRequest, toolName string) bool {
-	return stringSliceContains(chatRequestToolNames(request), toolName)
 }
 
 func chatRequestToolNames(request model.ChatCompletionRequest) []string {

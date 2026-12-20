@@ -807,7 +807,7 @@ func immediateReplyRouting(expectedToolCount agentcontract.ExpectedToolCount, in
 	}}
 }
 
-func TestAPureReplyReadsNoSkillAndHoldsOnlyEquip(t *testing.T) {
+func TestAPureReplyReadsNoSkillAndHoldsTheKernelToolsEveryTurnHolds(t *testing.T) {
 	services, skillRetriever, toolSet := weatherSkillKernel(t)
 
 	result, errorValue := services.kernel.RunAgentRequest(context.Background(), immediateReplyRouting(agentcontract.ExpectedToolCountNone), AgentRequest{
@@ -822,8 +822,9 @@ func TestAPureReplyReadsNoSkillAndHoldsOnlyEquip(t *testing.T) {
 	if skillRetriever.searchCount != 0 {
 		t.Fatalf("a pure reply searched skills %d times", skillRetriever.searchCount)
 	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.step_working_set", `"exposedToolIDs":["equip"]`) {
-		t.Fatalf("expected the reply step to hold only equip, got %+v", services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID))
+	events := services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID)
+	if !taskEventsContain(events, "agent.step_working_set", `"selectionSource":"fixed_kernel"`) || taskEventsContain(events, "agent.step_working_set", "weather_get") {
+		t.Fatalf("expected the reply step to hold the kernel tools and no skill's tool, got %+v", events)
 	}
 }
 

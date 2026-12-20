@@ -25,7 +25,28 @@ func TestTheSkillsATurnSelectsJoinTheTurnAndLeaveTheSessionAlone(t *testing.T) {
 	}
 }
 
+func TestEveryTurnOfASessionOffersTheSameToolsWhateverItsWorkNeeds(t *testing.T) {
+	now := time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC)
+	plainTurn := weatherSkillActionRequest(t, sessionTurnRequest("고마워", now), immediateReplyRouting(agentcontract.ExpectedToolCountNone))
+	skilledTurn := weatherSkillActionRequest(t, sessionTurnRequest("내일 서울 날씨 어때?", now), immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"))
+
+	if plainTurn.StructuredOutputSchema.Document != skilledTurn.StructuredOutputSchema.Document {
+		t.Fatalf("the tools sit ahead of every message, so a turn that offers different ones is served nothing from cache; plain:\n%s\n\nskilled:\n%s", plainTurn.StructuredOutputSchema.Document, skilledTurn.StructuredOutputSchema.Document)
+	}
+	if !strings.Contains(joinedMessageContent(skilledTurn.Messages), "\n- weather_get: ") {
+		t.Fatalf("the tool a turn needs is offered through call, got:\n%s", joinedMessageContent(skilledTurn.Messages))
+	}
+	if strings.Contains(joinedMessageContent(plainTurn.Messages), "weather_get") {
+		t.Fatalf("a turn that needs no domain tool is offered none, got:\n%s", joinedMessageContent(plainTurn.Messages))
+	}
+}
+
 func weatherSkillTurnMessages(t *testing.T, request AgentTurnRequest, routing turnclassification.Routing) []model.Message {
+	t.Helper()
+	return weatherSkillActionRequest(t, request, routing).Messages
+}
+
+func weatherSkillActionRequest(t *testing.T, request AgentTurnRequest, routing turnclassification.Routing) model.StructuredResponseRequest {
 	t.Helper()
 	services, _, toolSet := weatherSkillKernel(t)
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{finishMessageDocument("네.")}}
@@ -37,11 +58,11 @@ func weatherSkillTurnMessages(t *testing.T, request AgentTurnRequest, routing tu
 	}
 	for _, structuredRequest := range replyLanguageModel.requests {
 		if structuredRequest.StructuredOutputSchema.Name == agentActionSchemaName {
-			return structuredRequest.Messages
+			return structuredRequest
 		}
 	}
 	t.Fatal("the turn made no action call")
-	return nil
+	return model.StructuredResponseRequest{}
 }
 
 func turnContextOf(messages []model.Message) string {

@@ -28,7 +28,7 @@ func toolSetForAgentTurnWithExposure(toolSet *toolcontract.ToolSet, instructionB
 	pinnedGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "pinned tools", ToolIDs: request.PinnedToolNames})
 	groups := []toolExposureGroup{recoveryGroup, fileDeliveryGroup, pinnedGroup, selectedSkillGroup}
 	extensionToolIDs, droppedGroups := selectToolGroups(extensionToolGroups(toolSet, groups), toolexposure.MaxExtensionCallableToolCount)
-	kernelToolIDs := filterGroupTools(toolSet, toolExposureGroup{ToolIDs: kernelToolNamesFor(toolSet, request, groups)}).ToolIDs
+	kernelToolIDs := filterGroupTools(toolSet, toolExposureGroup{ToolIDs: toolSet.BuiltInToolNames()}).ToolIDs
 	exposedToolIDs := appendUniqueStrings(kernelToolIDs, extensionToolIDs...)
 	selectionEvent.SelectionSource = firstNonEmptyString(selectionEvent.SelectionSource, toolSelectionSource(selectedSkillGroup))
 	selectionEvent.SelectionReason = firstNonEmptyString(selectionEvent.SelectionReason, toolSelectionReason(selectedSkillGroup))
@@ -142,25 +142,6 @@ func extensionToolGroups(toolSet *toolcontract.ToolSet, groups []toolExposureGro
 		extensionGroups = append(extensionGroups, toolExposureGroup{Name: group.Name, ToolIDs: toolIDs})
 	}
 	return extensionGroups
-}
-
-func kernelToolNamesFor(toolSet *toolcontract.ToolSet, request AgentRequest, groups []toolExposureGroup) []string {
-	if requestNeedsToolAccess(request, groups) {
-		return toolSet.BuiltInToolNames()
-	}
-	return []string{toolcontract.EquipToolName}
-}
-
-func requestNeedsToolAccess(request AgentRequest, groups []toolExposureGroup) bool {
-	if request.TaskShape != TaskShapeImmediateReply {
-		return true
-	}
-	for _, group := range groups {
-		if len(group.ToolIDs) > 0 {
-			return true
-		}
-	}
-	return false
 }
 
 func exposedToolIDsForFiltering(exposedToolIDs []string) []string {
