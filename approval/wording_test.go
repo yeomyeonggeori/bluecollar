@@ -213,6 +213,18 @@ func TestAHandoffIsWordedAsAHandOverAndShowsNoCallDetails(t *testing.T) {
 	}
 }
 
+func TestAHandoffTellsTheWordingModelWhereTheBrowserIsOpen(t *testing.T) {
+	languageModel := &wordingLanguageModel{question: "앞에 열린 크롬 창에서 거래처 포털에 로그인하신 뒤 창 위의 완료를 눌러 주세요."}
+	facts := handoffFacts()
+	facts.Target.Facts = json.RawMessage(`{"openAt":"a Chrome window in front of the requester on their own computer"}`)
+
+	NewWorder(languageModel).WordQuestion(context.Background(), facts)
+
+	if !strings.Contains(languageModel.promptSeen(), `"targetFacts":{"openAt":"a Chrome window in front of the requester on their own computer"}`) {
+		t.Fatalf("the wording model must learn the browser is already open in front of the requester, got %s", languageModel.promptSeen())
+	}
+}
+
 func TestTheWordingModelWritesInTheRequestersLanguage(t *testing.T) {
 	for _, testCase := range []struct {
 		name             string
