@@ -214,6 +214,8 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 	turnContext = agentcontract.WithLLMCallObserver(turnContext, observeRecord)
 	taskContext, taskCancel := context.WithCancel(turnContext)
 	defer taskCancel()
+	thread := agentTurnRunner.readerOfThread(taskRun.TaskRunID)
+	request = thread.withMessagesAlreadyRead(request)
 	agentTurnRunner.beginExpectedChanges(taskContext, taskRun.TaskRunID, request)
 	defer agentTurnRunner.forgetExpectedChanges(taskRun.TaskRunID)
 	unregisterTaskCancel := agentTurnRunner.taskRunService.RegisterTaskRunCancel(taskRun.TaskRunID, taskCancel)
@@ -243,7 +245,6 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 	limitPressureWarnings := map[string]bool{}
 	warningsRetiredByGrant := false
 	progressTracker := newActionProgressTracker(state.Observations)
-	appliedSteerEventIDs := appliedSteerEventIDsFromTaskEvents(agentTurnRunner.taskRunService.ListTaskEvent(taskRun.TaskRunID))
 	noProgressStopEvaluation := func() (actionProgressEvaluation, bool) {
 		progressEvaluation := progressTracker.evaluate(state.Observations)
 		if progressEvaluation.HasProgress {
@@ -309,7 +310,11 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			}
 			return result, errorValue
 		}
-		state.Observations = agentTurnRunner.applyPendingSteeringEvents(taskRun.TaskRunID, state.Observations, appliedSteerEventIDs)
+		var hasReadMore bool
+		if request, hasReadMore = thread.readInto(&state, request); hasReadMore {
+			dropPendingBatchedActions(&state, batchStoppedByNewMessage, agentTurnRunner.toolResultLimit())
+			agentTurnRunner.beginExpectedChanges(taskContext, taskRun.TaskRunID, request)
+		}
 		state.IterationCount = iteration - 1
 		if state.didExtendBudgetOneLevel() && !warningsRetiredByGrant {
 			warningsRetiredByGrant = true
@@ -346,7 +351,15 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		iterationSpentModelCall = !isBatched
 		var actionError error
 		if !isBatched {
-			actionDocument, actionError = agentTurnRunner.nextAction(workContext, taskRun.TaskRunID, iterationRequest, state)
+			thinkingContext, stopThinking := thread.interruptedByAMessage(workContext)
+			actionDocument, actionError = agentTurnRunner.nextAction(thinkingContext, taskRun.TaskRunID, iterationRequest, state)
+			wasInterrupted := errors.Is(context.Cause(thinkingContext), errThePersonWrote)
+			stopThinking()
+			if wasInterrupted {
+				iterationSpentModelCall = false
+				iteration--
+				continue
+			}
 		}
 		if actionError != nil && isUnreadableModelActionError(actionError) {
 			state.Observations = append(state.Observations, unreadableActionObservation(state.Observations, actionError))
@@ -421,6 +434,10 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 			}
 			completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(workContext, taskRun.TaskRunID, request, state.Observations, state.DeliveredAttachmentPaths, actionDocument)
 			agentTurnRunner.appendValidityReview(taskRun.TaskRunID, "finish", completionGateResult.ValidityState)
+			if len(thread.unread()) > 0 {
+				state.Observations = append(state.Observations, unsentReplyObservation(state.Observations, finishActionMessage(actionDocument)))
+				continue
+			}
 			if !completionGateResult.IsSatisfied {
 				if candidateReply := finishActionMessage(actionDocument); canDeliverBestEffortOnUnmetChanges(workContext, completionGateResult, candidateReply) {
 					agentTurnRunner.appendEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentCompletionStateBestEffort, marshalEventBody(map[string]string{"reason": completionGateResult.Message}))
@@ -551,40 +568,6 @@ func updateCompletionIntent(state *agentTaskState, actionDocument turnActionDocu
 		return
 	}
 	state.CompletionIntentToolName = observation.Tool
-}
-
-func (agentTurnRunner *AgentTurnRunner) applyPendingSteeringEvents(taskRunID string, observations []turnObservation, appliedEventIDs map[string]bool) []turnObservation {
-	for _, taskEvent := range agentTurnRunner.taskRunService.ListTaskEvent(taskRunID) {
-		if taskEvent.Name != agentcontract.TaskEventAgentSteerReceived || appliedEventIDs[taskEvent.TaskEventID] {
-			continue
-		}
-		var document struct {
-			MessageID   string `json:"messageID"`
-			Instruction string `json:"instruction"`
-			Reason      string `json:"reason"`
-		}
-		if json.Unmarshal([]byte(taskEvent.Body), &document) != nil {
-			continue
-		}
-		instruction := strings.TrimSpace(document.Instruction)
-		if instruction == "" {
-			continue
-		}
-		observation := newContentObservation(nextObservationIDForObservations(observations), "steer", "", "This is the latest user correction for the current task; update the plan before continuing.\n"+marshalEventBody(map[string]string{
-			"instruction": instruction,
-			"reason":      strings.TrimSpace(document.Reason),
-			"messageID":   strings.TrimSpace(document.MessageID),
-		}))
-		observation.Summary = "User steering instruction: " + instruction
-		observations = append(observations, observation)
-		appliedEventIDs[taskEvent.TaskEventID] = true
-		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventTaskSteerApplied, marshalEventBody(map[string]string{
-			"sourceEventID": taskEvent.TaskEventID,
-			"observationID": observation.ObservationID,
-			"messageID":     strings.TrimSpace(document.MessageID),
-		}))
-	}
-	return observations
 }
 
 func appliedSteerEventIDsFromTaskEvents(taskEvents []agentcontract.TaskEvent) map[string]bool {
