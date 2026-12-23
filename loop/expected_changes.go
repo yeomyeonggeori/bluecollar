@@ -153,7 +153,7 @@ var expectedChangesInstruction = strings.Join([]string{
 	"List only changes the person asks the agent to make. Work the person reports having done, or says they will do, is not a change to list; when the request asks to record that work, the change is the record, such as adding it as a completed task.",
 	"The words of the reply to the person who asked are never a change, even when the request asks for them after one (\"and tell me\", \"reply with\", \"let me know where it is\"): what the reply must say is judged on the reply itself. A file is a change wherever it goes: a file the person asks to receive is one entry, the file delivered to them, and a message or file sent to anyone else, or posted where others read it, is a change too.",
 	"Write one entry per thing the request changes, never one per step of doing it, as one short sentence in the language of the request: what it makes, changes, removes or sends, and what is true of it once done.",
-	"A latest message may answer a question about the request, correct it or narrow it; what it says wins. The conversation before the request only helps you understand what the request refers to; what it asked for earlier is already handled and is not part of this request.",
+	"A latest message may answer a question about the request, correct it, narrow it, call it off or ask for something else instead; what it says wins, the last one over those before it, and a change it calls off is not listed. The conversation before the request only helps you understand what the request refers to; what it asked for earlier is already handled and is not part of this request.",
 	"Write only what the request and the latest message state. Do not add changes they do not ask for, and do not add values, names or details they do not give.",
 }, "\n")
 
@@ -179,7 +179,8 @@ func expectedChangesRequestText(request AgentTurnRequest) string {
 	latestSentAt := sentAtLabel(request.TurnStartedAt, request.Company.TimeZone)
 	text := "Request" + latestSentAt + ":\n" + wordings[0]
 	if len(wordings) > 1 {
-		text = "Request:\n" + wordings[0] + "\n\nLatest message about it" + latestSentAt + ":\n" + wordings[1]
+		latestMessageHeading := "\n\nLatest message about it" + latestSentAt + ":\n"
+		text = "Request:\n" + wordings[0] + latestMessageHeading + strings.Join(wordings[1:], latestMessageHeading)
 	}
 	if conversation := conversationBeforeRequest(request); len(conversation) > 0 {
 		text = "Conversation before the request:\n" + strings.Join(conversation, "\n") + "\n\n" + text
@@ -188,7 +189,7 @@ func expectedChangesRequestText(request AgentTurnRequest) string {
 }
 
 func requestWordings(request AgentTurnRequest) []string {
-	return appendUniqueStrings(nil, nonEmptyStrings([]string{request.ActiveGoal.OriginalInstruction, request.Prompt})...)
+	return appendUniqueStrings(nil, nonEmptyStrings(append([]string{request.ActiveGoal.OriginalInstruction, request.Prompt}, request.MessagesSince...))...)
 }
 
 func conversationBeforeRequest(request AgentTurnRequest) []string {
