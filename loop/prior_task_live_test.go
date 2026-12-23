@@ -41,7 +41,6 @@ func TestLivePriorTaskReinterpretation(t *testing.T) {
 			RequesterPersonID: "person-1",
 		}, ConversationID: "conversation-1", Prompt: "다시 해봐. 제목은 앞서 정정한 그대로 해 줘.",
 		AgentIdentity: AgentIdentity{Name: "샘플봇", Handle: "samplebot"}, ToolSet: tools, PinnedToolNames: tools.ListToolNames(),
-		OutcomeContract: OutcomeContract{RequiredEvidenceTools: []string{"record_create"}},
 		PriorTask: PriorTaskContext{
 			TaskRunID: "previous", Status: "failed", Prompt: "샘플봇, '하드웨어 기획서' 예정 업무 추가. 정정: 제목을 '샘플봇 제품소개서'로 바꿔서 등록해 줘.",
 			Result:           "샘플봇을 참여자로 찾을 수 없어 등록하지 못했습니다. 날짜도 필요합니다.",
