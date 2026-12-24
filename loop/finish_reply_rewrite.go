@@ -19,6 +19,7 @@ type finishReplyRewrite struct {
 	deliveryNotes []string
 	carried       []toolcontract.FileAttachment
 	sideEffects   []sideEffect
+	lookups       []changeLookup
 }
 
 func (rewrite finishReplyRewrite) isNeeded() bool {
@@ -37,7 +38,9 @@ func (agentTurnRunner *AgentTurnRunner) replyForFinish(ctx context.Context, task
 	rewrite := finishReplyRewrite{deliveryNotes: latestDeliveryNotes(state.Observations, carried), carried: carried}
 	if completionGateResult.leavesChangesUnmet() {
 		rewrite.unmet, rewrite.awaiting = splitAwaitingRequester(*completionGateResult.ChangeCheck)
-		rewrite.sideEffects = sideEffects(request.ToolSet, state.Observations, companyLocation(request.Company.TimeZone))
+		location := companyLocation(request.Company.TimeZone)
+		rewrite.sideEffects = sideEffects(request.ToolSet, state.Observations, location)
+		rewrite.lookups = changeLookups(request.ToolSet, state.Observations, location)
 	}
 	if !rewrite.isNeeded() {
 		return reply, rewrite.carried
@@ -116,7 +119,7 @@ func latestDeliveryOf(observations []turnObservation, devicePath string) (turnOb
 func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewrite finishReplyRewrite) string {
 	sections := []string{"You are " + request.AgentIdentity.DisplayName() + ", and the request is addressed to you: a mention of you names who is asked, never a person the work is for. Rewrite the final user-facing reply below."}
 	if len(rewrite.unmet) > 0 {
-		sections = append(sections, "It was written as though every asked change were done, but the work does not yet carry out these asked changes, and nothing has changed since that was first found:\n"+bulletList(rewrite.unmet)+"\nSay plainly what the work still lacks for each of them, without claiming it is done.")
+		sections = append(sections, "It was written as though every asked change were done, but a check did not find these carried out, and nothing has changed since:\n"+bulletList(rewrite.unmet)+"\nThe check can be wrong, so settle each one by the calls and lookups below, never by what the reply says. Where they show the change done, or already so, keep what the reply says of it. Where they show it done differently, show it failed, or do not show it, say plainly what was not done or what differs, without claiming it is done.")
 	}
 	if len(rewrite.awaiting) > 0 {
 		sections = append(sections, "These asked changes need information the person has not given and nothing the work read supports, so the work left that information out instead of making it up:\n"+bulletList(rewrite.awaiting)+"\nFor each, name the information that is missing and offer to complete the work once the person gives it, without claiming it is done.")
@@ -125,7 +128,7 @@ func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewri
 		sections = append(sections, "The latest delivery of each file it carries reports what that file now holds, which the reply must tell the person:\n"+bulletList(rewrite.deliveryNotes)+"\nSay each of these, and describe the files only as these reports and the reply agree. A value the delivery left blank is gone from the file: never quote it, describe it as present or offer it back; offer to fill it in once the person gives it.")
 	}
 	if len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 {
-		sections = append(sections, sideEffectsFact(rewrite.sideEffects))
+		sections = append(sections, sideEffectsFact(rewrite.sideEffects), lookupsFact(rewrite.lookups))
 	}
 	return strings.Join(append(sections,
 		responseLanguageInstruction(request.ResponseLanguage),
@@ -143,6 +146,13 @@ func sideEffectsFact(calls []sideEffect) string {
 		return "Calls this work made that change things: none."
 	}
 	return "Calls this work made that change things, in order. A call that succeeded did what it shows, so never say a change it recorded was not made, not saved or not found, and describe it only as shown; a call that did not succeed changed nothing:\n" + marshalEventBody(calls)
+}
+
+func lookupsFact(lookups []changeLookup) string {
+	if len(lookups) == 0 {
+		return "Lookups this work made: none."
+	}
+	return "What this work last looked up, in order, as it stood when read:\n" + marshalEventBody(lookups)
 }
 
 func bulletList(items []string) string {
