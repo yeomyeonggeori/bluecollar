@@ -202,7 +202,7 @@ func TestAHandoffIsWordedAsAHandOverAndShowsNoCallDetails(t *testing.T) {
 	wording := NewWorder(languageModel).WordQuestion(context.Background(), handoffFacts())
 
 	prompt := languageModel.promptSeen()
-	if !strings.Contains(prompt, "hands the requester the agent's browser") || strings.Contains(prompt, "Write exactly one user-facing approval question") {
+	if !strings.Contains(prompt, "hands the requester one step to do themselves") || strings.Contains(prompt, "Write exactly one user-facing approval question") {
 		t.Fatalf("a handoff is not an approval question, got %s", prompt)
 	}
 	if !strings.Contains(prompt, `"step":"sign in to the vendor portal"`) || !strings.Contains(prompt, `"resolvedTarget":"https://portal.example.com"`) {

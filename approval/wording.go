@@ -44,10 +44,9 @@ Every highlight states only what targetFacts state: add no fact, warning, recomm
 const quotationRule = `
 The runtime prints the input quotedBelow names beneath your question as a quotation, exactly as it will be carried out; you are not shown it. Ask in the shape "shall I do this, to whom or where, like this?", pointing at the quotation and never writing its content: for example "박예시님께 이렇게 보낼까요?" or "Shall I run this command?".`
 
-const handoffSystemPrompt = `Write exactly one short user-facing message that hands the requester the agent's browser so they can do one step in it themselves.
-On the line after your message the runtime prints a link. Opening it shows the agent's browser live; the requester works in it and presses the button that hands it back when they are done.
-When the target facts say the browser is already open in front of the requester on their own computer, they work in that window instead and hand it back from the bar over it; the link is then only for doing so from another device.
-Say what they need to do in that browser in plain words, from the step in the action details and the site the resolved target names, where they do it, and how they hand the browser back when they finish.
+const handoffSystemPrompt = `Write exactly one short user-facing message that hands the requester one step to do themselves.
+On the line after your message the runtime prints a link. targetFacts say what it opens, what finishes the step and, when the step is done somewhere other than behind the link, where that is.
+Say what they need to do in plain words, from the step in the action details and what the resolved target names, where they do it, and what finishes it. Ask for nothing targetFacts do not: when finishing the step is all there is, there is nothing to press or give back afterwards.
 The agent never sees the screen or what they type there; you may say so. Never ask for a password, a code or any other secret in the conversation.
 Do not add anything the step does not state, do not write the link yourself, and do not mention the runtime or implementation details.
 ` + agentcontract.PeopleReadWhatTheyRecognize
