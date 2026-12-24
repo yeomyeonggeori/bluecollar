@@ -333,6 +333,22 @@ func TestAFinishCarryingAFileNothingCouldChangeSinceItsDeliveryDoesNotCheckItAga
 	}
 }
 
+func TestAReplyTheCheckRefusedIsSettledByWhatTheWorkLookedUp(t *testing.T) {
+	recorder := &unmetReplyRecorder{}
+	services := newTurnRunnerTestServices(recorder, TurnOptions{MaxIterationCount: 8})
+	check := changeCheck{Unmet: []string{extendTrip}}
+
+	services.runner.replyForFinish(context.Background(), "task-run-1", tripRequest(), &agentTaskState{Observations: []turnObservation{tripListingObservation()}}, completionGateResult{IsSatisfied: true, ChangeCheck: &check}, alreadySoReply)
+
+	if len(recorder.prompts) != 1 {
+		t.Fatalf("expected one rewrite, got %d", len(recorder.prompts))
+	}
+	prompt := recorder.prompts[0]
+	if !strings.Contains(prompt, `"endsAt":"2026-10-17"`) || !strings.Contains(prompt, "The check can be wrong") {
+		t.Fatalf("the rewrite was told the trip was not extended without the lookup that shows it already ends on the 17th: %q", prompt)
+	}
+}
+
 func TestTheUnmetChangesReplyIsToldWhatTheRecordHolds(t *testing.T) {
 	recorder := &unmetReplyRecorder{}
 	services := newTurnRunnerTestServices(recorder, TurnOptions{MaxIterationCount: 8})
