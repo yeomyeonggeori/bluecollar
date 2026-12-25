@@ -25,6 +25,7 @@ const (
 
 	changeGapWorkLeft             = "work_left"
 	changeGapRequesterInformation = "requester_information"
+	changeGapFileDelivery         = "file_delivery"
 )
 
 type changeCheck struct {
@@ -32,6 +33,7 @@ type changeCheck struct {
 	CarriedOut       map[string]float64 `json:"carriedOut,omitempty"`
 	Unmet            []string           `json:"unmet,omitempty"`
 	AwaitsRequester  []string           `json:"awaitsRequester,omitempty"`
+	AwaitsDelivery   []string           `json:"awaitsDelivery,omitempty"`
 	RequesterOnly    map[string]float64 `json:"requesterOnly,omitempty"`
 	GapCheckError    string             `json:"gapCheckError,omitempty"`
 	StateDigest      string             `json:"stateDigest,omitempty"`
@@ -118,7 +120,7 @@ func checkExpectedChanges(ctx context.Context, decisionModel model.DecisionModel
 }
 
 func withWhatUnmetChangesLack(ctx context.Context, decisionModel model.DecisionModel, state map[string]any, expected []string, unmetIndexes []int, check changeCheck) changeCheck {
-	response, errorValue := decisionModel.Decide(ctx, model.DecisionRequest{State: state, Questions: changeGapQuestions(unmetIndexes)})
+	response, errorValue := decisionModel.Decide(ctx, model.DecisionRequest{State: state, Questions: changeGapQuestions(unmetIndexes, check.NoFileDelivered)})
 	if errorValue != nil {
 		check.GapCheckError = errorValue.Error()
 		return check
@@ -127,8 +129,11 @@ func withWhatUnmetChangesLack(ctx context.Context, decisionModel model.DecisionM
 	for _, index := range unmetIndexes {
 		answer := response.Answers[changeGapQuestionKey(index)]
 		check.RequesterOnly[changeGapQuestionKey(index)] = answer.ChoiceProbability(changeGapRequesterInformation)
-		if answer.Choice == changeGapRequesterInformation {
+		switch answer.Choice {
+		case changeGapRequesterInformation:
 			check.AwaitsRequester = append(check.AwaitsRequester, expected[index])
+		case changeGapFileDelivery:
+			check.AwaitsDelivery = append(check.AwaitsDelivery, expected[index])
 		}
 	}
 	return check
@@ -206,21 +211,26 @@ func changeCheckQuestions(changeCount int, isAnyFileHeld bool, isNoFileDelivered
 
 const addressedAgentInstruction = "agent is who was asked to do the work. request and conversationBefore may address it by its name or handle, as in a mention; that names who is asked, never whom the work is for, who takes part in it, or what it is called."
 
-func changeGapQuestions(unmetIndexes []int) map[string]model.DecisionQuestion {
+func changeGapQuestions(unmetIndexes []int, isNoFileDelivered bool) map[string]model.DecisionQuestion {
+	deliveryInstructions, options := []string{}, map[string]string{
+		changeGapWorkLeft:             "the work can still carry it out from what the user gave and what it can read",
+		changeGapRequesterInformation: "it needs a value or fact nobody gave that the records show was looked for or withdrawn for lack of support, which only the requester can supply",
+	}
+	if isNoFileDelivered {
+		deliveryInstructions = []string{"It is file delivery when the calls show the file was made or changed as the change asks and all that is missing is that no file was delivered to the user."}
+		options[changeGapFileDelivery] = "the file holds what the change asks and only has to be delivered"
+	}
 	questions := map[string]model.DecisionQuestion{}
 	for _, index := range unmetIndexes {
 		questions[changeGapQuestionKey(index)] = model.ChoiceQuestion{
-			Instructions: strings.Join([]string{
+			Instructions: strings.Join(append([]string{
 				fmt.Sprintf("expectedChanges[%d] was found not carried out. What does carrying it out still need? Read the change against request and conversationBefore, which are what the user actually said.", index),
 				addressedAgentInstruction,
 				"A blank a delivered file's holds mark as withdrawn is a value its writer took out because nothing the user gave or the work read supported it; the work cannot put it back without making it up.",
 				"It needs requester information when what is missing is a value or fact that request and conversationBefore never give, and that the records show the work could not support: its blanks are marked withdrawn, or a lookup or a failed call came back without it. Asking for a value is not giving it.",
 				"It is work left when the user gave the missing value or fact and the work left it out or got it wrong, when a part asked was never made, when a change went to a different record, or when the work never looked for something it could read. Do not count a value as given unless request or conversationBefore states it.",
-			}, "\n"),
-			OptionDescriptions: map[string]string{
-				changeGapWorkLeft:             "the work can still carry it out from what the user gave and what it can read",
-				changeGapRequesterInformation: "it needs a value or fact nobody gave that the records show was looked for or withdrawn for lack of support, which only the requester can supply",
-			},
+			}, deliveryInstructions...), "\n"),
+			OptionDescriptions: options,
 		}.Question()
 	}
 	return questions
