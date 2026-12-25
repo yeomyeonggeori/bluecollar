@@ -108,10 +108,13 @@ func unmetChangesMessage(check changeCheck) string {
 		if slices.Contains(check.AwaitsRequester, change) {
 			reason = "it needs information only the requester can give, which the final reply will ask them for"
 		}
+		if slices.Contains(check.AwaitsDelivery, change) {
+			reason = "the file it is in is still only in your workspace, where the requester cannot see it"
+		}
 		lines = append(lines, "\""+change+"\": "+reason)
 	}
 	if check.NoFileDelivered {
-		lines = append(lines, "No file has been delivered: a file the request asks for reaches the requester only through "+toolcontract.FileDeliverToolName+".")
+		lines = append(lines, "No file has been delivered. When a file the request asks for is finished, send the final reply again and name its path in its attachments; a reply that only says the file is done or attached delivers nothing.")
 	}
 	return "Requested changes not done yet:\n" + strings.Join(lines, "\n")
 }

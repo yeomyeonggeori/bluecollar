@@ -16,18 +16,23 @@ import (
 type finishReplyRewrite struct {
 	unmet         []string
 	awaiting      []string
+	undelivered   []string
 	deliveryNotes []string
 	carried       []toolcontract.FileAttachment
 	sideEffects   []sideEffect
 	lookups       []changeLookup
 }
 
+func (rewrite finishReplyRewrite) leavesChangesUnmet() bool {
+	return len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 || len(rewrite.undelivered) > 0
+}
+
 func (rewrite finishReplyRewrite) isNeeded() bool {
-	return len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 || len(rewrite.deliveryNotes) > 0
+	return rewrite.leavesChangesUnmet() || len(rewrite.deliveryNotes) > 0
 }
 
 func (rewrite finishReplyRewrite) schemaName() string {
-	if len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 {
+	if rewrite.leavesChangesUnmet() {
 		return unmetChangesReplySchemaName
 	}
 	return deliveryNotesReplySchemaName
@@ -37,7 +42,8 @@ func (agentTurnRunner *AgentTurnRunner) replyForFinish(ctx context.Context, task
 	carried := completionGateResult.Attachments
 	rewrite := finishReplyRewrite{deliveryNotes: latestDeliveryNotes(state.Observations, carried), carried: carried}
 	if completionGateResult.leavesChangesUnmet() {
-		rewrite.unmet, rewrite.awaiting = splitAwaitingRequester(*completionGateResult.ChangeCheck)
+		check := *completionGateResult.ChangeCheck
+		rewrite.unmet, rewrite.awaiting, rewrite.undelivered = changesOnlyWorkCanFinish(check), check.AwaitsRequester, check.AwaitsDelivery
 		location := companyLocation(request.Company.TimeZone)
 		rewrite.sideEffects = sideEffects(request.ToolSet, state.Observations, location)
 		rewrite.lookups = changeLookups(request.ToolSet, state.Observations, location)
@@ -80,20 +86,20 @@ func (agentTurnRunner *AgentTurnRunner) replyNotRewritten(taskRunID string, repl
 
 func rawRewrittenReply(reply string, rewrite finishReplyRewrite) string {
 	sections := []string{reply}
-	if len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 {
-		sections = append(sections, unmetChangesMessage(changeCheck{Unmet: append(append([]string(nil), rewrite.unmet...), rewrite.awaiting...), AwaitsRequester: rewrite.awaiting}))
+	if rewrite.leavesChangesUnmet() {
+		sections = append(sections, unmetChangesMessage(changeCheck{Unmet: slices.Concat(rewrite.unmet, rewrite.awaiting, rewrite.undelivered), AwaitsRequester: rewrite.awaiting}))
 	}
 	return strings.Join(append(sections, rewrite.deliveryNotes...), "\n\n")
 }
 
-func splitAwaitingRequester(check changeCheck) ([]string, []string) {
+func changesOnlyWorkCanFinish(check changeCheck) []string {
 	var unmet []string
 	for _, change := range check.Unmet {
-		if !slices.Contains(check.AwaitsRequester, change) {
+		if !slices.Contains(check.AwaitsRequester, change) && !slices.Contains(check.AwaitsDelivery, change) {
 			unmet = append(unmet, change)
 		}
 	}
-	return unmet, check.AwaitsRequester
+	return unmet
 }
 
 func latestDeliveryNotes(observations []turnObservation, carried []toolcontract.FileAttachment) []string {
@@ -124,10 +130,13 @@ func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewri
 	if len(rewrite.awaiting) > 0 {
 		sections = append(sections, "These asked changes need information the person has not given and nothing the work read supports, so the work left that information out instead of making it up:\n"+bulletList(rewrite.awaiting)+"\nFor each, name the information that is missing and offer to complete the work once the person gives it, without claiming it is done.")
 	}
+	if len(rewrite.undelivered) > 0 {
+		sections = append(sections, "These asked changes were made in a file that was never sent, so the person has nothing to open:\n"+bulletList(rewrite.undelivered)+"\nSay first and plainly that the file is not attached, then what was changed in it, and that they can ask for the file. Never say it is attached, sent or ready to open.")
+	}
 	if len(rewrite.deliveryNotes) > 0 {
 		sections = append(sections, "The latest delivery of each file it carries reports what that file now holds, which the reply must tell the person:\n"+bulletList(rewrite.deliveryNotes)+"\nSay each of these, and describe the files only as these reports and the reply agree. A value the delivery left blank is gone from the file: never quote it, describe it as present or offer it back; offer to fill it in once the person gives it.")
 	}
-	if len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 {
+	if rewrite.leavesChangesUnmet() {
 		sections = append(sections, sideEffectsFact(rewrite.sideEffects), lookupsFact(rewrite.lookups))
 	}
 	return strings.Join(append(sections,
@@ -135,7 +144,7 @@ func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewri
 		"Keep the rest of what the reply reports about the work. Do not add anything neither the reply nor the lists above state, and do not mention the checks, the records or the lists above.",
 		agentcontract.PeopleReadWhatTheyRecognize,
 		agentcontract.NothingRunsAfterTheLastWord,
-		finishReplyFilesFact(rewrite.carried, len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0),
+		finishReplyFilesFact(rewrite.carried, rewrite.leavesChangesUnmet()),
 		"Original request:\n"+completionReplyOriginalRequest(request),
 		"Reply:\n"+reply,
 	), "\n\n")
