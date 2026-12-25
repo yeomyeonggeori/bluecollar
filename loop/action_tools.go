@@ -27,9 +27,12 @@ type actionMenu struct {
 }
 
 type controlAction struct {
-	name   string
-	schema map[string]any
+	name        string
+	description string
+	schema      map[string]any
 }
+
+const fileCarryingReplyDescription = "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files."
 
 func ActionToolsForToolSet(toolSet *toolcontract.ToolSet) ([]model.ChatCompletionTool, error) {
 	menu := actionMenu{canReply: true, canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)}
@@ -102,7 +105,7 @@ func offeredControlActions(menu actionMenu) []controlAction {
 	actions := []controlAction{}
 	if menu.canReply {
 		replySchema := replyActionSchemaWithOptions(menu.hasFailureDebt, menu.fileDeliverDefinition, menu.canAttachFiles)
-		actions = append(actions, controlAction{name: "reply", schema: replySchema})
+		actions = append(actions, controlAction{name: "reply", description: replyDescription(menu.canAttachFiles), schema: replySchema})
 	}
 	if menu.canFail {
 		actions = append(actions, controlAction{name: "fail", schema: failActionSchema()})
@@ -111,6 +114,13 @@ func offeredControlActions(menu actionMenu) []controlAction {
 		actions = append(actions, controlAction{name: "delegate", schema: delegateActionSchema()})
 	}
 	return actions
+}
+
+func replyDescription(canAttachFiles bool) string {
+	if !canAttachFiles {
+		return ""
+	}
+	return fileCarryingReplyDescription
 }
 
 func agentActionToolsOfferingOnlyFail() ([]model.ChatCompletionTool, error) {
@@ -130,7 +140,7 @@ func controlActionTool(action controlAction) (model.ChatCompletionTool, error) {
 	if errorValue != nil {
 		return model.ChatCompletionTool{}, errorValue
 	}
-	return functionTool(action.name, "", parameters), nil
+	return functionTool(action.name, action.description, parameters), nil
 }
 
 func controlActionParameters(action controlAction) map[string]any {

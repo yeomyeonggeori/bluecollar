@@ -221,6 +221,7 @@
     "type": "function",
     "function": {
      "name": "reply",
+     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -836,6 +837,7 @@
     "type": "function",
     "function": {
      "name": "reply",
+     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -1244,6 +1246,7 @@
     "type": "function",
     "function": {
      "name": "reply",
+     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -1857,6 +1860,7 @@
     "type": "function",
     "function": {
      "name": "reply",
+     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
      "parameters": {
       "additionalProperties": false,
       "properties": {

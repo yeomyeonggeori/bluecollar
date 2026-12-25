@@ -677,6 +677,9 @@ func nativeAgentActionRequest(state agentTaskState) (model.ChatCompletionRequest
 	}
 	tools, errorValue := agentActionTools(agentActionMenu(state))
 	request.Tools = tools
+	if isFinishedFileOwed(state.Observations) {
+		request = requireAnyAgentActionCall(request)
+	}
 	return request, errorValue
 }
 
