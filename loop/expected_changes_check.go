@@ -38,6 +38,7 @@ type changeCheck struct {
 	RepeatsRefusalOf string             `json:"repeatsRefusalOf,omitempty"`
 	RequestedFields  map[string]string  `json:"requestedFields,omitempty"`
 	UnwrittenFields  map[string]string  `json:"unwrittenFields,omitempty"`
+	NoFileDelivered  bool               `json:"noFileDelivered,omitempty"`
 }
 
 func (check changeCheck) awaitsOnlyTheRequester() bool {
@@ -82,7 +83,7 @@ type changeLookup struct {
 }
 
 func checkExpectedChanges(ctx context.Context, decisionModel model.DecisionModel, request AgentTurnRequest, expected []string, observations []turnObservation) (changeCheck, error) {
-	check := changeCheck{ExpectedChanges: expected}
+	check := changeCheck{ExpectedChanges: expected, NoFileDelivered: canDeliverFiles(request.ToolSet) && !isAnyFileDelivered(observations)}
 	state := changeCheckState(request, expected, observations)
 	check.StateDigest = judgedStateDigest(state)
 	if refusal, isRefused := refusalOverState(observations, check.StateDigest); isRefused {
@@ -90,7 +91,7 @@ func checkExpectedChanges(ctx context.Context, decisionModel model.DecisionModel
 	}
 	response, errorValue := decisionModel.Decide(ctx, model.DecisionRequest{
 		State:     state,
-		Questions: changeCheckQuestions(len(expected), len(heldFilesOf(observations).files) > 0),
+		Questions: changeCheckQuestions(len(expected), len(heldFilesOf(observations).files) > 0, check.NoFileDelivered),
 	})
 	if errorValue != nil {
 		return changeCheck{}, errorValue
@@ -158,7 +159,17 @@ func refusalOverState(observations []turnObservation, stateDigest string) (chang
 	return changeCheck{}, false
 }
 
-func changeCheckQuestions(changeCount int, isAnyFileHeld bool) map[string]model.DecisionQuestion {
+func canDeliverFiles(toolSet *toolcontract.ToolSet) bool {
+	return toolSet != nil && toolSet.IsRegistered(toolcontract.FileDeliverToolName)
+}
+
+func isAnyFileDelivered(observations []turnObservation) bool {
+	return slices.ContainsFunc(observations, func(observation turnObservation) bool {
+		return toolexposure.IsArtifactDeliveryTool(observation.Tool) && isSuccessfulCall(observation) && len(observation.Attachments) > 0
+	})
+}
+
+func changeCheckQuestions(changeCount int, isAnyFileHeld bool, isNoFileDelivered bool) map[string]model.DecisionQuestion {
 	questions := map[string]model.DecisionQuestion{}
 	for index := range changeCount {
 		instructions := []string{
@@ -167,6 +178,12 @@ func changeCheckQuestions(changeCount int, isAnyFileHeld bool) map[string]model.
 			"It is carried out when the side effects leave things the way the change says, or when lookups or sideEffects show it already was so, or when the change covers every record meeting a condition and none met it.",
 			"It counts as already so only when lookups or sideEffects show it; with no such evidence it was not carried out.",
 			addressedAgentInstruction,
+		}
+		if isNoFileDelivered {
+			instructions = append(instructions,
+				"isAnyFileDelivered is false: no file has reached the user. A file a command or a write made sits in the agent's own workspace, where the user does not see it. A change that makes, converts or edits a file for the user to have or read is not carried out while no file was delivered, however complete that file is.",
+				"A file the request asks only to save at a place it names, or to change, move or delete where it already lies in the user's own folder, needs no delivery, and neither does a change to a record such as a task or an event.",
+			)
 		}
 		if isAnyFileHeld {
 			instructions = append(instructions,
@@ -222,6 +239,9 @@ func changeCheckState(request AgentTurnRequest, expected []string, observations 
 	state := askedState(request, expected)
 	state["now"] = environmentNow(request).In(location).Format("2006-01-02 (Mon) 15:04 MST")
 	state["sideEffects"] = sideEffects(request.ToolSet, observations, location)
+	if canDeliverFiles(request.ToolSet) {
+		state["isAnyFileDelivered"] = isAnyFileDelivered(observations)
+	}
 	if lookups := changeLookups(request.ToolSet, observations, location); len(lookups) > 0 {
 		state["lookups"] = lookups
 	}
