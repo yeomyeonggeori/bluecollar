@@ -174,6 +174,13 @@ func isAnyFileDelivered(observations []turnObservation) bool {
 	})
 }
 
+func isFinishedFileOwed(observations []turnObservation) bool {
+	wasRefusedForDelivery := slices.ContainsFunc(observations, func(observation turnObservation) bool {
+		return observation.ChangeCheck != nil && len(observation.ChangeCheck.AwaitsDelivery) > 0
+	})
+	return wasRefusedForDelivery && !isAnyFileDelivered(observations)
+}
+
 func changeCheckQuestions(changeCount int, isAnyFileHeld bool, isNoFileDelivered bool) map[string]model.DecisionQuestion {
 	questions := map[string]model.DecisionQuestion{}
 	for index := range changeCount {

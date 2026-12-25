@@ -114,7 +114,7 @@ func unmetChangesMessage(check changeCheck) string {
 		lines = append(lines, "\""+change+"\": "+reason)
 	}
 	if check.NoFileDelivered {
-		lines = append(lines, "No file has been delivered. When a file the request asks for is finished, send the final reply again and name its path in its attachments; a reply that only says the file is done or attached delivers nothing.")
+		lines = append(lines, "No file has been delivered. When a file the request asks for is finished, call reply and name its path in attachments. Text written without calling reply delivers nothing, and neither does a reply that only says the file is done or attached.")
 	}
 	return "Requested changes not done yet:\n" + strings.Join(lines, "\n")
 }
