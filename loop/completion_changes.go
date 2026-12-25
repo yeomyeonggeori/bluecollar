@@ -110,6 +110,9 @@ func unmetChangesMessage(check changeCheck) string {
 		}
 		lines = append(lines, "\""+change+"\": "+reason)
 	}
+	if check.NoFileDelivered {
+		lines = append(lines, "No file has been delivered: a file the request asks for reaches the requester only through "+toolcontract.FileDeliverToolName+".")
+	}
 	return "Requested changes not done yet:\n" + strings.Join(lines, "\n")
 }
 
