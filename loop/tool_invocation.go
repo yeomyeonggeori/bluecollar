@@ -119,10 +119,7 @@ func (agentTurnRunner *AgentTurnRunner) saveToolObservation(ctx context.Context,
 		elisionAdvice = elidedOutputAdvice(agentTurnRunner.spillToolResult(ctx, taskRunID, observationID, toolName, workspaceRootPath, content))
 		content = withMiddleElided(content, resultLimit) + "\n" + elisionAdvice
 	}
-	attachments := []toolcontract.FileAttachment{}
-	if !isError {
-		attachments = append(attachments, toolResult.Attachments...)
-	}
+	attachments := observedAttachments(toolResult)
 	if !isError && toolexposure.IsArtifactDeliveryTool(toolName) && len(attachments) > 0 {
 		validityState := buildAttachmentValidityState(workspaceRootPath, attachments)
 		if !validityState.Passed {
@@ -184,6 +181,16 @@ func normalizeToolFailureResult(toolName string, toolResult toolcontract.ToolRes
 		toolResult.Output.Content = toolResult.Failure.UserSafeSummary
 	}
 	return toolResult
+}
+
+func observedAttachments(toolResult toolcontract.ToolResult) []toolcontract.FileAttachment {
+	attachments := []toolcontract.FileAttachment{}
+	for _, attachment := range toolResult.Attachments {
+		if !toolResult.Failed() || isImageAttachment(attachment) {
+			attachments = append(attachments, attachment)
+		}
+	}
+	return attachments
 }
 
 func recoveryActionsFromObservations(observations []turnObservation) []toolcontract.RecoveryAction {

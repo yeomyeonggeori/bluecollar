@@ -33,7 +33,7 @@ func progressEvents(observations []turnObservation) []progressEvent {
 			}
 		}
 		for _, attachment := range observation.Attachments {
-			if strings.TrimSpace(attachment.DevicePath) != "" {
+			if !observation.Failed() && strings.TrimSpace(attachment.DevicePath) != "" {
 				recordSuccess(progressEvent{Kind: "attachment", Key: attachment.DevicePath})
 			}
 		}

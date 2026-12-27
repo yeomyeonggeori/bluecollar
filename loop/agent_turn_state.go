@@ -989,8 +989,8 @@ func applyToolResult(state agentTaskState, invocation toolcontract.ToolInvocatio
 	if observation.Failed() {
 		observation.AttemptFingerprint = attemptFingerprint(toolInputKey, observation.FailureCode())
 	}
+	observation.Attachments = observedAttachments(result)
 	if !result.Failed() {
-		observation.Attachments = append([]toolcontract.FileAttachment{}, result.Attachments...)
 		observation.ReplyNotes = append([]string{}, result.ReplyNotes...)
 		state.Attachments = appendObservationAttachments(state.Attachments, observation)
 	}
