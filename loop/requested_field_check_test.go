@@ -65,6 +65,22 @@ func TestChangeCheckAsksTheFieldWithoutShowingWhatWasWritten(t *testing.T) {
 	t.Fatal("expected a question about which field holds the change")
 }
 
+func TestChangeCheckNeverSeeksWhatAFileSaysInAnInputField(t *testing.T) {
+	deliver := declaringPathToolDefinition(toolcontract.FileDeliverToolName, "Deliver a finished file.", "file", "attached")
+	deliver.InputSchema = json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"The file to attach."},"title":{"type":"string","description":"Optional attachment title."}}}`)
+	decisionModel := &scriptedDecisionModel{noul: map[string]float64{"expected0": 0.98, "already0": 0.1}, choice: map[string]string{"field0": "title"}}
+	request := AgentTurnRequest{Prompt: "좋은데 제목은 '사무실 이용 안내'로 바꿔줘", ToolSet: newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{deliver})}
+
+	check, errorValue := checkExpectedChanges(context.Background(), decisionModel, request, []string{"제목을 '사무실 이용 안내'로 바꾼다"}, fileMadeByCommandThenDelivered("office create 안내.pdf 안내.html", "안내.pdf", "application/pdf"))
+
+	if errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	if len(check.Unmet) != 0 {
+		t.Fatalf("expected a heading changed inside the delivered file to count, got %+v", check)
+	}
+}
+
 func TestChangeCheckAcceptsAFieldTheRecordAlreadyHeld(t *testing.T) {
 	decisionModel := &scriptedDecisionModel{noul: map[string]float64{"expected0": 0.9, "already0": 0.9}, choice: map[string]string{"field0": "business"}}
 	request := AgentTurnRequest{Prompt: putTheTaskUnderABusiness, ToolSet: labelledTaskToolSet()}

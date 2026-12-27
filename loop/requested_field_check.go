@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/model"
@@ -35,23 +36,23 @@ func requestedFieldQuestions(toolSet *toolcontract.ToolSet, observations []turnO
 }
 
 func recordChangingToolNames(observations []turnObservation) []string {
-	held := heldFilesOf(observations)
 	toolNames := []string{}
 	for _, observation := range successfulToolObservations(observations) {
-		if changesARecord(observation, held) {
+		if changesARecord(observation) {
 			toolNames = appendUniqueStrings(toolNames, observation.Tool)
 		}
 	}
 	return toolNames
 }
 
-func changesARecord(observation turnObservation, held heldFiles) bool {
-	for _, effect := range observation.Effects {
-		if !held.objectTypes[strings.TrimSpace(effect.ObjectType)] {
-			return true
-		}
-	}
-	return false
+func changesARecord(observation turnObservation) bool {
+	return slices.ContainsFunc(observation.Effects, func(effect toolcontract.ResourceEffect) bool {
+		return !isEffectOnAFile(effect)
+	})
+}
+
+func isEffectOnAFile(effect toolcontract.ResourceEffect) bool {
+	return strings.TrimSpace(effect.Path) != ""
 }
 
 func inputFieldMeaningsOfTools(toolSet *toolcontract.ToolSet, toolNames []string) map[string]string {
@@ -102,9 +103,8 @@ func requestedField(answers map[string]model.DecisionAnswer, index int) string {
 }
 
 func isFieldWrittenByARecordChange(observations []turnObservation, fieldName string) bool {
-	held := heldFilesOf(observations)
 	for _, observation := range successfulToolObservations(observations) {
-		if !changesARecord(observation, held) {
+		if !changesARecord(observation) {
 			continue
 		}
 		var input map[string]json.RawMessage
