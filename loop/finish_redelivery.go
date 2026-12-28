@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
@@ -35,6 +36,19 @@ func stagedFilesChangeableSinceDelivery(toolSet *toolcontract.ToolSet, observati
 		}
 	}
 	return changeable
+}
+
+func standingDelivery(toolSet *toolcontract.ToolSet, observations []turnObservation, deliveryInput json.RawMessage) (turnObservation, bool) {
+	for index := len(observations) - 1; index >= 0; index-- {
+		observation := observations[index]
+		if callCouldChangeFiles(toolSet, observation) {
+			return turnObservation{}, false
+		}
+		if toolexposure.IsArtifactDeliveryTool(observation.Tool) {
+			return observation, !observation.Failed() && observation.ToolInputKey == canonicalToolCallKey(toolcontract.FileDeliverToolName, deliveryInput)
+		}
+	}
+	return turnObservation{}, false
 }
 
 func latestDeliveryIndex(observations []turnObservation, devicePath string) int {

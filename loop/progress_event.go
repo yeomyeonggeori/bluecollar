@@ -22,7 +22,8 @@ func progressEvents(observations []turnObservation) []progressEvent {
 			events = append(events, event)
 			failureProgressSinceSuccess = 0
 		}
-		if observation.Action == "continue" && !observation.Failed() && observation.RepeatsObservationID == "" {
+		isNewResult := !observation.Failed() && observation.RepeatsObservationID == ""
+		if observation.Action == "continue" && isNewResult {
 			recordSuccess(progressEvent{Kind: "tool_success", Key: observation.ObservationID + ":" + observation.Tool})
 		}
 		if observation.Failed() && strings.TrimSpace(observation.AttemptFingerprint) != "" && !seenFailures[observation.AttemptFingerprint] {
@@ -33,7 +34,7 @@ func progressEvents(observations []turnObservation) []progressEvent {
 			}
 		}
 		for _, attachment := range observation.Attachments {
-			if !observation.Failed() && strings.TrimSpace(attachment.DevicePath) != "" {
+			if isNewResult && strings.TrimSpace(attachment.DevicePath) != "" {
 				recordSuccess(progressEvent{Kind: "attachment", Key: attachment.DevicePath})
 			}
 		}

@@ -130,7 +130,7 @@ func (agentTurnRunner *AgentTurnRunner) shouldPauseForStalledRecovery(taskRunID 
 }
 
 func (agentTurnRunner *AgentTurnRunner) pauseTurnForStall(ctx context.Context, taskRunID string, stepID string, request AgentTurnRequest, reason string, progressEvaluation actionProgressEvaluation, allowance recoveryAllowance, state agentTaskState) (AgentTurnResult, bool) {
-	notice, replyStatus, hasReply := agentTurnRunner.generateStallPauseNotice(ctx, taskRunID, request, reason, state.Observations, attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths), state.ExecutionState)
+	notice, replyStatus, hasReply := agentTurnRunner.generateStallPauseNotice(ctx, taskRunID, request, reason, state.Observations, filesHeldAtStop{Delivered: attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths)}, state.ExecutionState)
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentStallPauseReply, marshalEventBody(replyStatus))
 	if !hasReply {
 		return AgentTurnResult{}, false
@@ -152,7 +152,8 @@ func (agentTurnRunner *AgentTurnRunner) pauseTurnForStall(ctx context.Context, t
 }
 
 func (agentTurnRunner *AgentTurnRunner) blockTurnForStall(ctx context.Context, taskRunID string, stepID string, request AgentTurnRequest, reason string, progressEvaluation actionProgressEvaluation, allowance recoveryAllowance, state agentTaskState) (AgentTurnResult, bool) {
-	notice, replyStatus, hasReply := agentTurnRunner.generateStallPauseNotice(ctx, taskRunID, request, reason, state.Observations, attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths), state.ExecutionState)
+	files := filesAtStop(state)
+	notice, replyStatus, hasReply := agentTurnRunner.generateStallPauseNotice(ctx, taskRunID, request, reason, state.Observations, files, state.ExecutionState)
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentStallBlockedReply, marshalEventBody(replyStatus))
 	blockedTaskRun, errorValue := agentTurnRunner.taskRunService.PauseTaskRun(taskRunID, agentcontract.TaskStatusBlocked, reason)
 	if errorValue != nil {
@@ -167,15 +168,15 @@ func (agentTurnRunner *AgentTurnRunner) blockTurnForStall(ctx context.Context, t
 	agentTurnRunner.saveStep(taskRunID, stepID, agentcontract.TaskStatusBlocked, "no_progress_loop_stopped", reason)
 	if !hasReply {
 		agentTurnRunner.appendUnavailableReplyEvents(taskRunID, "stall", reason, replyStatus)
-		failureReport := buildFailureReport(request, taskRunID, "stall", reason, state.Observations, attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths), state.ExecutionState, recoveryDecision{})
+		failureReport := buildFailureReport(request, taskRunID, "stall", reason, state.Observations, files.Delivered, state.ExecutionState, recoveryDecision{})
 		notice = buildRawErrorFailureNotice(failureReport)
 		fallbackReply := notice.SendableMessage()
 		blockedTaskRun = persistTaskRunResult(agentTurnRunner.taskRunService, blockedTaskRun, fallbackReply)
-		return AgentTurnResult{TaskRun: blockedTaskRun, UserNotice: fallbackReply, FailureNotice: notice, RecoveryActions: recoveryActionsFromObservations(state.Observations)}, true
+		return AgentTurnResult{TaskRun: blockedTaskRun, UserNotice: fallbackReply, FailureNotice: notice, Attachments: files.Carried, RecoveryActions: recoveryActionsFromObservations(state.Observations)}, true
 	}
 	reply := notice.SendableMessage()
 	blockedTaskRun = persistTaskRunResult(agentTurnRunner.taskRunService, blockedTaskRun, reply)
-	return AgentTurnResult{TaskRun: blockedTaskRun, UserNotice: reply, FailureNotice: notice, RecoveryActions: recoveryActionsFromObservations(state.Observations)}, true
+	return AgentTurnResult{TaskRun: blockedTaskRun, UserNotice: reply, FailureNotice: notice, Attachments: files.Carried, RecoveryActions: recoveryActionsFromObservations(state.Observations)}, true
 }
 
 func stalledWaitingGoal(taskRunID string, request AgentTurnRequest) ActiveGoal {

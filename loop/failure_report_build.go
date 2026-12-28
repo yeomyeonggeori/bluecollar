@@ -36,23 +36,23 @@ func buildFailureReport(request AgentTurnRequest, taskRunID string, phase string
 	return report
 }
 
-type limitFiles struct {
+type filesHeldAtStop struct {
 	Delivered []toolcontract.FileAttachment
 	Carried   []toolcontract.FileAttachment
 }
 
-func filesAtLimit(state agentTaskState) limitFiles {
-	return limitFiles{
+func filesAtStop(state agentTaskState) filesHeldAtStop {
+	return filesHeldAtStop{
 		Delivered: attachmentsAlreadyDelivered(state.Attachments, state.DeliveredAttachmentPaths),
 		Carried:   undeliveredStagedAttachments(state.Observations, state.DeliveredAttachmentPaths),
 	}
 }
 
-func (files limitFiles) staged() []toolcontract.FileAttachment {
+func (files filesHeldAtStop) staged() []toolcontract.FileAttachment {
 	return append(append([]toolcontract.FileAttachment{}, files.Delivered...), files.Carried...)
 }
 
-func limitFailureReport(request AgentTurnRequest, taskRunID string, stopReason string, observations []turnObservation, files limitFiles, executionState ExecutionState, decision recoveryDecision) FailureReport {
+func limitFailureReport(request AgentTurnRequest, taskRunID string, stopReason string, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState, decision recoveryDecision) FailureReport {
 	report := buildFailureReport(request, taskRunID, "limit", stopReason, observations, files.Delivered, executionState, decision)
 	report.CarriedFilenames = failureReportAttachmentFilenames(files.Carried)
 	return report

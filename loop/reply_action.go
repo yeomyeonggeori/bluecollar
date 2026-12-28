@@ -14,8 +14,12 @@ func (agentTurnRunner *AgentTurnRunner) deliverReplyAttachments(ctx context.Cont
 	if len(actionDocument.Attachments) == 0 || !isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName) {
 		return turnObservation{}, true
 	}
+	deliveryInput := replyAttachmentToolInput(actionDocument.Attachments)
+	if delivery, isStanding := standingDelivery(state.Request.ToolSet, state.Observations, deliveryInput); isStanding {
+		return delivery, true
+	}
 	observationID := nextObservationIDForObservations(state.Observations)
-	observation := agentTurnRunner.invokeTool(ctx, state.Request.ToolSet.AllowingInternalTool(toolcontract.FileDeliverToolName), taskRunID, observationID, toolcontract.FileDeliverToolName, replyAttachmentToolInput(actionDocument.Attachments), request.WorkspaceRootPath, request.TurnStartedAt, request.ResponseLanguage, actionDocument.AssistantText, actionDocument.ModelReasoning, actionDocument.ModelReasoningField)
+	observation := agentTurnRunner.invokeTool(ctx, state.Request.ToolSet.AllowingInternalTool(toolcontract.FileDeliverToolName), taskRunID, observationID, toolcontract.FileDeliverToolName, deliveryInput, request.WorkspaceRootPath, request.TurnStartedAt, request.ResponseLanguage, actionDocument.AssistantText, actionDocument.ModelReasoning, actionDocument.ModelReasoningField)
 	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, "")
 	if observation.Failed() {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentReplyFailed, marshalEventBody(replyReceipt{Status: replyStatusNotDelivered, Reason: "attachment_failed", Detail: observation.FailureSummary(), AttachmentCount: len(actionDocument.Attachments)}))

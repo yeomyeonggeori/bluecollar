@@ -124,11 +124,12 @@ func failureReportEventBody(phase string, report FailureReport, generation Failu
 	}
 }
 
-func (agentTurnRunner *AgentTurnRunner) generateStallPauseNotice(parentContext context.Context, taskRunID string, request AgentTurnRequest, stallReason string, observations []turnObservation, attachments []toolcontract.FileAttachment, executionState ExecutionState) (FailureNotice, failureReplyStatus, bool) {
+func (agentTurnRunner *AgentTurnRunner) generateStallPauseNotice(parentContext context.Context, taskRunID string, request AgentTurnRequest, stallReason string, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState) (FailureNotice, failureReplyStatus, bool) {
 	recoveryContext, cancelRecovery := agentTurnRunner.replyFinalizationContext(parentContext, request)
 	defer cancelRecovery()
-	decision, decisionError := agentTurnRunner.generateRecoveryDecision(recoveryContext, request, stallReason, observations, attachments, executionState, "stall")
-	failureReport := buildFailureReport(request, taskRunID, "stall", stallReason, observations, attachments, executionState, decision)
+	decision, decisionError := agentTurnRunner.generateRecoveryDecision(recoveryContext, request, stallReason, observations, files.Delivered, executionState, "stall")
+	failureReport := buildFailureReport(request, taskRunID, "stall", stallReason, observations, files.Delivered, executionState, decision)
+	failureReport.CarriedFilenames = failureReportAttachmentFilenames(files.Carried)
 	failureReport.RequestedChanges = agentTurnRunner.requestedChangesAtStop(recoveryContext, taskRunID, request, observations)
 	status := failureReplyStatus{Decision: decision, FailureReportFacts: buildFailureReportFacts(observations, agentTurnRunner.options.RecoveryBudget)}
 	if decisionError != nil {
@@ -152,7 +153,7 @@ func stallNoticeCanReachUser(notice FailureNotice, source string) bool {
 	return notice.SendableMessage() != ""
 }
 
-func (agentTurnRunner *AgentTurnRunner) generateLimitReachedNotice(parentContext context.Context, taskRunID string, request AgentTurnRequest, stopReason string, observations []turnObservation, files limitFiles, executionState ExecutionState) (FailureNotice, limitReplyStatus, bool) {
+func (agentTurnRunner *AgentTurnRunner) generateLimitReachedNotice(parentContext context.Context, taskRunID string, request AgentTurnRequest, stopReason string, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState) (FailureNotice, limitReplyStatus, bool) {
 	recoveryContext, cancelRecovery := agentTurnRunner.replyFinalizationContext(parentContext, request)
 	defer cancelRecovery()
 	decision, decisionError := agentTurnRunner.generateRecoveryDecision(recoveryContext, request, stopReason, observations, files.Delivered, executionState, "limit")
