@@ -19,7 +19,7 @@ func (agentTurnRunner *AgentTurnRunner) completeOrStopForLimit(ctx context.Conte
 	if result, isCompleted := agentTurnRunner.completeAtStop(ctx, taskRunID, request, state); isCompleted {
 		return result, nil
 	}
-	return agentTurnRunner.stopForLimit(ctx, taskRunID, request, reason, state.Observations, filesAtLimit(*state), state.ExecutionState, usedIterationCount, state.ToolCallCount)
+	return agentTurnRunner.stopForLimit(ctx, taskRunID, request, reason, state.Observations, filesAtStop(*state), state.ExecutionState, usedIterationCount, state.ToolCallCount)
 }
 
 func (agentTurnRunner *AgentTurnRunner) stopForElapsedLimitIfReached(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, usedIterationCount int) (AgentTurnResult, bool, error) {
@@ -45,10 +45,10 @@ func (agentTurnRunner *AgentTurnRunner) stopAtElapsedLimit(ctx context.Context, 
 		}))
 		return result, nil
 	}
-	return agentTurnRunner.blockAtElapsedLimit(ctx, taskRunID, request, state.Observations, filesAtLimit(*state), state.ExecutionState)
+	return agentTurnRunner.blockAtElapsedLimit(ctx, taskRunID, request, state.Observations, filesAtStop(*state), state.ExecutionState)
 }
 
-func (agentTurnRunner *AgentTurnRunner) blockAtElapsedLimit(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, files limitFiles, executionState ExecutionState) (AgentTurnResult, error) {
+func (agentTurnRunner *AgentTurnRunner) blockAtElapsedLimit(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState) (AgentTurnResult, error) {
 	taskRun, _ := agentTurnRunner.taskRunService.PauseTaskRun(taskRunID, agentcontract.TaskStatusBlocked, "max_elapsed")
 	reply, replyStatus := agentTurnRunner.generateElapsedClosingReply(ctx, taskRunID, request, observations, files, executionState)
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentLimitReply, marshalEventBody(replyStatus))
@@ -74,7 +74,7 @@ func (agentTurnRunner *AgentTurnRunner) blockAtElapsedLimit(ctx context.Context,
 	return AgentTurnResult{TaskRun: taskRun, UserNotice: reply, FailureNotice: failureNotice, Attachments: files.Carried, RecoveryActions: recoveryActionsFromObservations(observations)}, nil
 }
 
-func (agentTurnRunner *AgentTurnRunner) generateElapsedClosingReply(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, files limitFiles, executionState ExecutionState) (string, limitReplyStatus) {
+func (agentTurnRunner *AgentTurnRunner) generateElapsedClosingReply(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState) (string, limitReplyStatus) {
 	report := limitFailureReport(request, "", "max_elapsed", observations, files, executionState, recoveryDecision{})
 	chatCompleter, isAvailable := model.ResolveTextChatCompleter(agentTurnRunner.languageModel)
 	if !isAvailable {
@@ -158,7 +158,7 @@ func (agentTurnRunner *AgentTurnRunner) limitStopEventBody(reason string, observ
 	}
 }
 
-func (agentTurnRunner *AgentTurnRunner) stopForLimit(ctx context.Context, taskRunID string, request AgentTurnRequest, reason string, observations []turnObservation, files limitFiles, executionState ExecutionState, usedIterationCount int, usedToolCallCount int) (AgentTurnResult, error) {
+func (agentTurnRunner *AgentTurnRunner) stopForLimit(ctx context.Context, taskRunID string, request AgentTurnRequest, reason string, observations []turnObservation, files filesHeldAtStop, executionState ExecutionState, usedIterationCount int, usedToolCallCount int) (AgentTurnResult, error) {
 	blockedTaskRun := agentTurnRunner.pauseForLimit(taskRunID, reason, observations, files.staged(), usedIterationCount, usedToolCallCount)
 	failureNotice, replyStatus, hasReply := agentTurnRunner.generateLimitReachedNotice(ctx, taskRunID, request, reason, observations, files, executionState)
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentLimitReply, marshalEventBody(replyStatus))

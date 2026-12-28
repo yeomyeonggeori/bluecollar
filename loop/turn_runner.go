@@ -273,6 +273,9 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				return result, true
 			}
 		}
+		if result, isCompleted := agentTurnRunner.completeAtStop(workContext, taskRun.TaskRunID, request, &state); isCompleted {
+			return result, true
+		}
 		result, isBlocked := agentTurnRunner.blockTurnForStall(workContext, taskRun.TaskRunID, stepID, request, reason, progressEvaluation, recoveryAllowance, state)
 		return result, isBlocked
 	}

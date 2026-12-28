@@ -253,7 +253,7 @@ func TestAgentTurnRunnerHonorsCallerDeadlineDuringStallReply(t *testing.T) {
 		ConversationID:   "conversation-1",
 		Prompt:           taskRun.Prompt,
 		ResponseLanguage: ResponseLanguageKorean,
-	}, "repeated actions without progress", nil, nil, ExecutionState{})
+	}, "repeated actions without progress", nil, filesHeldAtStop{}, ExecutionState{})
 
 	if elapsed := time.Since(startedAt); elapsed >= 500*time.Millisecond {
 		t.Fatalf("expected bounded stall reply grace, took %s", elapsed)
@@ -282,7 +282,7 @@ func TestAgentTurnRunnerHonorsCallerDeadlineDuringMaxIterationsReply(t *testing.
 		ConversationID:   "conversation-1",
 		Prompt:           taskRun.Prompt,
 		ResponseLanguage: ResponseLanguageKorean,
-	}, "max_iterations", nil, limitFiles{}, ExecutionState{}, 4, 0)
+	}, "max_iterations", nil, filesHeldAtStop{}, ExecutionState{}, 4, 0)
 
 	if errorValue != nil {
 		t.Fatalf("expected bounded max-iterations result, got %v", errorValue)
@@ -866,7 +866,7 @@ func TestALimitStopDoesNotCarryAFileAReplyAlreadyDelivered(t *testing.T) {
 		}},
 	}
 
-	files := filesAtLimit(state)
+	files := filesAtStop(state)
 
 	if len(files.Carried) != 0 {
 		t.Fatalf("a file already delivered would go out twice: %+v", files.Carried)
