@@ -142,13 +142,6 @@ func namesSentence(names []string) string {
 	return " Names in it: " + strings.Join(names, ", ") + "."
 }
 
-func textPrefix(text string, maximumBytes int) string {
-	if len(text) <= maximumBytes {
-		return text
-	}
-	return strings.ToValidUTF8(text[:maximumBytes], "")
-}
-
 // The newest results, and the newest work that fits in half of the target, are never touched.
 func recentObservationStart(observations []turnObservation, targetTokens int) int {
 	usedTokens := 0

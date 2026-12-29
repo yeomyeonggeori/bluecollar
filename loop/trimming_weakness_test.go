@@ -242,3 +242,20 @@ func TestASummaryIsNotSentTheBytesOfAnImage(t *testing.T) {
 		t.Fatalf("the summary should name the image without its bytes: %d characters", len(input))
 	}
 }
+
+func TestNoPieceOfALongNumberIsLeftBehind(t *testing.T) {
+	for _, number := range []string{"+82-10-1234-5678", "+821012345678", "+1 415-555-2671", "3782 822463 10005", "(02) 1234 5678 90", "+82\u00a010\u00a01234\u00a05678"} {
+		if names := distinctiveNames("call " + number + " about src/main.go"); len(names) != 1 || names[0] != "src/main.go" {
+			t.Fatalf("%q left %v", number, names)
+		}
+		for cut := 1; cut < len(number); cut++ {
+			text := "call " + number + " today"
+			if prefix := textPrefix(text, len("call ")+cut); strings.ContainsAny(prefix, "0123456789") {
+				t.Fatalf("cutting %q left %q", number, prefix)
+			}
+		}
+	}
+	if names := distinctiveNames("saved to /tmp/039805357667/report.md on port 48213"); len(names) != 2 || names[0] != "tmp/039805357667/report.md" || names[1] != "48213" {
+		t.Fatalf("a path with a long number or a short number was lost: %v", names)
+	}
+}
