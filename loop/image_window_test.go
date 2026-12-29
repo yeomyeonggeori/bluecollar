@@ -99,8 +99,8 @@ func TestAnImageKeepsItsPlaceWhileTheTranscriptGrows(t *testing.T) {
 	state.Observations = append(state.Observations, newContentObservation("obs-002", "continue", toolcontract.BashToolName, "world"))
 	later := messagesBeforeRuntimeState(t, state)
 
-	earlierPrefix, _ := json.Marshal(withoutPrefixMarks(earlier))
-	laterPrefix, _ := json.Marshal(withoutPrefixMarks(later[:len(earlier)]))
+	earlierPrefix, _ := json.Marshal(earlier)
+	laterPrefix, _ := json.Marshal(later[:len(earlier)])
 	if string(earlierPrefix) != string(laterPrefix) {
 		t.Fatalf("an image that moves leaves every later message out of the cached prefix:\nearlier=%s\nlater=%s", earlierPrefix, laterPrefix)
 	}

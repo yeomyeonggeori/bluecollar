@@ -1466,19 +1466,20 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	if string(stepZeroTools) != string(stepOneTools) || string(stepOneTools) != string(stepTwoTools) {
 		t.Fatalf("expected native tools array to remain byte-identical across normal steps for prompt caching.\nstep0=%s\nstep1=%s\nstep2=%s", stepZeroTools, stepOneTools, stepTwoTools)
 	}
-	stepZeroPrefix, _ := json.Marshal(withoutPrefixMarks(stepZero.Messages))
-	stepOnePrefix, _ := json.Marshal(withoutPrefixMarks(stepOne.Messages[:3]))
+	stepZeroPrefix, _ := json.Marshal(stepZero.Messages)
+	stepOnePrefix, _ := json.Marshal(stepOne.Messages[:3])
 	if string(stepZeroPrefix) != string(stepOnePrefix) {
 		t.Fatalf("expected [system, turn context, the person's message] to stay byte-identical between step 0 and step 1.\nstep0=%s\nstep1=%s", stepZeroPrefix, stepOnePrefix)
 	}
-	stepOneAppendPrefix, _ := json.Marshal(withoutPrefixMarks(stepOne.Messages[:len(stepOne.Messages)-1]))
-	stepTwoAppendPrefix, _ := json.Marshal(withoutPrefixMarks(stepTwo.Messages[:len(stepOne.Messages)-1]))
+	stepOneAppendPrefix, _ := json.Marshal(stepOne.Messages[:len(stepOne.Messages)-1])
+	stepTwoAppendPrefix, _ := json.Marshal(stepTwo.Messages[:len(stepOne.Messages)-1])
 	if string(stepOneAppendPrefix) != string(stepTwoAppendPrefix) {
 		t.Fatalf("expected append-only prefix to stay byte-identical between step 1 and step 2.\nstep1=%s\nstep2=%s", stepOneAppendPrefix, stepTwoAppendPrefix)
 	}
 	for index, message := range stepTwo.Messages {
-		if message.EndsReusablePrefix != (index == len(stepTwo.Messages)-2) {
-			t.Fatalf("expected only the message before the changing state to end the reusable prefix, got %d: %+v", index, message)
+		isSettled := index < len(stepTwo.Messages)-1
+		if message.EndsReusablePrefix != (isSettled && message.Role != "assistant") {
+			t.Fatalf("expected every message but the changing state to end a reusable prefix, got %d: %+v", index, message)
 		}
 	}
 	lastStepOne := stepOne.Messages[len(stepOne.Messages)-1]
@@ -1489,14 +1490,6 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	if !strings.HasPrefix(lastStepTwo.Content, `<runtime kind="state">`) || !strings.Contains(lastStepTwo.Content, "Progress ledger") {
 		t.Fatalf("expected trailing runtime state block, got %q", lastStepTwo.Content)
 	}
-}
-
-func withoutPrefixMarks(messages []model.ChatCompletionMessage) []model.ChatCompletionMessage {
-	unmarked := append([]model.ChatCompletionMessage{}, messages...)
-	for index := range unmarked {
-		unmarked[index].EndsReusablePrefix = false
-	}
-	return unmarked
 }
 
 func TestARecoveredFailureReturnsTheRequestToItsCacheablePrefix(t *testing.T) {
