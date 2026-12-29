@@ -108,7 +108,7 @@ func (agentTurnRunner *AgentTurnRunner) stepBudgetContextWithMeter(state agentTa
 		fmt.Sprintf("Tool calls: %d/%d used, %d remaining.", state.ToolCallCount, maxToolCallCount, remainingToolCallCount),
 		fmt.Sprintf("Steps: %d/%d used, %d remaining.", state.IterationCount, maxIterationCount, remainingIterationCount),
 	}
-	if meterLine := runtimeMeterLine(state, limits, elapsed); meterLine != "" {
+	if meterLine := runtimeMeterLine(state, agentTurnRunner.promptTokensInUse, limits, elapsed); meterLine != "" {
 		lines = append(lines, meterLine)
 	}
 	lines = append(lines,
@@ -118,10 +118,13 @@ func (agentTurnRunner *AgentTurnRunner) stepBudgetContextWithMeter(state agentTa
 	return strings.Join(lines, "\n")
 }
 
-func runtimeMeterLine(state agentTaskState, limits reachableLimits, elapsed time.Duration) string {
+func runtimeMeterLine(state agentTaskState, promptTokensInUse int64, limits reachableLimits, elapsed time.Duration) string {
 	parts := []string{}
 	if windowTokens := state.Options.ContextWindowTokens; windowTokens > 0 && len(state.Observations) > 0 {
-		usedTokens := estimateObservedContextTokens(state.Observations)
+		usedTokens := int(promptTokensInUse)
+		if usedTokens == 0 {
+			usedTokens = estimateObservedContextTokens(state.Observations)
+		}
 		percent := min(usedTokens*100/windowTokens, 100)
 		parts = append(parts, fmt.Sprintf("context ~%s/%s tokens (%d%%)", formatMeterTokenCount(usedTokens), formatMeterTokenCount(windowTokens), percent))
 	}

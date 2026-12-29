@@ -31,7 +31,7 @@ func TestQuickpactionStubsOldestToolResultsUntilTargetAndIsIdempotent(t *testing
 	if len(firstPass.Observations) != len(observations) {
 		t.Fatalf("expected Stage 1 stubbing to keep every tool call entry, got %d of %d", len(firstPass.Observations), len(observations))
 	}
-	if !strings.HasPrefix(firstPass.Observations[0].ContentText(), quickpactionStubPrefix) {
+	if !strings.HasPrefix(firstPass.Observations[0].ContentText(), quickpactionNotePrefix) {
 		t.Fatalf("expected oldest unpinned result to be stubbed, got %q", firstPass.Observations[0].ContentText())
 	}
 	if firstPass.Observations[1].ContentText() != observations[1].ContentText() {
@@ -47,13 +47,14 @@ func TestQuickpactionStubsOldestToolResultsUntilTargetAndIsIdempotent(t *testing
 		t.Fatalf("expected stubbed prompt under trigger threshold, got %d", afterTokens)
 	}
 
-	allStubbed, tokensAfterAll, _ := quickpactOldestToolResults(firstPass.Observations, map[string]bool{"obs-002": true}, afterTokens, 0)
-	if allStubbed[0].ContentText() != firstPass.Observations[0].ContentText() {
-		t.Fatal("expected already-stubbed oldest result to stay unchanged on a second pass")
+	all := shortenOldestResults(firstPass.Observations, newNameLedger(firstPass.Observations), map[string]bool{"obs-002": true}, afterTokens, 0)
+	allShortened := toolResultPruning{ResultNotes: all}.appliedTo(firstPass)
+	if len(all) == 0 || all["obs-001"] != "" {
+		t.Fatalf("expected the rest to be shortened and the first note to stay as it was, got %d", len(all))
 	}
-	secondPass, _, stubbedAgain := quickpactOldestToolResults(allStubbed, map[string]bool{"obs-002": true}, tokensAfterAll, 0)
-	if stubbedAgain != 0 || secondPass[0].ContentText() != allStubbed[0].ContentText() {
-		t.Fatalf("expected stubbing to be idempotent once all eligible results are stubbed, stubbedAgain=%d", stubbedAgain)
+	again := shortenOldestResults(allShortened.Observations, newNameLedger(allShortened.Observations), map[string]bool{"obs-002": true}, afterTokens, 0)
+	if len(again) != 0 {
+		t.Fatalf("expected shortening to be idempotent, shortened again: %v", again)
 	}
 }
 
@@ -114,7 +115,7 @@ func TestQuickpactionPrecedesDecisionModelWhenToolStubbingIsEnough(t *testing.T)
 	if len(provider.requests) != 0 || len(decisionModel.requests) != 0 {
 		t.Fatalf("expected quickpaction to avoid summary and decision calls, got summary=%d decision=%d", len(provider.requests), len(decisionModel.requests))
 	}
-	if !strings.HasPrefix(compacted.Observations[0].ContentText(), quickpactionStubPrefix) {
+	if !strings.HasPrefix(compacted.Observations[0].ContentText(), quickpactionNotePrefix) {
 		t.Fatalf("expected oldest tool result to be stubbed, got %q", compacted.Observations[0].ContentText())
 	}
 	if services.runner.estimateActionPromptTokenCount(compacted) > compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
@@ -144,5 +145,31 @@ func TestStepBudgetContextIncludesRuntimeMeter(t *testing.T) {
 	activeBudget := runner.stepBudgetContextWithMeter(activeState, 42*time.Second)
 	if !strings.Contains(activeBudget, "Meter:") || !strings.Contains(activeBudget, "context ~") || !strings.Contains(activeBudget, "elapsed 42s/") {
 		t.Fatalf("expected runtime meter with context and elapsed, got:\n%s", activeBudget)
+	}
+}
+
+func TestQuickpactionKeepsItsCutUntilTheBudgetIsReachedAgain(t *testing.T) {
+	services := newTurnRunnerTestServices(&nativeAgentActionLanguageModel{}, TurnOptions{ContextWindowTokens: 100000})
+	observations := numberedContextSummaryObservations(40, 20000, "verbose-output")
+	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect codebase"}, Options: services.runner.options}
+
+	previous := []turnObservation{}
+	cuts := 0
+	for step := 1; step <= len(observations); step++ {
+		state.Observations = observations[:step]
+		shown := services.runner.promptStateForAction(t.Context(), "run-qp-stable", state).Observations
+		if len(shown) != step {
+			t.Fatalf("expected step %d to keep every call, got %d", step, len(shown))
+		}
+		for index := range previous {
+			if previous[index].ContentText() != shown[index].ContentText() {
+				cuts++
+				break
+			}
+		}
+		previous = shown
+	}
+	if cuts == 0 || cuts > 6 {
+		t.Fatalf("expected the shown history to change only when the budget is reached again, got %d changes in %d steps", cuts, len(observations))
 	}
 }

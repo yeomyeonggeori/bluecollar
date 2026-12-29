@@ -251,7 +251,7 @@ func recordedEffectsContext(observations []turnObservation) string {
 			if target != "" {
 				line += " " + target
 			}
-			lines = append(lines, "- "+line+" ("+observation.Tool+", "+observation.ObservationID+")")
+			lines = append(lines, "- "+line+" ("+strings.Join(nonEmptyStrings([]string{observation.Tool, observation.ObservationID}), ", ")+")")
 		}
 	}
 	if len(lines) == 0 {

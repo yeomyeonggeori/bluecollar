@@ -31,6 +31,11 @@ func stateWithContextSummary(state agentTaskState, summary TaskContextSummary, p
 	return state
 }
 
+func shownPrompt(state agentTaskState, summary TaskContextSummary, pinnedIDs map[string]bool, pruning toolResultPruning) agentTaskState {
+	withShownImages := withPromptObservations(state, withoutImagesThatLeft(state.Observations, state.Options.ContextWindowTokens))
+	return pruning.appliedTo(stateWithContextSummary(withShownImages, summary, pinnedIDs))
+}
+
 func conversationMessageKey(message agentcontract.VisibleContextMessage) string {
 	digest := sha256.Sum256([]byte(marshalEventBody(message)))
 	return hex.EncodeToString(digest[:])
@@ -42,7 +47,8 @@ func contextCompactionBoundary(state agentTaskState) string {
 }
 
 func hasCompactableConversation(state agentTaskState) bool {
-	return len(state.Request.VisibleContext.Messages) > 1 && len(marshalEventBody(state.Request.VisibleContext.Messages)) >= taskContextCompactionMinimumNewCharacters
+	messages := state.Request.VisibleContext.Messages
+	return len(messages) > 1 && len(marshalEventBody(messages[:len(messages)-1])) >= compactableConversationMinimumCharacters
 }
 
 func (runner *AgentTurnRunner) selectContextForAction(ctx context.Context, taskRunID string, original agentTaskState, visible agentTaskState, previous TaskContextSummary, summary TaskContextSummary, plan taskContextCompactionPlan, pinnedIDs map[string]bool, events []agentcontract.TaskEvent) agentTaskState {
@@ -61,6 +67,7 @@ func (runner *AgentTurnRunner) selectContextForAction(ctx context.Context, taskR
 
 func summaryKeepingProjection(summary TaskContextSummary, previous TaskContextSummary, plan taskContextCompactionPlan) TaskContextSummary {
 	summary.ObservationID = "context-summary-" + plan.AttemptKey
+	summary.AttemptedThroughObservationID = plan.AttemptedThroughObservationID
 	summary.CompactedThroughObservationID = firstNonEmptyString(plan.CompactedThroughObservationID, previous.CompactedThroughObservationID)
 	summary.CompactedObservationIDs = append([]string{}, previous.CompactedObservationIDs...)
 	summary.OmittedToolObservationIDs = append([]string{}, previous.OmittedToolObservationIDs...)
@@ -145,7 +152,7 @@ func (runner *AgentTurnRunner) commitSelectedContext(ctx context.Context, taskRu
 	before := runner.estimateActionPromptTokenCount(visible)
 	after := runner.estimateActionPromptTokenCount(selected)
 	if after >= before {
-		runner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]any{"compactedThroughObservationID": plan.AttemptKey, "estimatedTokensBefore": before, "estimatedTokensAfter": after}))
+		runner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]any{"attemptedThroughObservationID": plan.AttemptedThroughObservationID, "estimatedTokensBefore": before, "estimatedTokensAfter": after}))
 		return visible
 	}
 	plan.CompactableObservations = newlyRemovedObservations(visible.Observations, summary)
@@ -155,7 +162,7 @@ func (runner *AgentTurnRunner) commitSelectedContext(ctx context.Context, taskRu
 	summary.SavedTranscript = firstNonEmptyString(runner.saveCompactedTranscript(ctx, taskRunID, original.Request.WorkspaceRootPath, plan), previous.SavedTranscript)
 	selected = stateWithContextSummary(original, summary, pinnedIDs)
 	if runner.estimateActionPromptTokenCount(selected) >= before {
-		runner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]any{"compactedThroughObservationID": plan.AttemptKey, "stage": "saved_transcript", "estimatedTokensBefore": before, "estimatedTokensAfter": runner.estimateActionPromptTokenCount(selected)}))
+		runner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]any{"attemptedThroughObservationID": plan.AttemptedThroughObservationID, "stage": "saved_transcript", "estimatedTokensBefore": before, "estimatedTokensAfter": runner.estimateActionPromptTokenCount(selected)}))
 		return visible
 	}
 	summary = summaryAccountingForCompactedObservations(summary, previous, selected.Observations, plan, events)

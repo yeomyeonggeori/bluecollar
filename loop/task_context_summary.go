@@ -15,13 +15,14 @@ const defaultCompactionTriggerTokens = 96000
 const maximumTokensPerImage = 4000
 const taskContextCompactionRecentObservationCount = 10
 const taskContextCompactionMinimumNewObservations = 6
-const taskContextCompactionMinimumNewCharacters = 20000
+const compactableConversationMinimumCharacters = 20000
 
 type TaskContextSummary struct {
 	TaskContextSummaryContent
 	ObservationID                     string   `json:"observationID,omitempty"`
 	CompactedThroughObservationID     string   `json:"compactedThroughObservationID,omitempty"`
 	CompactedObservationIDs           []string `json:"compactedObservationIDs,omitempty"`
+	AttemptedThroughObservationID     string   `json:"attemptedThroughObservationID"`
 	SavedTranscript                   string   `json:"savedTranscript,omitempty"`
 	OmittedToolObservationIDs         []string `json:"omittedToolObservationIDs,omitempty"`
 	SummarizedAssistantObservationIDs []string `json:"summarizedAssistantObservationIDs,omitempty"`
@@ -71,31 +72,44 @@ func taskContextSummaryFromTaskEvents(events []agentcontract.TaskEvent) TaskCont
 }
 
 func (agentTurnRunner *AgentTurnRunner) promptStateForAction(ctx context.Context, taskRunID string, state agentTaskState) agentTaskState {
-	taskEvents := agentTurnRunner.taskRunService.ListTaskEvent(taskRunID)
+	taskEvents := eventsOfCurrentAttempt(agentTurnRunner.taskRunService.ListTaskEvent(taskRunID))
 	currentSummary := latestTaskContextSummary(state.ContextSummary, taskEvents)
 	pinnedObservationIDs := pinnedPromptObservationIDs(state.Observations)
 	promptState := stateWithContextSummary(state, currentSummary, pinnedObservationIDs)
-	estimatedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(promptState)
-	if estimatedTokenCount <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
-		return promptState
+	previous := latestToolResultsPruned(taskEvents)
+	prunedState := shownPrompt(state, currentSummary, pinnedObservationIDs, previous.toolResultPruning)
+	estimatedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(prunedState)
+	if estimatedTokenCount <= nextQuickpactionTokens(previous, state.Options.ContextWindowTokens) {
+		return prunedState
 	}
-	quickpactedObservations, quickpactedTokens := agentTurnRunner.quickpactPromptObservations(taskRunID, promptState, promptState.Observations, pinnedObservationIDs, estimatedTokenCount)
-	quickpactedState := withPromptObservations(promptState, quickpactedObservations)
-	if quickpactedTokens <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
-		return quickpactedState
+	quickpacted, pruned := agentTurnRunner.quickpactPrompt(prunedState, previous, pinnedObservationIDs, estimatedTokenCount)
+	if pruned.EstimatedTokensAfter <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) || !hasEnoughNewObservationsForCompaction(state.Observations, taskEvents) {
+		return agentTurnRunner.keepQuickpacted(taskRunID, quickpacted, pruned)
 	}
-	plan, shouldCompact := buildTaskContextCompactionPlan(promptState.Observations, currentSummary, pinnedObservationIDs)
-	shouldCompact = shouldCompact || hasCompactableConversation(promptState)
+	agentTurnRunner.compactTaskContext(ctx, taskRunID, state, promptState, currentSummary, pinnedObservationIDs, taskEvents)
+	summary := latestTaskContextSummary(currentSummary, eventsOfCurrentAttempt(agentTurnRunner.taskRunService.ListTaskEvent(taskRunID)))
+	compacted := shownPrompt(state, summary, pinnedObservationIDs, previous.toolResultPruning)
+	if agentTurnRunner.estimateActionPromptTokenCount(compacted) <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
+		return compacted
+	}
+	compacted = shownPrompt(state, summary, pinnedObservationIDs, pruned.toolResultPruning)
+	pruned.EstimatedTokensAfter = agentTurnRunner.estimateActionPromptTokenCount(compacted)
+	return agentTurnRunner.keepQuickpacted(taskRunID, compacted, pruned)
+}
+
+func (agentTurnRunner *AgentTurnRunner) compactTaskContext(ctx context.Context, taskRunID string, state agentTaskState, promptState agentTaskState, currentSummary TaskContextSummary, pinnedObservationIDs map[string]bool, taskEvents []agentcontract.TaskEvent) {
+	plan, shouldCompact := buildTaskContextCompactionPlan(promptState.Observations, pinnedObservationIDs)
+	if !shouldCompact && !hasCompactableConversation(promptState) {
+		return
+	}
 	plan.AttemptKey = contextCompactionBoundary(promptState)
-	if !shouldCompact || compactionAlreadyFreedNothing(taskEvents, plan.AttemptKey) {
-		return quickpactedState
-	}
+	plan.AttemptedThroughObservationID = lastObservationID(state.Observations)
 	summary, ok := agentTurnRunner.generateTaskContextSummary(ctx, promptState, currentSummary)
 	if !ok {
-		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]string{"compactedThroughObservationID": plan.AttemptKey, "stage": "summary", "error": "no valid task-state summary was produced"}))
-		return quickpactedState
+		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]string{"attemptedThroughObservationID": plan.AttemptedThroughObservationID, "stage": "summary", "error": "no valid task-state summary was produced"}))
+		return
 	}
-	return agentTurnRunner.selectContextForAction(ctx, taskRunID, state, promptState, currentSummary, summary, plan, pinnedObservationIDs, taskEvents)
+	agentTurnRunner.selectContextForAction(ctx, taskRunID, state, promptState, currentSummary, summary, plan, pinnedObservationIDs, taskEvents)
 }
 
 func (agentTurnRunner *AgentTurnRunner) saveCompactedTranscript(ctx context.Context, taskRunID string, workspaceRootPath string, plan taskContextCompactionPlan) string {
@@ -153,24 +167,6 @@ func compactedTranscriptAdvice(spillRef ToolResultSpillRef) string {
 		advice += ". " + hint
 	}
 	return advice + " Look there when a detail the summary dropped matters, rather than redoing the step."
-}
-
-// Once a summary of the same observations came back no smaller than what it replaced,
-// asking for it again every step buys the same nothing and pays the summarizer for it.
-func compactionAlreadyFreedNothing(events []agentcontract.TaskEvent, compactedThroughObservationID string) bool {
-	trimmedObservationID := strings.TrimSpace(compactedThroughObservationID)
-	for _, taskEvent := range events {
-		if strings.TrimSpace(taskEvent.Name) != agentcontract.TaskEventAgentContextCompactionFreedNothing {
-			continue
-		}
-		attempt := struct {
-			CompactedThroughObservationID string `json:"compactedThroughObservationID"`
-		}{}
-		if json.Unmarshal([]byte(taskEvent.Body), &attempt) == nil && strings.TrimSpace(attempt.CompactedThroughObservationID) == trimmedObservationID {
-			return true
-		}
-	}
-	return false
 }
 
 func summaryAccountingForCompactedObservations(summary TaskContextSummary, previousSummary TaskContextSummary, compactedObservations []turnObservation, plan taskContextCompactionPlan, events []agentcontract.TaskEvent) TaskContextSummary {
@@ -278,6 +274,7 @@ func withPromptObservations(state agentTaskState, observations []turnObservation
 
 type taskContextCompactionPlan struct {
 	AttemptKey                    string
+	AttemptedThroughObservationID string
 	ConversationMessages          []agentcontract.VisibleContextMessage
 	PreviousTranscript            string
 	CompactableObservations       []turnObservation
@@ -285,10 +282,7 @@ type taskContextCompactionPlan struct {
 	CompactedThroughObservationID string
 }
 
-func buildTaskContextCompactionPlan(observations []turnObservation, summary TaskContextSummary, pinnedObservationIDs map[string]bool) (taskContextCompactionPlan, bool) {
-	if !hasEnoughNewObservationsForCompaction(observations, summary.CompactedThroughObservationID) {
-		return taskContextCompactionPlan{}, false
-	}
+func buildTaskContextCompactionPlan(observations []turnObservation, pinnedObservationIDs map[string]bool) (taskContextCompactionPlan, bool) {
 	cutoffIndex := len(observations) - taskContextCompactionRecentObservationCount
 	if cutoffIndex <= 0 {
 		return taskContextCompactionPlan{}, false
@@ -305,12 +299,34 @@ func buildTaskContextCompactionPlan(observations []turnObservation, summary Task
 	return plan, len(plan.CompactableObservations) > 0
 }
 
-func hasEnoughNewObservationsForCompaction(observations []turnObservation, compactedThroughObservationID string) bool {
-	newObservations := observationsAfterObservationID(observations, compactedThroughObservationID)
-	if len(newObservations) >= taskContextCompactionMinimumNewObservations {
-		return true
+// A summary that was just written, or that freed nothing, is worth paying for again only
+// once there is more to summarize. Trimming still runs on the steps between.
+func hasEnoughNewObservationsForCompaction(observations []turnObservation, events []agentcontract.TaskEvent) bool {
+	attemptedThroughObservationID, wasAttempted := lastCompactionAttempt(events)
+	return !wasAttempted || len(observationsAfterObservationID(observations, attemptedThroughObservationID)) >= taskContextCompactionMinimumNewObservations
+}
+
+func lastCompactionAttempt(events []agentcontract.TaskEvent) (string, bool) {
+	for index := len(events) - 1; index >= 0; index-- {
+		name := strings.TrimSpace(events[index].Name)
+		if name != agentcontract.TaskEventAgentContextSummary && name != agentcontract.TaskEventAgentContextCompactionFreedNothing {
+			continue
+		}
+		var attempt struct {
+			AttemptedThroughObservationID *string `json:"attemptedThroughObservationID"`
+		}
+		if json.Unmarshal([]byte(events[index].Body), &attempt) == nil && attempt.AttemptedThroughObservationID != nil {
+			return *attempt.AttemptedThroughObservationID, true
+		}
 	}
-	return observationsCharacterCount(newObservations) >= taskContextCompactionMinimumNewCharacters
+	return "", false
+}
+
+func lastObservationID(observations []turnObservation) string {
+	if len(observations) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(observations[len(observations)-1].ObservationID)
 }
 
 func observationsAfterObservationID(observations []turnObservation, observationID string) []turnObservation {
@@ -324,14 +340,6 @@ func observationsAfterObservationID(observations []turnObservation, observationI
 		}
 	}
 	return observations
-}
-
-func observationsCharacterCount(observations []turnObservation) int {
-	count := 0
-	for _, observation := range observations {
-		count += len(observation.ContentText()) + len(observation.Summary)
-	}
-	return count
 }
 
 func promptVisibleObservations(observations []turnObservation, summary TaskContextSummary, pinnedObservationIDs map[string]bool) []turnObservation {
@@ -384,19 +392,27 @@ func pinnedPromptObservationIDs(observations []turnObservation) map[string]bool 
 }
 
 func pinActiveFailureDebtObservations(pinnedObservationIDs map[string]bool, observations []turnObservation) {
-	failureDebt, hasFailureDebt := activeFailureDebt(observations)
-	if !hasFailureDebt {
-		return
-	}
-	for index, observation := range observations {
-		if strings.TrimSpace(observation.ObservationID) != strings.TrimSpace(failureDebt.LatestFailure.ObservationID) {
-			continue
+	failureDebt, _ := activeFailureDebt(observations)
+	isAfterLatestFailure := false
+	for _, observation := range recoveryEpisodeObservations(observations) {
+		observationID := strings.TrimSpace(observation.ObservationID)
+		isAfterLatestFailure = isAfterLatestFailure || observationID == strings.TrimSpace(failureDebt.LatestFailure.ObservationID)
+		if isAfterLatestFailure || observation.Failed() {
+			pinnedObservationIDs[observationID] = true
 		}
-		for _, activeObservation := range observations[index:] {
-			pinnedObservationIDs[strings.TrimSpace(activeObservation.ObservationID)] = true
-		}
-		return
 	}
+}
+
+// A recorded effect outlives its call in the list of state changes, so the call may go when
+// nothing else frees enough. An open recovery episode and a delivery have to stay whole.
+func unstrippableObservationIDs(observations []turnObservation) map[string]bool {
+	unstrippableIDs := stringSet(observationIDsOf(recoveryEpisodeObservations(observations)))
+	for _, observation := range observations {
+		if toolexposure.IsArtifactDeliveryTool(observation.Tool) {
+			unstrippableIDs[observation.ObservationID] = true
+		}
+	}
+	return unstrippableIDs
 }
 
 func (agentTurnRunner *AgentTurnRunner) generateTaskContextSummary(ctx context.Context, state agentTaskState, currentSummary TaskContextSummary) (TaskContextSummary, bool) {
@@ -450,6 +466,7 @@ func normalizeTaskContextSummary(summary TaskContextSummary) TaskContextSummary 
 		TaskContextSummaryContent:         normalizeSummaryContent(summary.TaskContextSummaryContent),
 		ObservationID:                     strings.TrimSpace(summary.ObservationID),
 		CompactedThroughObservationID:     strings.TrimSpace(summary.CompactedThroughObservationID),
+		AttemptedThroughObservationID:     summary.AttemptedThroughObservationID,
 		CompactedObservationIDs:           normalizeTaskContextSummaryList(summary.CompactedObservationIDs, 0),
 		OmittedToolObservationIDs:         normalizeTaskContextSummaryList(summary.OmittedToolObservationIDs, 0),
 		SummarizedAssistantObservationIDs: normalizeTaskContextSummaryList(summary.SummarizedAssistantObservationIDs, 0),

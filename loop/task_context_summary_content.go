@@ -102,7 +102,7 @@ func nonToolSummaryInput(state agentTaskState) map[string]any {
 	return map[string]any{
 		"request":               state.Request.Prompt,
 		"conversation":          state.Request.VisibleContext,
-		"inputParts":            state.Request.InputParts,
+		"inputParts":            inputPartsWithoutImageBytes(state.Request.InputParts),
 		"activeGoal":            state.Request.ActiveGoal,
 		"priorTask":             state.Request.PriorTask,
 		"scheduledRun":          state.Request.ScheduledRun,
@@ -112,6 +112,19 @@ func nonToolSummaryInput(state agentTaskState) map[string]any {
 		"executionState":        state.ExecutionState,
 		"outcomeContract":       state.Request.OutcomeContract,
 	}
+}
+
+func inputPartsWithoutImageBytes(parts []AgentPart) []AgentPart {
+	described := append([]AgentPart{}, parts...)
+	for index, part := range described {
+		if part.Image == nil {
+			continue
+		}
+		image := *part.Image
+		image.DataBase64 = ""
+		described[index].Image = &image
+	}
+	return described
 }
 
 func nonToolObservations(observations []turnObservation) []turnObservation {
@@ -126,7 +139,7 @@ func nonToolObservations(observations []turnObservation) []turnObservation {
 
 func assistantOnlyObservation(observation turnObservation) turnObservation {
 	return turnObservation{
-		ToolCallResult:      agentcontract.ToolCallResult{ObservationID: observation.ObservationID, Summary: observation.AssistantText},
+		ToolCallResult:      agentcontract.ToolCallResult{ObservationID: observation.ObservationID, Summary: observation.AssistantText, Effects: observation.Effects},
 		Action:              "assistant_message",
 		AssistantText:       observation.AssistantText,
 		ModelReasoning:      observation.ModelReasoning,

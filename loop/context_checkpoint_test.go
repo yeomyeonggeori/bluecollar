@@ -223,10 +223,10 @@ func TestACompactedRunResumesToExactlyWhatTheModelWasLastShown(t *testing.T) {
 		t.Fatalf("expected the resume to rebuild state: %v", errorValue)
 	}
 
-	shownObservationIDs := observationIDsOf(observationsExcept(promptObservations, checkpoint.ObservationID))
-	resumedObservationIDs := observationIDsOf(resumedState.Observations)
-	if strings.Join(shownObservationIDs, ",") != strings.Join(resumedObservationIDs, ",") {
-		t.Fatalf("a resume must show the model what it was last shown; last shown %v, resumed %v", shownObservationIDs, resumedObservationIDs)
+	resumedState.Options = services.runner.options
+	resumedObservations := services.runner.promptStateForAction(context.Background(), taskRun.TaskRunID, resumedState).Observations
+	if marshalEventBody(promptObservations) != marshalEventBody(resumedObservations) {
+		t.Fatalf("a resume must show the model what it was last shown; last shown %v, resumed %v", observationIDsOf(promptObservations), observationIDsOf(resumedObservations))
 	}
 	if resumedState.IterationCount != len(observations) {
 		t.Fatalf("expected the resumed run to still own its %d iterations, got %d", len(observations), resumedState.IterationCount)
