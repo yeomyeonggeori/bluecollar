@@ -2,6 +2,7 @@ package loop
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -221,6 +222,17 @@ func observationsShowingTheirImages(observations []turnObservation, contextWindo
 		}
 	}
 	return observations[firstShown:]
+}
+
+// Decided on the whole history, before anything is trimmed from it, so that trimming a later
+// step never makes room for an image the model already stopped seeing.
+func withoutImagesThatLeft(observations []turnObservation, contextWindowTokens int) []turnObservation {
+	shown := append([]turnObservation{}, observations...)
+	leftCount := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
+	for index := range shown[:leftCount] {
+		shown[index].Attachments = slices.DeleteFunc(append([]toolcontract.FileAttachment{}, shown[index].Attachments...), isImageAttachment)
+	}
+	return shown
 }
 
 func countImageAttachments(observation turnObservation) int {

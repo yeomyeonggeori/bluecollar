@@ -88,7 +88,9 @@ func (agentTurnRunner *AgentTurnRunner) llmCallObserverForTaskRun(taskRunID stri
 	return func(record llmCallRecord) {
 		agentTurnRunner.taskRunService.AppendLLMCall(taskRunID, record)
 		agentTurnRunner.noteModelInUse(record.Model)
-		agentTurnRunner.noteContextInUse(record.PromptTokens)
+		if record.SchemaName == agentActionSchemaName {
+			agentTurnRunner.noteContextInUse(record.PromptTokens)
+		}
 	}
 }
 

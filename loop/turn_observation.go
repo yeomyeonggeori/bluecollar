@@ -35,6 +35,7 @@ type turnObservation struct {
 	RecoveryActions      []toolcontract.RecoveryAction `json:"recoveryActions,omitempty"`
 	ReplyNotes           []string                      `json:"replyNotes,omitempty"`
 	ChangeCheck          *changeCheck                  `json:"changeCheck,omitempty"`
+	SavedOutput          string                        `json:"savedOutput,omitempty"`
 	DurationMS           int64                         `json:"durationMs"`
 }
 

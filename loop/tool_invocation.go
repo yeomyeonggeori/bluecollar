@@ -114,9 +114,11 @@ func (agentTurnRunner *AgentTurnRunner) saveToolObservation(ctx context.Context,
 	originalContent := content
 	isError := toolResult.Failed()
 	elisionAdvice := ""
+	spillRef := ToolResultSpillRef{}
 	if resultLimit := agentTurnRunner.toolResultLimit(); len(content) > resultLimit {
 		agentTurnRunner.taskArtifactService.AddTaskArtifactBody(taskRunID, agentcontract.ToolTaskEventName(toolName, agentcontract.ToolTaskEventResultSuffix), content)
-		elisionAdvice = elidedOutputAdvice(agentTurnRunner.spillToolResult(ctx, taskRunID, observationID, toolName, workspaceRootPath, content))
+		spillRef = agentTurnRunner.spillToolResult(ctx, taskRunID, observationID, toolName, workspaceRootPath, content)
+		elisionAdvice = elidedOutputAdvice(spillRef)
 		content = withMiddleElided(content, resultLimit) + "\n" + elisionAdvice
 	}
 	attachments := observedAttachments(toolResult)
@@ -151,6 +153,7 @@ func (agentTurnRunner *AgentTurnRunner) saveToolObservation(ctx context.Context,
 	}
 	observation.Summary = agentTurnRunner.buildToolResultSummary(ctx, taskRunID, toolName, originalContent, isError, attachments, elisionAdvice, toolResult)
 	observation.ToolInputKey = toolInputKey
+	observation.SavedOutput = strings.TrimSpace(strings.TrimSpace(spillRef.Locator) + " " + strings.TrimSpace(spillRef.RetrievalHint))
 	observation.DurationMS = durationMS
 	if observation.Failed() {
 		observation.AttemptFingerprint = attemptFingerprint(toolInputKey, observation.FailureCode())

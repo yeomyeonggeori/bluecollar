@@ -81,7 +81,7 @@ func TestContextSelectionKeepsConversationWhenToolOmissionIsEnough(t *testing.T)
 	request := AgentTurnRequest{Prompt: "inspect the collection", VisibleContext: agentcontract.VisibleContext{Messages: []agentcontract.VisibleContextMessage{{Speaker: "user", Text: "preserve the chosen format"}}}}
 	state := agentTaskState{Request: request, Options: services.runner.options, Observations: observations}
 	pinnedIDs := pinnedPromptObservationIDs(state.Observations)
-	plan, shouldCompact := buildTaskContextCompactionPlan(state.Observations, TaskContextSummary{}, pinnedIDs)
+	plan, shouldCompact := buildTaskContextCompactionPlan(state.Observations, pinnedIDs)
 	if !shouldCompact {
 		t.Fatal("expected compactable observations for selection")
 	}

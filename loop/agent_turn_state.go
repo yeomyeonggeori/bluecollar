@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -135,8 +136,14 @@ func observationsFromCheckpointAndTaskEvents(checkpoint TaskContextSummary, even
 	if !checkpoint.accountsForTaskEvents() {
 		return observationsFromTaskEvents(events)
 	}
+	checkpointedIDs := stringSet(slices.Concat(observationIDsOf(checkpoint.RetainedObservations), checkpoint.CompactedObservationIDs, checkpoint.OmittedToolObservationIDs))
 	observations := append([]turnObservation{}, checkpoint.RetainedObservations...)
-	return append(observations, observationsFromTaskEvents(taskEventsExcept(events, checkpoint.AccountedTaskEventIDs))...)
+	for _, observation := range observationsFromTaskEvents(taskEventsExcept(events, checkpoint.AccountedTaskEventIDs)) {
+		if !checkpointedIDs[observation.ObservationID] {
+			observations = append(observations, observation)
+		}
+	}
+	return observations
 }
 
 func taskEventsExcept(events []agentcontract.TaskEvent, excludedTaskEventIDs []string) []agentcontract.TaskEvent {
@@ -171,6 +178,12 @@ func observationsWithoutFailures(observations []turnObservation) []turnObservati
 }
 
 func shouldCleanRestartRestoredTask(events []agentcontract.TaskEvent) bool {
+	return len(eventsOfCurrentAttempt(events)) < len(events)
+}
+
+// A clean restart numbers its observations from the start again, so what the stalled attempt
+// summarized or trimmed by id says nothing about the attempt that follows it.
+func eventsOfCurrentAttempt(events []agentcontract.TaskEvent) []agentcontract.TaskEvent {
 	lastStallIndex := -1
 	for index, event := range events {
 		switch event.Name {
@@ -179,14 +192,14 @@ func shouldCleanRestartRestoredTask(events []agentcontract.TaskEvent) bool {
 		}
 	}
 	if lastStallIndex == -1 {
-		return false
+		return events
 	}
 	for index := lastStallIndex + 1; index < len(events); index++ {
 		if events[index].Name == agentcontract.TaskEventAgentSteerReceived || events[index].Name == agentcontract.TaskEventTaskSteerRequested {
-			return true
+			return events[lastStallIndex+1:]
 		}
 	}
-	return false
+	return events
 }
 
 func cleanRestartedAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent) agentTaskState {

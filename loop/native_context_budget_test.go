@@ -21,7 +21,7 @@ func TestNativeToolResultsTriggerExistingContextPruning(t *testing.T) {
 	if len(visible) != len(observations) {
 		t.Fatalf("expected the same observation IDs, got %d of %d", len(visible), len(observations))
 	}
-	if len(visible[0].ContentText()) > taskContextPruneThresholdCharacters {
+	if !strings.HasPrefix(visible[0].ContentText(), quickpactionStubPrefix) {
 		t.Fatal("native raw tool results exceeded the context budget but only their short summaries were counted")
 	}
 	if visible[len(visible)-1].ContentText() != observations[len(observations)-1].ContentText() {
@@ -60,7 +60,7 @@ func TestNativeContextPruningPreservesActiveFailureEvidence(t *testing.T) {
 	}
 	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect the collection"}, Options: options, Observations: observations}
 	visible := services.runner.promptStateForAction(context.Background(), "run-1", state).Observations
-	if len(visible[0].ContentText()) > taskContextPruneThresholdCharacters {
+	if !strings.HasPrefix(visible[0].ContentText(), quickpactionStubPrefix) {
 		t.Fatal("older unpinned results were not pruned")
 	}
 	for index := 21; index < len(observations); index++ {
