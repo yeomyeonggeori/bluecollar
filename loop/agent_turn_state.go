@@ -701,6 +701,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	}
 	messages = append(messages, chatMessageFromModelMessage(parts.personMessage))
 	messages = append(messages, transcript...)
+	messages[len(messages)-1].EndsReusablePrefix = true
 	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, toolsCalledThroughCall, failureFacts, hasFailureDebt, len(transcript) > 0)...)
 	return messages
 }
