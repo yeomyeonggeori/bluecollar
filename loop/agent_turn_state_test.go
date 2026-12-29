@@ -1476,6 +1476,12 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	if string(stepOneAppendPrefix) != string(stepTwoAppendPrefix) {
 		t.Fatalf("expected append-only prefix to stay byte-identical between step 1 and step 2.\nstep1=%s\nstep2=%s", stepOneAppendPrefix, stepTwoAppendPrefix)
 	}
+	for index, message := range stepTwo.Messages {
+		isSettled := index < len(stepTwo.Messages)-1
+		if message.EndsReusablePrefix != (isSettled && message.Role != "assistant") {
+			t.Fatalf("expected every message but the changing state to end a reusable prefix, got %d: %+v", index, message)
+		}
+	}
 	lastStepOne := stepOne.Messages[len(stepOne.Messages)-1]
 	lastStepTwo := stepTwo.Messages[len(stepTwo.Messages)-1]
 	if lastStepOne.Role != "user" || lastStepTwo.Role != "user" {
