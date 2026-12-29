@@ -259,3 +259,25 @@ func TestNoPieceOfALongNumberIsLeftBehind(t *testing.T) {
 		t.Fatalf("a path with a long number or a short number was lost: %v", names)
 	}
 }
+
+func TestAKeyIsLeftWholeOrNotAtAll(t *testing.T) {
+	for _, key := range []string{"AKIAIOSFODNN7EXAMP42", "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "AIzaSyA1234567890abcdefghijklmnopqrstu-"} {
+		text := "use " + key + " now please"
+		if names := distinctiveNames(text); len(names) != 1 || names[0] != key {
+			t.Fatalf("%q became %v, which redaction may not recognize", key, names)
+		}
+		for cut := 1; cut < len(text); cut++ {
+			if prefix := textPrefix(text, cut); strings.Contains(prefix, key[:4]) && !strings.Contains(prefix, key) {
+				t.Fatalf("cutting at %d left a piece of the key: %q", cut, prefix)
+			}
+		}
+	}
+}
+
+func TestALongNumberTouchingAWordLeavesNoPiece(t *testing.T) {
+	for _, text := range []string{"3782 822463 10005/Kim", "Kim/3782 822463 10005", "tel:+82 10 1234 5678/home", "id+821012345678"} {
+		if names := distinctiveNames(text); len(names) != 0 {
+			t.Fatalf("%q left %v", text, names)
+		}
+	}
+}

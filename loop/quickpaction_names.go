@@ -10,7 +10,7 @@ const (
 	quickpactionNamesMaximumCharacters = 400
 	quickpactionNameMaximumCharacters  = 120
 	quickpactionNameMinimumCharacters  = 5
-	quickpactionNameOuterPunctuation   = "./:-"
+	quickpactionNameOuterPunctuation   = "./:"
 	personalNumberMinimumDigits        = 9
 )
 
@@ -19,9 +19,8 @@ var (
 	distinctiveNamePattern = regexp.MustCompile(`[0-9/_.]|[a-z][A-Z]`)
 	letterPattern          = regexp.MustCompile(`[A-Za-z]`)
 	digitPattern           = regexp.MustCompile(`[0-9]`)
-	numberPattern          = regexp.MustCompile(`[0-9][0-9 \t\x{00A0}+.()-]*[0-9]`)
-	cutTokenPattern        = regexp.MustCompile(`[A-Za-z0-9_./:@+()-]*$`)
-	cutNumberPattern       = regexp.MustCompile(`[0-9 \t\x{00A0}+.()-]*$`)
+	numberPattern          = regexp.MustCompile(`[+]?[0-9][0-9 \t\x{00A0}+.()-]*[0-9]`)
+	wordPattern            = regexp.MustCompile(`[A-Za-z0-9_./:@+()-]+`)
 )
 
 // A host hides phone and card numbers by their whole shape. A piece of one, cut at a space or
@@ -35,8 +34,11 @@ func distinctiveNames(text string) []string {
 		for len(numbers) > 0 && numbers[0][1] <= span[0] {
 			numbers = numbers[1:]
 		}
-		if len(numbers) > 0 && numbers[0][0] < span[1] && !letterPattern.MatchString(candidate) {
-			continue
+		if len(numbers) > 0 && numbers[0][0] < span[1] {
+			isWholeNumberInside := span[0] <= numbers[0][0] && lastOverlapping(numbers, span[1])[1] <= span[1]
+			if !isWholeNumberInside || !letterPattern.MatchString(candidate) {
+				continue
+			}
 		}
 		name := strings.Trim(candidate, quickpactionNameOuterPunctuation)
 		if len(name) < quickpactionNameMinimumCharacters || len(name) > quickpactionNameMaximumCharacters || seen[name] || !distinctiveNamePattern.MatchString(name) {
@@ -58,14 +60,34 @@ func longNumberSpans(text string) [][]int {
 	return spans
 }
 
-// textPrefix never ends inside a word or a number, for the same reason.
+func lastOverlapping(spans [][]int, end int) []int {
+	last := spans[0]
+	for _, span := range spans {
+		if span[0] >= end {
+			break
+		}
+		last = span
+	}
+	return last
+}
+
+// textPrefix ends before a word or a long number rather than inside one, for the same reason.
 func textPrefix(text string, maximumBytes int) string {
 	if len(text) <= maximumBytes {
 		return text
 	}
-	prefix := strings.ToValidUTF8(text[:maximumBytes], "")
-	prefix = cutTokenPattern.ReplaceAllString(prefix, "")
-	return cutNumberPattern.ReplaceAllString(prefix, "")
+	spans := append(wordPattern.FindAllStringIndex(text, -1), longNumberSpans(text)...)
+	cut := maximumBytes
+	for isMoved := true; isMoved; {
+		isMoved = false
+		for _, span := range spans {
+			if span[0] < cut && cut < span[1] {
+				cut = span[0]
+				isMoved = true
+			}
+		}
+	}
+	return strings.ToValidUTF8(text[:cut], "")
 }
 
 // nameLedger counts where each path, identifier and number is still visible, so a removal
