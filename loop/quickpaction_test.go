@@ -52,8 +52,8 @@ func TestQuickpactionStubsOldestToolResultsUntilTargetAndIsIdempotent(t *testing
 		t.Fatal("expected already-stubbed oldest result to stay unchanged on a second pass")
 	}
 	secondPass, _, stubbedAgain := quickpactOldestToolResults(allStubbed, map[string]bool{"obs-002": true}, tokensAfterAll, 0)
-	if stubbedAgain != 0 || secondPass[0].ContentText() != allStubbed[0].ContentText() {
-		t.Fatalf("expected stubbing to be idempotent once all eligible results are stubbed, stubbedAgain=%d", stubbedAgain)
+	if len(stubbedAgain) != 0 || secondPass[0].ContentText() != allStubbed[0].ContentText() {
+		t.Fatalf("expected stubbing to be idempotent once all eligible results are stubbed, stubbedAgain=%v", stubbedAgain)
 	}
 }
 
@@ -144,5 +144,31 @@ func TestStepBudgetContextIncludesRuntimeMeter(t *testing.T) {
 	activeBudget := runner.stepBudgetContextWithMeter(activeState, 42*time.Second)
 	if !strings.Contains(activeBudget, "Meter:") || !strings.Contains(activeBudget, "context ~") || !strings.Contains(activeBudget, "elapsed 42s/") {
 		t.Fatalf("expected runtime meter with context and elapsed, got:\n%s", activeBudget)
+	}
+}
+
+func TestQuickpactionKeepsItsCutUntilTheBudgetIsReachedAgain(t *testing.T) {
+	services := newTurnRunnerTestServices(&nativeAgentActionLanguageModel{}, TurnOptions{ContextWindowTokens: 100000})
+	observations := numberedContextSummaryObservations(40, 20000, "verbose-output")
+	state := agentTaskState{Request: AgentTurnRequest{Prompt: "inspect codebase"}, Options: services.runner.options}
+
+	previous := []turnObservation{}
+	cuts := 0
+	for step := 1; step <= len(observations); step++ {
+		state.Observations = observations[:step]
+		shown := services.runner.promptStateForAction(t.Context(), "run-qp-stable", state).Observations
+		if len(shown) != step {
+			t.Fatalf("expected step %d to keep every call, got %d", step, len(shown))
+		}
+		for index := range previous {
+			if previous[index].ContentText() != shown[index].ContentText() {
+				cuts++
+				break
+			}
+		}
+		previous = shown
+	}
+	if cuts == 0 || cuts > 6 {
+		t.Fatalf("expected the shown history to change only when the budget is reached again, got %d changes in %d steps", cuts, len(observations))
 	}
 }

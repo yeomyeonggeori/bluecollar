@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -12,6 +13,70 @@ const (
 	quickpactionPreserveRecentCount  = 2
 	quickpactionStubPrefix           = "[quickpaction removed this "
 )
+
+// What was removed stays removed: choosing again from the whole history on every step
+// moves the cut each time, which rewrites the prompt's prefix and misses the cache.
+type toolResultPruning struct {
+	StubbedObservationIDs  []string `json:"stubbedObservationIDs"`
+	StrippedObservationIDs []string `json:"strippedObservationIDs"`
+}
+
+type toolResultsPrunedEvent struct {
+	toolResultPruning
+	Strategy              string `json:"strategy"`
+	EstimatedTokensBefore int    `json:"estimatedTokensBefore"`
+	EstimatedTokensAfter  int    `json:"estimatedTokensAfter"`
+	TargetTokens          int    `json:"targetTokens"`
+	StubbedCount          int    `json:"stubbedCount"`
+	StrippedCount         int    `json:"strippedCount"`
+}
+
+func latestToolResultPruning(events []agentcontract.TaskEvent) toolResultPruning {
+	for index := len(events) - 1; index >= 0; index-- {
+		if strings.TrimSpace(events[index].Name) != agentcontract.TaskEventAgentToolResultsPruned {
+			continue
+		}
+		var pruning toolResultPruning
+		if json.Unmarshal([]byte(events[index].Body), &pruning) == nil {
+			return pruning
+		}
+	}
+	return toolResultPruning{}
+}
+
+func (pruning toolResultPruning) appliedTo(observations []turnObservation, pinnedObservationIDs map[string]bool) []turnObservation {
+	stubbedIDs := stringSet(pruning.StubbedObservationIDs)
+	strippedIDs := stringSet(pruning.StrippedObservationIDs)
+	applied := make([]turnObservation, 0, len(observations))
+	for _, observation := range observations {
+		observationID := strings.TrimSpace(observation.ObservationID)
+		if pinnedObservationIDs[observationID] {
+			applied = append(applied, observation)
+			continue
+		}
+		if strippedIDs[observationID] {
+			if strings.TrimSpace(observation.AssistantText) != "" {
+				applied = append(applied, assistantOnlyObservation(observation))
+			}
+			continue
+		}
+		if stubbedIDs[observationID] {
+			observation, _ = quickpactedObservation(observation)
+		}
+		applied = append(applied, observation)
+	}
+	return applied
+}
+
+func quickpactedObservation(observation turnObservation) (turnObservation, bool) {
+	stub, isShorter := quickpactionShorterStub(observation.ContentText(), observation.Failed(), observation.Tool)
+	if !isShorter {
+		return observation, false
+	}
+	observation.Output.Content = stub
+	observation.Output.Data = nil
+	return observation, true
+}
 
 func quickpactionTargetTokens(contextWindowTokens int, currentTokens int) int {
 	halfCurrent := currentTokens / 2
@@ -34,11 +99,7 @@ func quickpactionStubText(content string, isError bool, toolName string) string 
 	if isError {
 		kind = "error result"
 	}
-	rerunHint := "re-run the tool if needed"
-	if trimmedTool := strings.TrimSpace(toolName); trimmedTool != "" {
-		rerunHint = "re-run " + trimmedTool + " if needed"
-	}
-	return fmt.Sprintf("%s%s (%d chars); %s]", quickpactionStubPrefix, kind, len(content), rerunHint)
+	return fmt.Sprintf("%s%s (%d chars) to free context; the call ran, and what you concluded from it is in your later messages. Call %s again only if what it reads has changed since or you need an exact value]", quickpactionStubPrefix, kind, len(content), firstNonEmptyString(strings.TrimSpace(toolName), "the tool"))
 }
 
 func quickpactionShorterStub(content string, isError bool, toolName string) (string, bool) {
@@ -52,42 +113,33 @@ func quickpactionShorterStub(content string, isError bool, toolName string) (str
 	return stub, true
 }
 
-func quickpactOldestToolResults(observations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokens int, targetTokens int) ([]turnObservation, int, int) {
+func quickpactOldestToolResults(observations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokens int, targetTokens int) ([]turnObservation, int, []string) {
 	cutoff := len(observations) - quickpactionPreserveRecentCount
 	if cutoff <= 0 || estimatedTokens <= targetTokens {
-		return observations, estimatedTokens, 0
+		return observations, estimatedTokens, nil
 	}
-	compacted := make([]turnObservation, len(observations))
-	copy(compacted, observations)
+	compacted := append([]turnObservation{}, observations...)
 	currentTokens := estimatedTokens
-	stubbedCount := 0
+	stubbedIDs := []string{}
 	for index := 0; index < cutoff && currentTokens > targetTokens; index++ {
 		observation := compacted[index]
-		if strings.TrimSpace(observation.Tool) == "" || pinnedObservationIDs[strings.TrimSpace(observation.ObservationID)] {
+		observationID := strings.TrimSpace(observation.ObservationID)
+		if strings.TrimSpace(observation.Tool) == "" || pinnedObservationIDs[observationID] {
 			continue
 		}
-		content := observation.ContentText()
-		stub, isShorter := quickpactionShorterStub(content, observation.Failed(), observation.Tool)
+		stubbed, isShorter := quickpactedObservation(observation)
 		if !isShorter {
 			continue
 		}
-		savedBytes := len(content) - len(stub)
-		compacted[index].Output.Content = stub
-		compacted[index].Output.Data = nil
-		currentTokens -= savedBytes / charactersPerToken
-		stubbedCount++
+		compacted[index] = stubbed
+		currentTokens -= (len(observation.ContentText()) - len(stubbed.ContentText())) / charactersPerToken
+		stubbedIDs = append(stubbedIDs, observationID)
 	}
-	if stubbedCount == 0 {
-		return observations, estimatedTokens, 0
-	}
-	return compacted, currentTokens, stubbedCount
+	return compacted, currentTokens, stubbedIDs
 }
 
-func quickpactStripOldestToolCalls(observations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokens int, targetTokens int) ([]turnObservation, int, int) {
+func toolCallsToStrip(observations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokens int, targetTokens int) []string {
 	cutoff := len(observations) - quickpactionPreserveRecentCount
-	if cutoff <= 0 || estimatedTokens <= targetTokens {
-		return observations, estimatedTokens, 0
-	}
 	candidateIDs := []string{}
 	currentTokens := estimatedTokens
 	for index := 0; index < cutoff && currentTokens > targetTokens; index++ {
@@ -97,75 +149,42 @@ func quickpactStripOldestToolCalls(observations []turnObservation, pinnedObserva
 			continue
 		}
 		savedBytes := len(observation.ContentText()) + len(observation.ToolInput) + len(observation.Tool)
-		if savedBytes <= 0 {
-			continue
-		}
 		candidateIDs = append(candidateIDs, observationID)
 		currentTokens -= savedBytes / charactersPerToken
 	}
-	safeOmissions := stringSet(omissionsKeepingDependencies(candidateIDs, observations))
-	if len(safeOmissions) == 0 {
-		return observations, estimatedTokens, 0
-	}
-	compacted := make([]turnObservation, 0, len(observations))
-	strippedCount := 0
-	for _, observation := range observations {
-		observationID := strings.TrimSpace(observation.ObservationID)
-		if !safeOmissions[observationID] {
-			compacted = append(compacted, observation)
-			continue
-		}
-		strippedCount++
-		if strings.TrimSpace(observation.AssistantText) != "" {
-			compacted = append(compacted, assistantOnlyObservation(observation))
-		}
-	}
-	return compacted, currentTokens, strippedCount
+	return omissionsKeepingDependencies(candidateIDs, observations)
 }
 
-func (agentTurnRunner *AgentTurnRunner) quickpactPromptObservations(taskRunID string, state agentTaskState, promptObservations []turnObservation, pinnedObservationIDs map[string]bool, estimatedTokens int) ([]turnObservation, int) {
-	triggerTokens := compactionTriggerTokenThreshold(state.Options.ContextWindowTokens)
+func (agentTurnRunner *AgentTurnRunner) quickpactPrompt(state agentTaskState, previous toolResultPruning, pinnedObservationIDs map[string]bool, estimatedTokens int) (agentTaskState, toolResultsPrunedEvent) {
 	targetTokens := quickpactionTargetTokens(state.Options.ContextWindowTokens, estimatedTokens)
+	observations, _, stubbedIDs := quickpactOldestToolResults(state.Observations, pinnedObservationIDs, estimatedTokens, targetTokens)
+	quickpacted := withPromptObservations(state, observations)
+	afterTokens := agentTurnRunner.estimateActionPromptTokenCount(quickpacted)
 
-	stubbed, estimatedAfterStub, stubbedCount := quickpactOldestToolResults(promptObservations, pinnedObservationIDs, estimatedTokens, targetTokens)
-	working := stubbed
-	afterTokens := estimatedTokens
-	if stubbedCount > 0 {
-		afterTokens = agentTurnRunner.estimateActionPromptTokenCount(withPromptObservations(state, working))
-		if afterTokens >= estimatedTokens {
-			working = promptObservations
-			afterTokens = estimatedTokens
-			stubbedCount = 0
-		}
+	strippedIDs := []string{}
+	if afterTokens > compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
+		strippedIDs = toolCallsToStrip(observations, pinnedObservationIDs, afterTokens, targetTokens)
+		quickpacted = withPromptObservations(state, toolResultPruning{StrippedObservationIDs: strippedIDs}.appliedTo(observations, pinnedObservationIDs))
+		afterTokens = agentTurnRunner.estimateActionPromptTokenCount(quickpacted)
 	}
 
-	strippedCount := 0
-	if afterTokens > triggerTokens {
-		candidateBase := working
-		if estimatedAfterStub < afterTokens {
-			estimatedAfterStub = afterTokens
-		}
-		stripped, _, count := quickpactStripOldestToolCalls(candidateBase, pinnedObservationIDs, estimatedAfterStub, targetTokens)
-		if count > 0 {
-			strippedTokens := agentTurnRunner.estimateActionPromptTokenCount(withPromptObservations(state, stripped))
-			if strippedTokens < afterTokens {
-				working = stripped
-				afterTokens = strippedTokens
-				strippedCount = count
-			}
-		}
+	return quickpacted, toolResultsPrunedEvent{
+		toolResultPruning: toolResultPruning{
+			StubbedObservationIDs:  appendMissingStrings(previous.StubbedObservationIDs, stubbedIDs),
+			StrippedObservationIDs: appendMissingStrings(previous.StrippedObservationIDs, strippedIDs),
+		},
+		Strategy:              "quickpaction",
+		EstimatedTokensBefore: estimatedTokens,
+		EstimatedTokensAfter:  afterTokens,
+		TargetTokens:          targetTokens,
+		StubbedCount:          len(stubbedIDs),
+		StrippedCount:         len(strippedIDs),
 	}
+}
 
-	if stubbedCount == 0 && strippedCount == 0 {
-		return promptObservations, estimatedTokens
+func (agentTurnRunner *AgentTurnRunner) keepQuickpacted(taskRunID string, quickpacted agentTaskState, pruned toolResultsPrunedEvent) agentTaskState {
+	if pruned.StubbedCount+pruned.StrippedCount > 0 {
+		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(pruned))
 	}
-	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(map[string]any{
-		"strategy":              "quickpaction",
-		"estimatedTokensBefore": estimatedTokens,
-		"estimatedTokensAfter":  afterTokens,
-		"targetTokens":          targetTokens,
-		"stubbedCount":          stubbedCount,
-		"strippedCount":         strippedCount,
-	}))
-	return working, afterTokens
+	return quickpacted
 }

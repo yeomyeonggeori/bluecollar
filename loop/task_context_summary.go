@@ -75,27 +75,29 @@ func (agentTurnRunner *AgentTurnRunner) promptStateForAction(ctx context.Context
 	currentSummary := latestTaskContextSummary(state.ContextSummary, taskEvents)
 	pinnedObservationIDs := pinnedPromptObservationIDs(state.Observations)
 	promptState := stateWithContextSummary(state, currentSummary, pinnedObservationIDs)
-	estimatedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(promptState)
+	pruning := latestToolResultPruning(taskEvents)
+	prunedState := withPromptObservations(promptState, pruning.appliedTo(promptState.Observations, pinnedObservationIDs))
+	estimatedTokenCount := agentTurnRunner.estimateActionPromptTokenCount(prunedState)
 	if estimatedTokenCount <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
-		return promptState
+		return prunedState
 	}
-	quickpactedObservations, quickpactedTokens := agentTurnRunner.quickpactPromptObservations(taskRunID, promptState, promptState.Observations, pinnedObservationIDs, estimatedTokenCount)
-	quickpactedState := withPromptObservations(promptState, quickpactedObservations)
-	if quickpactedTokens <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
-		return quickpactedState
+	quickpacted, pruned := agentTurnRunner.quickpactPrompt(prunedState, pruning, pinnedObservationIDs, estimatedTokenCount)
+	if pruned.EstimatedTokensAfter <= compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
+		return agentTurnRunner.keepQuickpacted(taskRunID, quickpacted, pruned)
 	}
 	plan, shouldCompact := buildTaskContextCompactionPlan(promptState.Observations, currentSummary, pinnedObservationIDs)
 	shouldCompact = shouldCompact || hasCompactableConversation(promptState)
 	plan.AttemptKey = contextCompactionBoundary(promptState)
 	if !shouldCompact || compactionAlreadyFreedNothing(taskEvents, plan.AttemptKey) {
-		return quickpactedState
+		return agentTurnRunner.keepQuickpacted(taskRunID, quickpacted, pruned)
 	}
 	summary, ok := agentTurnRunner.generateTaskContextSummary(ctx, promptState, currentSummary)
 	if !ok {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentContextCompactionFreedNothing, marshalEventBody(map[string]string{"compactedThroughObservationID": plan.AttemptKey, "stage": "summary", "error": "no valid task-state summary was produced"}))
-		return quickpactedState
+		return agentTurnRunner.keepQuickpacted(taskRunID, quickpacted, pruned)
 	}
-	return agentTurnRunner.selectContextForAction(ctx, taskRunID, state, promptState, currentSummary, summary, plan, pinnedObservationIDs, taskEvents)
+	selected := agentTurnRunner.selectContextForAction(ctx, taskRunID, state, promptState, currentSummary, summary, plan, pinnedObservationIDs, taskEvents)
+	return withPromptObservations(selected, pruning.appliedTo(selected.Observations, pinnedObservationIDs))
 }
 
 func (agentTurnRunner *AgentTurnRunner) saveCompactedTranscript(ctx context.Context, taskRunID string, workspaceRootPath string, plan taskContextCompactionPlan) string {
