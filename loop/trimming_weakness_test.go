@@ -44,7 +44,7 @@ func TestACleanRestartIsNotTrimmedByTheAttemptBeforeIt(t *testing.T) {
 	for _, observation := range numberedContextSummaryObservations(6, 2000, "before") {
 		services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, "tool.bash.result", marshalEventBody(observation))
 	}
-	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(toolResultPruning{StubbedObservationIDs: []string{"obs-002", "obs-003"}, StrippedObservationIDs: []string{"obs-001"}}))
+	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(toolResultPruning{ResultNotes: map[string]string{"obs-002": "old", "obs-003": "old"}, CallNotes: map[string]string{"obs-001": "old"}}))
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentNoProgressLoopPaused, "{}")
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentSteerReceived, "{}")
 
@@ -152,7 +152,7 @@ func TestStrippingDoesNotBringBackImagesThatHadLeft(t *testing.T) {
 		observations = append(observations, observationCarryingAnImage(nextObservationID(index)))
 	}
 	leftCount := len(observations) - len(observationsShowingTheirImages(observations, 100000))
-	pruning := toolResultPruning{StrippedObservationIDs: []string{"obs-008", "obs-009", "obs-010", "obs-011"}}
+	pruning := toolResultPruning{CallNotes: map[string]string{"obs-008": "seen", "obs-009": "seen", "obs-010": "seen", "obs-011": "seen"}}
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(pruning))
 
 	shown := services.runner.promptStateForAction(t.Context(), taskRun.TaskRunID, agentTaskState{Request: AgentTurnRequest{Prompt: "look"}, Options: services.runner.options, Observations: observations}).Observations
@@ -165,16 +165,15 @@ func TestStrippingDoesNotBringBackImagesThatHadLeft(t *testing.T) {
 func TestATrimmedResultStillSaysWhereItWasSaved(t *testing.T) {
 	observation := newContentObservation("obs-001", "continue", "bash", strings.Repeat("x", 5000))
 	observation.SavedOutput = "/work/.results/obs-001.txt"
-	stubbed, _ := quickpactedObservation(observation)
-	if !strings.Contains(stubbed.ContentText(), "/work/.results/obs-001.txt") {
-		t.Fatalf("the saved file is no longer reachable: %s", stubbed.ContentText())
+	if note := resultNote(observation, nil); !strings.Contains(note, "/work/.results/obs-001.txt") {
+		t.Fatalf("the saved file is no longer reachable: %s", note)
 	}
 }
 
 func TestStrippingPassesOverResultsAnotherStepNeeds(t *testing.T) {
 	observations := numberedContextSummaryObservations(14, 4000, "row")
 	observations[13].RelatedResultIDs = []string{"obs-001", "obs-002", "obs-003"}
-	if stripped := toolCallsToStrip(observations, 10000, 7000); len(stripped) == 0 {
+	if removed := removeOldestCalls(observations, newNameLedger(observations), 10000, 7000); len(removed) == 0 {
 		t.Fatal("results needed later were counted as freed, so nothing was stripped")
 	}
 }
@@ -182,9 +181,36 @@ func TestStrippingPassesOverResultsAnotherStepNeeds(t *testing.T) {
 func TestARefusalIsNotTrimmedAsACallThatRan(t *testing.T) {
 	observations := numberedContextSummaryObservations(6, 4000, "row")
 	observations[0].Action = "policy"
-	shown, _, _ := quickpactOldestToolResults(observations, map[string]bool{}, 10000, 100)
-	if shown[0].ContentText() != observations[0].ContentText() {
-		t.Fatalf("a refusal now reads as a call that ran: %s", shown[0].ContentText())
+	notes := shortenOldestResults(observations, newNameLedger(observations), map[string]bool{}, 10000, 100)
+	if len(notes) == 0 || notes[observations[0].ObservationID] != "" {
+		t.Fatalf("a refusal now reads as a call that ran, or nothing was shortened: %v", notes)
+	}
+}
+
+func TestANoteNamesOnlyWhatWouldVanish(t *testing.T) {
+	observations := numberedContextSummaryObservations(6, 4000, "row")
+	observations[0].Output.Content += " port 48213 in src/server/listen.go, see README.md"
+	observations[5].AssistantText = "README.md explains it"
+	note := shortenOldestResults(observations, newNameLedger(observations), map[string]bool{}, 10000, 100)["obs-001"]
+	if !strings.Contains(note, "48213") || !strings.Contains(note, "src/server/listen.go") || strings.Contains(note, "README.md") {
+		t.Fatalf("the note should name what is shown nowhere else: %s", note)
+	}
+}
+
+func TestTheReasonOfAFailureSurvivesShortening(t *testing.T) {
+	observations := numberedContextSummaryObservations(6, 8000, "row")
+	observations[0].Failure = &toolcontract.ToolFailure{Kind: toolcontract.FailureUnknown, Code: toolcontract.FailureCodes.OperationFailed.String()}
+	observations[0].Output.Content = "disk is full " + observations[0].Output.Content
+	note := shortenOldestResults(observations, newNameLedger(observations), map[string]bool{}, 20000, 100)["obs-001"]
+	if !strings.HasPrefix(note, "disk is full") || strings.Contains(note, "The call ran") {
+		t.Fatalf("the failure lost its reason: %s", note)
+	}
+}
+
+func TestTheNewestWorkIsKeptBySize(t *testing.T) {
+	observations := numberedContextSummaryObservations(40, 400, "small")
+	if start := recentObservationStart(observations, 4000); start == 0 || start > 25 {
+		t.Fatalf("half of the target should hold more than two small results, kept from %d", start)
 	}
 }
 

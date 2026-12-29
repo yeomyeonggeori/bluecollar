@@ -31,7 +31,7 @@ func TestQuickpactionStubsOldestToolResultsUntilTargetAndIsIdempotent(t *testing
 	if len(firstPass.Observations) != len(observations) {
 		t.Fatalf("expected Stage 1 stubbing to keep every tool call entry, got %d of %d", len(firstPass.Observations), len(observations))
 	}
-	if !strings.HasPrefix(firstPass.Observations[0].ContentText(), quickpactionStubPrefix) {
+	if !strings.HasPrefix(firstPass.Observations[0].ContentText(), quickpactionNotePrefix) {
 		t.Fatalf("expected oldest unpinned result to be stubbed, got %q", firstPass.Observations[0].ContentText())
 	}
 	if firstPass.Observations[1].ContentText() != observations[1].ContentText() {
@@ -47,13 +47,14 @@ func TestQuickpactionStubsOldestToolResultsUntilTargetAndIsIdempotent(t *testing
 		t.Fatalf("expected stubbed prompt under trigger threshold, got %d", afterTokens)
 	}
 
-	allStubbed, tokensAfterAll, _ := quickpactOldestToolResults(firstPass.Observations, map[string]bool{"obs-002": true}, afterTokens, 0)
-	if allStubbed[0].ContentText() != firstPass.Observations[0].ContentText() {
-		t.Fatal("expected already-stubbed oldest result to stay unchanged on a second pass")
+	all := shortenOldestResults(firstPass.Observations, newNameLedger(firstPass.Observations), map[string]bool{"obs-002": true}, afterTokens, 0)
+	allShortened := toolResultPruning{ResultNotes: all}.appliedTo(firstPass)
+	if len(all) == 0 || all["obs-001"] != "" {
+		t.Fatalf("expected the rest to be shortened and the first note to stay as it was, got %d", len(all))
 	}
-	secondPass, _, stubbedAgain := quickpactOldestToolResults(allStubbed, map[string]bool{"obs-002": true}, tokensAfterAll, 0)
-	if len(stubbedAgain) != 0 || secondPass[0].ContentText() != allStubbed[0].ContentText() {
-		t.Fatalf("expected stubbing to be idempotent once all eligible results are stubbed, stubbedAgain=%v", stubbedAgain)
+	again := shortenOldestResults(allShortened.Observations, newNameLedger(allShortened.Observations), map[string]bool{"obs-002": true}, afterTokens, 0)
+	if len(again) != 0 {
+		t.Fatalf("expected shortening to be idempotent, shortened again: %v", again)
 	}
 }
 
@@ -114,7 +115,7 @@ func TestQuickpactionPrecedesDecisionModelWhenToolStubbingIsEnough(t *testing.T)
 	if len(provider.requests) != 0 || len(decisionModel.requests) != 0 {
 		t.Fatalf("expected quickpaction to avoid summary and decision calls, got summary=%d decision=%d", len(provider.requests), len(decisionModel.requests))
 	}
-	if !strings.HasPrefix(compacted.Observations[0].ContentText(), quickpactionStubPrefix) {
+	if !strings.HasPrefix(compacted.Observations[0].ContentText(), quickpactionNotePrefix) {
 		t.Fatalf("expected oldest tool result to be stubbed, got %q", compacted.Observations[0].ContentText())
 	}
 	if services.runner.estimateActionPromptTokenCount(compacted) > compactionTriggerTokenThreshold(state.Options.ContextWindowTokens) {
