@@ -2,10 +2,10 @@
   "maximumTotalBytes": 16384,
   "fixtures": {
     "conversation task with skills": {
-      "totalBytes": 11160,
+      "totalBytes": 11128,
       "instructionBytes": 5633,
       "actionToolBytes": 4550,
-      "messageBytes": 6610
+      "messageBytes": 6578
     },
     "workspace task": {
       "totalBytes": 10106,

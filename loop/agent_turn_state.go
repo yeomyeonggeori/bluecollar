@@ -50,6 +50,7 @@ type agentTaskState struct {
 	PlanStepToolNames                  []string
 	DeliveredAttachmentPaths           []string
 	StepExposure                       stepToolExposure
+	StartingToolNames                  []string
 }
 
 type stepToolExposure struct {
@@ -105,7 +106,11 @@ func agentTaskStateForTurn(request AgentTurnRequest, options TurnOptions, taskRu
 		state.Status = taskRun.Status
 		return state, nil
 	}
-	return restoreAgentTaskState(request, options, taskRun, events)
+	state, errorValue := restoreAgentTaskState(request, options, taskRun, events)
+	if request.IsRuntimeRestartResume {
+		state.StartingToolNames = startingToolNamesFromTaskEvents(events)
+	}
+	return state, errorValue
 }
 
 func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent) (agentTaskState, error) {
@@ -701,7 +706,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	parts := (PromptAssembler{}).buildNativeTurnParts(state.Request, state.Observations, state.systemInstruction(), state.ExecutionState)
 	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens, modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
-	toolsCalledThroughCall := toolsCalledThroughCallText(agentActionMenu(state).toolDefinitions)
+	tools := listedToolsFor(state)
 	messages := make([]model.ChatCompletionMessage, 0, 4+len(transcript))
 	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
 		messages = append(messages, chatMessageFromModelMessage(parts.sessionSystem))
@@ -710,14 +715,14 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 		messages = append(messages, chatMessageFromModelMessage(exchangeTurn))
 	}
 	conversationLength := len(messages)
-	if strings.TrimSpace(parts.turnContext) != "" {
-		messages = append(messages, runtimeTurn("context", parts.turnContext))
+	if turnContext := strings.Join(nonEmptyStrings([]string{parts.turnContext, tools.starting}), "\n\n"); turnContext != "" {
+		messages = append(messages, runtimeTurn("context", turnContext))
 	}
 	messages = append(messages, chatMessageFromModelMessage(parts.personMessage))
 	turnLength := len(messages)
 	messages = append(messages, transcript...)
 	markReusablePrefixes(messages, conversationLength, turnLength)
-	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, toolsCalledThroughCall, failureFacts, hasFailureDebt, len(transcript) > 0, closedActionsFor(state).stateText())...)
+	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, tools.changes, failureFacts, hasFailureDebt, len(transcript) > 0, closedActionsFor(state).stateText())...)
 	return messages
 }
 
@@ -771,12 +776,12 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessages(changingText string, toolsCalledThroughCall string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool, closedActionsText string) []model.ChatCompletionMessage {
+func trailingNativeRuntimeMessages(changingText string, toolChangesText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool, closedActionsText string) []model.ChatCompletionMessage {
 	sections := []string{}
 	if hasTranscript || hasFailureDebt {
 		sections = nonEmptyStrings([]string{strings.TrimSpace(changingText)})
 	}
-	sections = append(sections, nonEmptyStrings([]string{toolsCalledThroughCall})...)
+	sections = append(sections, nonEmptyStrings([]string{toolChangesText})...)
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}

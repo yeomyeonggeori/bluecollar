@@ -163,6 +163,9 @@ func (languageModel localRecoveryFallbackLanguageModel) GenerateChatCompletion(c
 }
 
 func requestOffersTool(request model.ChatCompletionRequest, toolName string) bool {
+	if len(request.Messages) > 0 && stringSliceContains(withdrawnToolNames(request.Messages[len(request.Messages)-1].Content), toolName) {
+		return false
+	}
 	return hasActionTool(request.Tools, toolName) || strings.Contains(joinChatMessageContent(request.Messages), "\n- "+toolName+": ")
 }
 
@@ -182,4 +185,14 @@ func listedInputSchema(t *testing.T, toolDefinitions []toolcontract.ToolDefiniti
 	}
 	t.Fatalf("expected %s among the tools called through call, got %s", toolName, toolsCalledThroughCallText(toolDefinitions))
 	return nil
+}
+
+func withdrawnToolNames(stateText string) []string {
+	marker, _, _ := strings.Cut(withdrawnToolsText([]string{"|"}), "|")
+	_, names, isStated := strings.Cut(stateText, marker)
+	if !isStated {
+		return nil
+	}
+	names, _, _ = strings.Cut(names, ".")
+	return strings.Split(names, ", ")
 }

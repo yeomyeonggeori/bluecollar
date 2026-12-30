@@ -348,10 +348,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		}
 		iterationRequest := agentTurnRunner.requestForStep(workContext, request, &state)
 		state.ShouldRestrictNextActionToTerminal = false
-		agentTurnRunner.appendEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentStepWorkingSet, marshalEventBody(map[string]any{
-			"step":     iteration,
-			"exposure": iterationRequest.ToolExposure,
-		}))
+		agentTurnRunner.recordStepWorkingSet(taskRun.TaskRunID, iteration, iterationRequest, state)
 		actionDocument, isBatched := takeBatchedAction(&state)
 		iterationSpentModelCall = !isBatched
 		var actionError error
@@ -631,6 +628,14 @@ func (agentTurnRunner *AgentTurnRunner) nextAction(ctx context.Context, taskRunI
 	return agentTurnRunner.decideActionPatiently(ctx, taskRunID, actionState)
 }
 
+func (agentTurnRunner *AgentTurnRunner) recordStepWorkingSet(taskRunID string, iteration int, iterationRequest AgentTurnRequest, state agentTaskState) {
+	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentStepWorkingSet, marshalEventBody(map[string]any{
+		"step":              iteration,
+		"exposure":          iterationRequest.ToolExposure,
+		"startingToolNames": state.StartingToolNames,
+	}))
+}
+
 func (agentTurnRunner *AgentTurnRunner) actionStateForIteration(iterationRequest AgentTurnRequest, state agentTaskState) agentTaskState {
 	return agentTaskState{
 		Request:           iterationRequest,
@@ -639,6 +644,7 @@ func (agentTurnRunner *AgentTurnRunner) actionStateForIteration(iterationRequest
 		ExecutionState:    state.ExecutionState,
 		ContextSummary:    state.ContextSummary,
 		SystemInstruction: state.SystemInstruction,
+		StartingToolNames: state.StartingToolNames,
 	}
 }
 
