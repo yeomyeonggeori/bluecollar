@@ -151,7 +151,7 @@ func TestStrippingDoesNotBringBackImagesThatHadLeft(t *testing.T) {
 	for index := 1; index <= 13; index++ {
 		observations = append(observations, observationCarryingAnImage(nextObservationID(index)))
 	}
-	leftCount := len(observations) - len(observationsShowingTheirImages(observations, 100000))
+	leftCount := len(observations) - len(imageWindowFor(100000, nil).shownIn(observations))
 	pruning := toolResultPruning{CallNotes: map[string]string{"obs-008": "seen", "obs-009": "seen", "obs-010": "seen", "obs-011": "seen"}}
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentToolResultsPruned, marshalEventBody(pruning))
 

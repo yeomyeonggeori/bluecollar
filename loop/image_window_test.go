@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yeomyeonggeori/bluecollar/messageimages"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
@@ -40,10 +41,10 @@ func observationsCarryingImages(count int) []turnObservation {
 
 func TestTheImagesShownStayWithinTheirShareOfTheContext(t *testing.T) {
 	for _, contextWindowTokens := range []int{0, 100_000, 272_000} {
-		maximum := max(imageBudgetTokens(contextWindowTokens)/maximumTokensPerImage, maxProgressObservations)
+		maximum := max(imageWindowFor(contextWindowTokens, nil).budgetTokens/maximumTokensPerImage, maxProgressObservations)
 		for count := 1; count <= maximum*4; count++ {
 			observations := observationsCarryingImages(count)
-			shown := observationsShowingTheirImages(observations, contextWindowTokens)
+			shown := imageWindowFor(contextWindowTokens, nil).shownIn(observations)
 			if len(shown) > maximum {
 				t.Fatalf("%d of %d images shown in a window of %d tokens", len(shown), count, contextWindowTokens)
 			}
@@ -62,8 +63,8 @@ func TestImagesLeaveTheTranscriptInBatches(t *testing.T) {
 	observations := observationsCarryingImages(imageCount)
 	brokenPrefixes := 0
 	for count := 2; count <= imageCount; count++ {
-		earlier, _ := json.Marshal(toolCallTranscript(observations[:count-1], contextWindowTokens, nil))
-		later, _ := json.Marshal(toolCallTranscript(observations[:count], contextWindowTokens, nil))
+		earlier, _ := json.Marshal(toolCallTranscript(observations[:count-1], imageWindowFor(contextWindowTokens, nil), nil))
+		later, _ := json.Marshal(toolCallTranscript(observations[:count], imageWindowFor(contextWindowTokens, nil), nil))
 		if !strings.HasPrefix(string(later), strings.TrimSuffix(string(earlier), "]")) {
 			brokenPrefixes++
 		}
@@ -80,7 +81,7 @@ func TestAnImageStaysWhileTheWorkIsStillAboutIt(t *testing.T) {
 		observationCarryingAnImage("obs-002"),
 	}
 
-	message := toolResultImageContextMessage(observationsShowingTheirImages(observations, 0))
+	message := toolResultImageContextMessage(imageWindowFor(0, nil).shownIn(observations), messageimages.MostPerRequest)
 
 	if len(message.Parts) != 1 {
 		t.Fatalf("the agent asked to look at this image and has to be able to see it, got %d parts", len(message.Parts))
@@ -133,14 +134,14 @@ func TestAnImageIsBudgetedByItsPixels(t *testing.T) {
 }
 
 func TestImagesThatFitTheirShareNeverLeaveTheTranscript(t *testing.T) {
-	const imageCount, contextWindowTokens = 60, 272_000
+	const imageCount, contextWindowTokens = messageimages.MostPerRequest, 272_000
 	observations := observationsCarryingImages(imageCount)
 	photograph := encodedImageOf(t, 1024, 768)
 	for index := range observations {
 		observations[index].Attachments[0].ContentBase64 = photograph
 	}
 
-	if shown := observationsShowingTheirImages(observations, contextWindowTokens); len(shown) != imageCount {
-		t.Fatalf("60 images of 1048 tokens fit in %d tokens, and only %d stayed", imageBudgetTokens(contextWindowTokens), len(shown))
+	if shown := imageWindowFor(contextWindowTokens, nil).shownIn(observations); len(shown) != imageCount {
+		t.Fatalf("%d images of 1048 tokens fit in their share, and only %d stayed", imageCount, len(shown))
 	}
 }

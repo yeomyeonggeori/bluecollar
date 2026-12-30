@@ -241,7 +241,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 	if errorValue != nil {
 		return agentTurnRunner.failLaunchStep(turnContext, taskRun, request, "restore_state", errorValue), nil
 	}
-	agentTurnRunner.bringBackImagesTheTurnAlreadyRead(workContext, taskRun.TaskRunID, state.Observations)
+	agentTurnRunner.bringBackImagesTheTurnAlreadyRead(workContext, taskRun.TaskRunID, state.Observations, imageWindowFor(agentTurnRunner.options.ContextWindowTokens, request.InputParts))
 	successfulToolCalls := map[string]turnObservation{}
 	agentTurnRunner.recordCarriedOutCalls(workContext, taskRun.TaskRunID, request, &state, successfulToolCalls)
 	limitPressureWarnings := map[string]bool{}

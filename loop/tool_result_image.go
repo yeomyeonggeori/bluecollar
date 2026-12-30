@@ -28,21 +28,20 @@ func rehydrateImageAttachments(
 	ctx context.Context,
 	taskRunID string,
 	observations []turnObservation,
-	contextWindowTokens int,
+	images imageWindow,
 	source ToolResultImageSource,
 ) []imageRehydrationOutcome {
 	if source == nil {
 		return nil
 	}
 	outcomes := []imageRehydrationOutcome{}
-	budget := imageBudgetTokens(contextWindowTokens)
 	shownImages, shownTokens := 0, 0
 	for _, observation := range slices.Backward(observations) {
-		if shownTokens > budget && shownImages >= maxProgressObservations {
+		if images.isFilledBy(shownImages, shownTokens) {
 			break
 		}
 		outcomes = append(outcomes, rehydrateObservation(ctx, taskRunID, observation, source)...)
-		shownImages += countImageAttachments(observation)
+		shownImages += images.countImages(observation)
 		shownTokens += observationImageTokens(observation)
 	}
 	slices.Reverse(outcomes)
@@ -78,8 +77,9 @@ func (agentTurnRunner *AgentTurnRunner) bringBackImagesTheTurnAlreadyRead(
 	ctx context.Context,
 	taskRunID string,
 	observations []turnObservation,
+	images imageWindow,
 ) {
-	outcomes := rehydrateImageAttachments(ctx, taskRunID, observations, agentTurnRunner.options.ContextWindowTokens, agentTurnRunner.toolResultImageSource)
+	outcomes := rehydrateImageAttachments(ctx, taskRunID, observations, images, agentTurnRunner.toolResultImageSource)
 	if len(outcomes) == 0 {
 		return
 	}

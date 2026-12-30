@@ -705,7 +705,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	parts := (PromptAssembler{}).buildNativeTurnParts(state.Request, state.Observations, state.systemInstruction(), state.ExecutionState)
-	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens, modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
+	transcript := toolCallTranscript(state.Observations, state.imageWindow(), modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
 	tools := listedToolsFor(state)
 	messages := make([]model.ChatCompletionMessage, 0, 4+len(transcript))
 	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
@@ -792,8 +792,8 @@ func trailingNativeRuntimeMessages(changingText string, toolChangesText string, 
 	return []model.ChatCompletionMessage{runtimeTurn("state", strings.Join(sections, "\n\n"))}
 }
 
-func toolResultImageMessages(observation turnObservation) []model.ChatCompletionMessage {
-	imageMessage := toolResultImageContextMessage([]turnObservation{observation})
+func toolResultImageMessages(observation turnObservation, most int) []model.ChatCompletionMessage {
+	imageMessage := toolResultImageContextMessage([]turnObservation{observation}, most)
 	if len(imageMessage.Parts) == 0 {
 		return nil
 	}
@@ -801,13 +801,13 @@ func toolResultImageMessages(observation turnObservation) []model.ChatCompletion
 }
 
 // A result the model reads as loose text says nothing about where it came from.
-func toolCallTranscript(observations []turnObservation, contextWindowTokens int, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
+func toolCallTranscript(observations []turnObservation, images imageWindow, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
 	transcript := []model.ChatCompletionMessage{}
-	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
+	firstShowingImages := len(observations) - len(images.shownIn(observations))
 	for index, observation := range observations {
 		transcript = append(transcript, observationTranscript(observation, toolSet)...)
 		if index >= firstShowingImages {
-			transcript = append(transcript, toolResultImageMessages(observation)...)
+			transcript = append(transcript, toolResultImageMessages(observation, images.most)...)
 		}
 	}
 	return transcript

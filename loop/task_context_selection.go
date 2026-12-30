@@ -32,7 +32,7 @@ func stateWithContextSummary(state agentTaskState, summary TaskContextSummary, p
 }
 
 func shownPrompt(state agentTaskState, summary TaskContextSummary, pinnedIDs map[string]bool, pruning toolResultPruning) agentTaskState {
-	withShownImages := withPromptObservations(state, withoutImagesThatLeft(state.Observations, state.Options.ContextWindowTokens))
+	withShownImages := withPromptObservations(state, state.imageWindow().withoutImagesThatLeft(state.Observations))
 	return pruning.appliedTo(stateWithContextSummary(withShownImages, summary, pinnedIDs))
 }
 

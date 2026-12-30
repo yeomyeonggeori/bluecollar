@@ -960,6 +960,10 @@ half of the conversation's share of the context, then the oldest go until half o
 that is left. Forty steps with an image each broke the prefix 28 times before;
 sixty now break it at most four times.
 
+An image is now counted by its pixels, so more of them stay, and a request carries
+at most 48 images with the person's own included, because Meta refuses more than 50.
+Past that, the oldest images the agent read go until half of their room is left.
+
 ## Open
 
 The runs that fail now fail in two shapes, and both come from the same place:

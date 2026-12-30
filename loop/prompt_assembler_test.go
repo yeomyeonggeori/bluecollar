@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"github.com/yeomyeonggeori/bluecollar/messageimages"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"strings"
 	"testing"
@@ -468,7 +469,7 @@ func TestWorkspaceContextCarriesTheHostsOwnSandboxDescription(t *testing.T) {
 }
 
 func TestATurnWithNoImagesIsNotToldToInspectThem(t *testing.T) {
-	message := toolResultImageContextMessage([]turnObservation{{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"}, Action: "continue", Tool: "bash"}})
+	message := toolResultImageContextMessage([]turnObservation{{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"}, Action: "continue", Tool: "bash"}}, messageimages.MostPerRequest)
 
 	if strings.TrimSpace(message.Content) != "" || len(message.Parts) != 0 {
 		t.Fatalf("a turn that produced no images carries an instruction about image parts that are not there: %q", message.Content)
