@@ -74,7 +74,7 @@ func openCatalog(ctx context.Context, mcpServers []acp.McpServer, resolveTranspo
 }
 
 func (openedCatalog *catalog) LoadImageContentBase64(ctx context.Context, taskRunID string, devicePath string) (string, error) {
-	result, errorValue := openedCatalog.toolSet.Invoke(toolcontract.WithTaskRunID(ctx, taskRunID), toolcontract.ToolInvocation{
+	result, errorValue := openedCatalog.toolSet.InvokeInternal(toolcontract.WithTaskRunID(ctx, taskRunID), toolcontract.ToolInvocation{
 		ToolName: toolcontract.ImageReadToolName,
 		Input:    toolcontract.MarshalToolInput(map[string]any{"path": devicePath}),
 	})
