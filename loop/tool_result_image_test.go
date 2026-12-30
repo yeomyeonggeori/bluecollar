@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"github.com/yeomyeonggeori/bluecollar/messageimages"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestAnImageComesBackFromTheFileItWasReadFrom(t *testing.T) {
 		"/workspace/private/people/somebody/inbox/buzz/dm/image": "aGVsbG8=",
 	}}
 
-	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, 0, source)
+	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(0, nil), source)
 
 	if observations[0].Attachments[0].ContentBase64 != "aGVsbG8=" {
 		t.Fatal("expected the image to come back")
@@ -53,7 +54,7 @@ func TestAnImageComesBackFromTheFileItWasReadFrom(t *testing.T) {
 	if len(outcomes) != 1 || outcomes[0].Failure != "" {
 		t.Fatalf("expected one quiet success, got %+v", outcomes)
 	}
-	if len(toolResultImageContextMessage(observations).Parts) != 1 {
+	if len(toolResultImageContextMessage(observations, messageimages.MostPerRequest).Parts) != 1 {
 		t.Fatal("expected the restored image to reach the prompt")
 	}
 }
@@ -63,7 +64,7 @@ func TestAnImageAlreadyInHandIsNotReadAgain(t *testing.T) {
 	observations[0].Attachments[0].ContentBase64 = "aGVsbG8="
 	source := &imageSourceHolding{contentByDevicePath: map[string]string{}}
 
-	rehydrateImageAttachments(context.Background(), "task-1", observations, 0, source)
+	rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(0, nil), source)
 
 	if len(source.asked) != 0 {
 		t.Fatalf("expected no file to be read, asked for %v", source.asked)
@@ -75,7 +76,7 @@ func TestAnImageAlreadyInHandIsNotReadAgain(t *testing.T) {
 func TestAnImageThatCannotBeReadIsNamed(t *testing.T) {
 	observations := []turnObservation{observationWhoseImageLostItsContent()}
 
-	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, 0, &imageSourceHolding{contentByDevicePath: map[string]string{}})
+	outcomes := rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(0, nil), &imageSourceHolding{contentByDevicePath: map[string]string{}})
 
 	if len(outcomes) != 1 || outcomes[0].Failure == "" {
 		t.Fatalf("expected the loss to be named, got %+v", outcomes)
@@ -88,7 +89,7 @@ func TestAnImageThatCannotBeReadIsNamed(t *testing.T) {
 func TestWithoutASourceNothingIsRead(t *testing.T) {
 	observations := []turnObservation{observationWhoseImageLostItsContent()}
 
-	if len(rehydrateImageAttachments(context.Background(), "task-1", observations, 0, nil)) != 0 {
+	if len(rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(0, nil), nil)) != 0 {
 		t.Fatal("expected no outcome without a source")
 	}
 }
@@ -108,11 +109,38 @@ func TestAnImageSurvivesTheLedgerRoundTripOnceItIsBroughtBack(t *testing.T) {
 	}
 
 	observations := []turnObservation{restored}
-	rehydrateImageAttachments(context.Background(), "task-1", observations, 0, &imageSourceHolding{contentByDevicePath: map[string]string{
+	rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(0, nil), &imageSourceHolding{contentByDevicePath: map[string]string{
 		"/workspace/private/people/somebody/inbox/buzz/dm/image": "aGVsbG8=",
 	}})
 
-	if len(toolResultImageContextMessage(observations).Parts) != 1 {
+	if len(toolResultImageContextMessage(observations, messageimages.MostPerRequest).Parts) != 1 {
 		t.Fatal("expected the image to reach the prompt after the round trip")
+	}
+}
+
+func TestOnlyTheNewestImagesThatFitAreBroughtBack(t *testing.T) {
+	const contextWindowTokens = 272_000
+	contentByDevicePath := map[string]string{}
+	observations := observationsCarryingImages(60)
+	for index := range observations {
+		attachment := &observations[index].Attachments[0]
+		attachment.DevicePath = "/" + attachment.Filename
+		contentByDevicePath[attachment.DevicePath] = attachment.ContentBase64
+		attachment.ContentBase64 = ""
+	}
+
+	rehydrateImageAttachments(context.Background(), "task-1", observations, imageWindowFor(contextWindowTokens, nil), &imageSourceHolding{contentByDevicePath: contentByDevicePath})
+
+	broughtBack := 0
+	for _, observation := range observations {
+		if observation.Attachments[0].ContentBase64 != "" {
+			broughtBack++
+		}
+	}
+	if broughtBack != imageWindowFor(contextWindowTokens, nil).budgetTokens/maximumTokensPerImage+1 {
+		t.Fatalf("%d images were read again", broughtBack)
+	}
+	if observations[59].Attachments[0].ContentBase64 == "" {
+		t.Fatal("the newest image did not come back")
 	}
 }

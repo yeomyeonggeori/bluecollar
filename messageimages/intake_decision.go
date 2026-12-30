@@ -39,7 +39,7 @@ func AgentImageToMessagePart(part agentcontract.AgentPart) model.MessagePart {
 
 func ImageMessageParts(parts []agentcontract.AgentPart) []model.MessagePart {
 	messageParts := []model.MessagePart{}
-	for _, part := range ImagePartsOf(parts) {
+	for _, part := range ImagePartsOf(WithFirstImages(parts, MostFromThePerson)) {
 		messagePart := AgentImageToMessagePart(part)
 		if strings.TrimSpace(messagePart.DataBase64) == "" || strings.TrimSpace(messagePart.MimeType) == "" {
 			continue

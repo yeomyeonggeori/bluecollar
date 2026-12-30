@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yeomyeonggeori/bluecollar/messageimages"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -25,7 +26,7 @@ func TestAFailedResultShowsTheModelItsPicturesAndStagesNothing(t *testing.T) {
 	if !observation.Failed() || len(observation.Attachments) != 1 || observation.Attachments[0].Filename != "page-003.png" {
 		t.Fatalf("expected the refusal to keep its picture alone, got %+v", observation.Attachments)
 	}
-	if parts := toolResultImageContextMessage([]turnObservation{observation}).Parts; len(parts) != 1 || parts[0].DataBase64 != "aGVsbG8=" {
+	if parts := toolResultImageContextMessage([]turnObservation{observation}, messageimages.MostPerRequest).Parts; len(parts) != 1 || parts[0].DataBase64 != "aGVsbG8=" {
 		t.Fatalf("the picture did not reach the model: %+v", parts)
 	}
 	if staged := undeliveredStagedAttachments([]turnObservation{observation}, nil); len(staged) != 0 {

@@ -41,7 +41,7 @@ func TestAQuestionAskedWithACardCarriesTheCardToAskInput(t *testing.T) {
 }
 
 func TestTheReplyActionOffersACardThatCanBeLeftOut(t *testing.T) {
-	properties := replyActionSchemaWithOptions(false, toolcontract.ToolDefinition{}, false)["properties"].(map[string]any)
+	properties := replyActionSchemaWithOptions(toolcontract.ToolDefinition{}, false)["properties"].(map[string]any)
 	card, isOffered := properties["card"].(map[string]any)
 	cardTypes, _ := card["type"].([]string)
 	if !isOffered || len(cardTypes) != 2 || cardTypes[0] != "string" || cardTypes[1] != "null" {

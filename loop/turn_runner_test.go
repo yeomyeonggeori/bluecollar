@@ -945,7 +945,7 @@ func TestBrowserActionSchemaUsesProviderCompatibleObjectInputs(t *testing.T) {
 			return toolcontract.ToolResult{}, nil
 		})
 	}
-	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{canReply: true, canFail: true})
+	tools := actionToolsForToolSet(t, toolRegistry, actionMenu{})
 	listing := toolsCalledThroughCallText(actionMenu{}.offering(toolRegistry).toolDefinitions)
 	schemaDocument := actionToolsDocument(t, tools) + listing
 

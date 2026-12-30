@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/yeomyeonggeori/bluecollar/messageimages"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 )
@@ -213,7 +214,7 @@ func removeOldestCalls(observations []turnObservation, names nameLedger, estimat
 
 func observationTokens(observation turnObservation) int {
 	textBytes := len(observation.ContentText()) + len(observation.ToolInput) + len(observation.Tool) + len(observation.ModelReasoning)
-	imageMessage := toolResultImageContextMessage([]turnObservation{observation})
+	imageMessage := toolResultImageContextMessage([]turnObservation{observation}, messageimages.MostPerRequest)
 	return textBytes/charactersPerToken + estimatePromptTokenCount([]model.Message{imageMessage})
 }
 

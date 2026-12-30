@@ -28,7 +28,7 @@ func toolSetDeliveringFiles(t *testing.T) *toolcontract.ToolSet {
 
 func replyAttachmentPathDescription(t *testing.T, toolSet *toolcontract.ToolSet) string {
 	t.Helper()
-	tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)})
+	tools := actionToolsForToolSet(t, toolSet, actionMenu{canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)})
 	replyProperties := mapFromAny(actionToolParameters(t, tools, "reply")["properties"])
 	attachmentItems := mapFromAny(mapFromAny(replyProperties["attachments"])["items"])
 	pathSchema := mapFromAny(mapFromAny(attachmentItems["properties"])["path"])

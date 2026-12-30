@@ -73,523 +73,7 @@
   }
  ],
  "controlTools": {
-  "debt=false fail=false reply=false attachments=false": [],
-  "debt=false fail=false reply=false attachments=true": [],
-  "debt=false fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=false fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "none",
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=false fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=false fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=false fail=true reply=true attachments=false": [
+  "attachments=false": [
    {
     "type": "function",
     "function": {
@@ -733,6 +217,7 @@
     "type": "function",
     "function": {
      "name": "fail",
+     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -832,7 +317,7 @@
     }
    }
   ],
-  "debt=false fail=true reply=true attachments=true": [
+  "attachments=true": [
    {
     "type": "function",
     "function": {
@@ -1000,1028 +485,7 @@
     "type": "function",
     "function": {
      "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=false reply=false attachments=false": [],
-  "debt=true fail=false reply=false attachments=true": [],
-  "debt=true fail=false reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=false reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=true reply=false attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=true reply=false attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=true reply=true attachments=false": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "goalStatus": {
-        "enum": [
-         "blocked"
-        ],
-        "type": "string"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "executionStateUpdate",
-       "goalStatus",
-       "message",
-       "reason",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   }
-  ],
-  "debt=true fail=true reply=true attachments=true": [
-   {
-    "type": "function",
-    "function": {
-     "name": "reply",
-     "description": "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files.",
-     "parameters": {
-      "additionalProperties": false,
-      "properties": {
-       "attachments": {
-        "description": "Files listed here are attached to this reply and reach the person you are answering, in this conversation.",
-        "items": {
-         "additionalProperties": false,
-         "properties": {
-          "filename": {
-           "type": "string",
-           "description": "Name the person sees."
-          },
-          "path": {
-           "type": "string",
-           "description": "Path of a file on disk."
-          }
-         },
-         "required": [
-          "filename",
-          "path"
-         ],
-         "type": "object"
-        },
-        "type": "array"
-       },
-       "card": {
-        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "choices": {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       "executionStateUpdate": {
-        "additionalProperties": false,
-        "properties": {
-         "currentBlocker": {
-          "type": "string"
-         },
-         "goal": {
-          "type": "string"
-         },
-         "knownFacts": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "nextPlan": {
-          "type": "string"
-         },
-         "steps": {
-          "items": {
-           "additionalProperties": false,
-           "properties": {
-            "status": {
-             "enum": [
-              "pending",
-              "in_progress",
-              "done",
-              "skipped"
-             ],
-             "type": "string"
-            },
-            "title": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "title",
-            "status"
-           ],
-           "type": "object"
-          },
-          "type": "array"
-         },
-         "triedAndFailed": {
-          "items": {
-           "type": "string"
-          },
-          "type": "array"
-         },
-         "workspace": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "currentBlocker",
-         "goal",
-         "knownFacts",
-         "nextPlan",
-         "steps",
-         "triedAndFailed",
-         "workspace"
-        ],
-        "type": [
-         "object",
-         "null"
-        ]
-       },
-       "expectsAnswer": {
-        "type": "boolean"
-       },
-       "failureResolution": {
-        "enum": [
-         "recovered_with_success",
-         "no_tool_fallback"
-        ],
-        "type": "string"
-       },
-       "final": {
-        "type": "boolean"
-       },
-       "goalSatisfied": {
-        "type": "boolean"
-       },
-       "goalStatus": {
-        "enum": [
-         "satisfied",
-         "in_progress"
-        ],
-        "type": "string"
-       },
-       "hasRemainingWork": {
-        "type": "boolean"
-       },
-       "message": {
-        "type": "string"
-       },
-       "reasoning": {
-        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
-        "type": "string"
-       }
-      },
-      "required": [
-       "attachments",
-       "card",
-       "choices",
-       "executionStateUpdate",
-       "expectsAnswer",
-       "failureResolution",
-       "final",
-       "goalSatisfied",
-       "goalStatus",
-       "hasRemainingWork",
-       "message",
-       "reasoning"
-      ],
-      "type": "object"
-     }
-    }
-   },
-   {
-    "type": "function",
-    "function": {
-     "name": "fail",
+     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -2125,7 +589,147 @@
    {
     "type": "function",
     "function": {
+     "name": "reply",
+     "parameters": {
+      "additionalProperties": false,
+      "properties": {
+       "card": {
+        "description": "null unless the question needs a card. With expectsAnswer, a card shown in place of choices when the answer needs more than one pick, such as a form or an approval with a note: one A2UI Express block, written as the card skill says. Each Button's Event name comes back as the answer, with the values its context names.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "choices": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "executionStateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+         "currentBlocker": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "knownFacts": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "nextPlan": {
+          "type": "string"
+         },
+         "steps": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "status": {
+             "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "skipped"
+             ],
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "title",
+            "status"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "triedAndFailed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "workspace": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "currentBlocker",
+         "goal",
+         "knownFacts",
+         "nextPlan",
+         "steps",
+         "triedAndFailed",
+         "workspace"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "expectsAnswer": {
+        "type": "boolean"
+       },
+       "failureResolution": {
+        "enum": [
+         "none",
+         "recovered_with_success",
+         "no_tool_fallback"
+        ],
+        "type": "string"
+       },
+       "final": {
+        "type": "boolean"
+       },
+       "goalSatisfied": {
+        "type": "boolean"
+       },
+       "goalStatus": {
+        "enum": [
+         "satisfied",
+         "in_progress"
+        ],
+        "type": "string"
+       },
+       "hasRemainingWork": {
+        "type": "boolean"
+       },
+       "message": {
+        "type": "string"
+       },
+       "reasoning": {
+        "description": "Think here before acting: what the last results showed and why this call is next. Carried into your next step. One or two sentences.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "card",
+       "choices",
+       "executionStateUpdate",
+       "expectsAnswer",
+       "failureResolution",
+       "final",
+       "goalSatisfied",
+       "goalStatus",
+       "hasRemainingWork",
+       "message",
+       "reasoning"
+      ],
+      "type": "object"
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
      "name": "fail",
+     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
      "parameters": {
       "additionalProperties": false,
       "properties": {

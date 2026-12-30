@@ -163,7 +163,7 @@ func (languageModel localRecoveryFallbackLanguageModel) GenerateChatCompletion(c
 }
 
 func requestOffersTool(request model.ChatCompletionRequest, toolName string) bool {
-	return hasActionTool(request.Tools, toolName) || strings.Contains(joinChatMessageContent(request.Messages), "\n- "+toolName+": ")
+	return hasActionTool(request.Tools, toolName) || stringSliceContains(model.ToolNamesListedForCall(request.Messages), toolName)
 }
 
 func listedInputSchema(t *testing.T, toolDefinitions []toolcontract.ToolDefinition, toolName string) map[string]any {

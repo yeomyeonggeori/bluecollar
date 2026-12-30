@@ -524,7 +524,7 @@ func estimatePromptTokenCount(messages []model.Message) int {
 		byteCount += len(message.Role) + len(message.Content)
 		for _, part := range message.Parts {
 			byteCount += len(part.Type) + len(part.Text) + len(part.MimeType)
-			imageTokenCount += min(len(part.DataBase64)/charactersPerToken, maximumTokensPerImage)
+			imageTokenCount += imageTokens(part.DataBase64)
 		}
 	}
 	return (byteCount+charactersPerToken-1)/charactersPerToken + imageTokenCount

@@ -33,6 +33,9 @@ func (agentTurnRunner *AgentTurnRunner) requestForStep(ctx context.Context, requ
 	}
 	iterationRequest.StepBudgetContext = agentTurnRunner.stepBudgetContextWithMeter(*state, elapsed)
 	iterationRequest.RestrictActionToTerminalOnly = state.ShouldRestrictNextActionToTerminal
+	if state.StartingToolNames == nil {
+		state.StartingToolNames = listedToolNames(iterationRequest.ToolSet)
+	}
 	return iterationRequest
 }
 

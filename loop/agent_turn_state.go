@@ -50,6 +50,7 @@ type agentTaskState struct {
 	PlanStepToolNames                  []string
 	DeliveredAttachmentPaths           []string
 	StepExposure                       stepToolExposure
+	StartingToolNames                  []string
 }
 
 type stepToolExposure struct {
@@ -105,7 +106,11 @@ func agentTaskStateForTurn(request AgentTurnRequest, options TurnOptions, taskRu
 		state.Status = taskRun.Status
 		return state, nil
 	}
-	return restoreAgentTaskState(request, options, taskRun, events)
+	state, errorValue := restoreAgentTaskState(request, options, taskRun, events)
+	if request.IsRuntimeRestartResume {
+		state.StartingToolNames = startingToolNamesFromTaskEvents(events)
+	}
+	return state, errorValue
 }
 
 func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent) (agentTaskState, error) {
@@ -566,7 +571,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 			errorValue = providerFailureOf(response)
 		}
 		if errorValue == nil {
-			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames})
+			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames, closedActions: closedActionsFor(state)})
 			if parseError == nil {
 				return action, nil
 			}
@@ -700,8 +705,8 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	failureFacts := buildFailureReportFacts(state.Observations, state.Options.RecoveryBudget)
 	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	parts := (PromptAssembler{}).buildNativeTurnParts(state.Request, state.Observations, state.systemInstruction(), state.ExecutionState)
-	transcript := toolCallTranscript(state.Observations, state.Options.ContextWindowTokens, modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
-	toolsCalledThroughCall := toolsCalledThroughCallText(agentActionMenu(state).toolDefinitions)
+	transcript := toolCallTranscript(state.Observations, state.imageWindow(), modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly))
+	tools := listedToolsFor(state)
 	messages := make([]model.ChatCompletionMessage, 0, 4+len(transcript))
 	if strings.TrimSpace(parts.sessionSystem.Content) != "" {
 		messages = append(messages, chatMessageFromModelMessage(parts.sessionSystem))
@@ -709,31 +714,43 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	for _, exchangeTurn := range parts.exchangeTurns {
 		messages = append(messages, chatMessageFromModelMessage(exchangeTurn))
 	}
-	if strings.TrimSpace(parts.turnContext) != "" {
-		messages = append(messages, runtimeTurn("context", parts.turnContext))
+	conversationLength := len(messages)
+	if turnContext := strings.Join(nonEmptyStrings([]string{parts.turnContext, tools.starting}), "\n\n"); turnContext != "" {
+		messages = append(messages, runtimeTurn("context", turnContext))
 	}
 	messages = append(messages, chatMessageFromModelMessage(parts.personMessage))
+	turnLength := len(messages)
 	messages = append(messages, transcript...)
-	markSettledMessages(messages)
-	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, toolsCalledThroughCall, failureFacts, hasFailureDebt, len(transcript) > 0)...)
+	markReusablePrefixes(messages, conversationLength, turnLength)
+	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, tools.changes, failureFacts, hasFailureDebt, len(transcript) > 0, closedActionsFor(state).stateText())...)
 	return messages
 }
 
-func markSettledMessages(messages []model.ChatCompletionMessage) {
-	for index := range messages {
-		messages[index].EndsReusablePrefix = messages[index].Role != "assistant"
+// A request writes at no more than four marks. Marking every message spent them all on the
+// latest ones, so once an image left the transcript nothing after the system message could be
+// read back. OpenAI also looks for earlier prefixes at the last twenty message endings, which
+// needs no mark.
+func markReusablePrefixes(messages []model.ChatCompletionMessage, conversationLength int, turnLength int) {
+	markLatestEndings(messages[:conversationLength], 1)
+	markLatestEndings(messages[:turnLength], 1)
+	markLatestEndings(messages, 2)
+}
+
+func markLatestEndings(messages []model.ChatCompletionMessage, count int) {
+	for index := len(messages) - 1; index >= 0 && count > 0; index-- {
+		if messages[index].Role == "assistant" {
+			continue
+		}
+		messages[index].EndsReusablePrefix = true
+		count--
 	}
 }
 
 func agentActionMenu(state agentTaskState) actionMenu {
 	modelToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
-	_, hasFailureDebt := activeFailureDebt(state.Observations)
 	menu := actionMenu{
-		canReply:       shouldExposeFinishAction(state),
-		canFail:        shouldExposeFailAction(state),
 		canDelegate:    delegationIsAllowed(state.Options),
 		canAttachFiles: isToolCallable(state.Request.ToolSet, toolcontract.FileDeliverToolName),
-		hasFailureDebt: hasFailureDebt,
 	}
 	return menu.offering(modelToolSet)
 }
@@ -759,23 +776,24 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessages(changingText string, toolsCalledThroughCall string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool) []model.ChatCompletionMessage {
+func trailingNativeRuntimeMessages(changingText string, toolChangesText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool, closedActionsText string) []model.ChatCompletionMessage {
 	sections := []string{}
 	if hasTranscript || hasFailureDebt {
 		sections = nonEmptyStrings([]string{strings.TrimSpace(changingText)})
 	}
-	sections = append(sections, nonEmptyStrings([]string{toolsCalledThroughCall})...)
+	sections = append(sections, nonEmptyStrings([]string{toolChangesText})...)
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}
+	sections = append(sections, nonEmptyStrings([]string{closedActionsText})...)
 	if len(sections) == 0 {
 		return nil
 	}
 	return []model.ChatCompletionMessage{runtimeTurn("state", strings.Join(sections, "\n\n"))}
 }
 
-func toolResultImageMessages(observation turnObservation) []model.ChatCompletionMessage {
-	imageMessage := toolResultImageContextMessage([]turnObservation{observation})
+func toolResultImageMessages(observation turnObservation, most int) []model.ChatCompletionMessage {
+	imageMessage := toolResultImageContextMessage([]turnObservation{observation}, most)
 	if len(imageMessage.Parts) == 0 {
 		return nil
 	}
@@ -783,13 +801,13 @@ func toolResultImageMessages(observation turnObservation) []model.ChatCompletion
 }
 
 // A result the model reads as loose text says nothing about where it came from.
-func toolCallTranscript(observations []turnObservation, contextWindowTokens int, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
+func toolCallTranscript(observations []turnObservation, images imageWindow, toolSet *toolcontract.ToolSet) []model.ChatCompletionMessage {
 	transcript := []model.ChatCompletionMessage{}
-	firstShowingImages := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
+	firstShowingImages := len(observations) - len(images.shownIn(observations))
 	for index, observation := range observations {
 		transcript = append(transcript, observationTranscript(observation, toolSet)...)
 		if index >= firstShowingImages {
-			transcript = append(transcript, toolResultImageMessages(observation)...)
+			transcript = append(transcript, toolResultImageMessages(observation, images.most)...)
 		}
 	}
 	return transcript
@@ -950,6 +968,9 @@ func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, menu n
 	}
 	if toolCall.Type != "function" || !menu.offers(toolCall.Function.Name) {
 		return turnActionDocument{}, unreadableModelActionError{reason: fmt.Sprintf("native agent action chat returned unknown tool %q", toolCall.Function.Name)}
+	}
+	if closedReason := menu.closedActions[toolCall.Function.Name]; closedReason != "" {
+		return turnActionDocument{}, unreadableModelActionError{reason: closedReason}
 	}
 	input := json.RawMessage(toolCall.Function.Arguments)
 	var inputDocument map[string]json.RawMessage

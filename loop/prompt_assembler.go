@@ -1,14 +1,11 @@
 package loop
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
-	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
 type PromptAssembler struct{}
@@ -62,11 +59,12 @@ func BuildInjectedContextMessages(input InjectedContextInput) []model.Message {
 		OutcomeContract:            input.RuntimeRequest.OutcomeContract,
 	}
 	contextBuilder := LLMContextBuilder{}
+	images := imageWindowFor(0, input.RuntimeRequest.InputParts)
 	return compactMessages([]model.Message{
 		systemMessage(input.BaseInstruction),
 		systemMessage(contextBuilder.BuildUnchangingContext(contextInput)),
 		systemMessage(contextBuilder.BuildChangingContext(contextInput)),
-		toolResultImageContextMessage(observationsShowingTheirImages(input.Observations, 0)),
+		toolResultImageContextMessage(images.shownIn(input.Observations), images.most),
 	})
 }
 
@@ -176,7 +174,7 @@ func userMessageFromPromptAndParts(prompt string, inputParts []AgentPart) model.
 	if strings.TrimSpace(prompt) != "" {
 		parts = append(parts, TextAgentPart(prompt))
 	}
-	parts = append(parts, inputParts...)
+	parts = append(parts, shownInputParts(inputParts)...)
 	llmParts := AgentPartsToLLMParts(parts)
 	if len(llmParts) == 0 {
 		return model.Message{Role: "user", Content: strings.TrimSpace(prompt)}
@@ -202,73 +200,6 @@ func toolResultContextText(observations []turnObservation) string {
 	}
 	body := marshalEventBody(items)
 	return "Tool result context. This is the model-visible representation of tool outputs; use it for the next action instead of guessing from progress labels:\n" + body
-}
-
-func maximumShownImages(contextWindowTokens int) int {
-	return max(compactionTriggerTokenThreshold(contextWindowTokens)/2/maximumTokensPerImage, maxProgressObservations)
-}
-
-func observationsShowingTheirImages(observations []turnObservation, contextWindowTokens int) []turnObservation {
-	maximum := maximumShownImages(contextWindowTokens)
-	firstShown, shownImages := 0, 0
-	for index, observation := range observations {
-		shownImages += countImageAttachments(observation)
-		if shownImages <= maximum {
-			continue
-		}
-		for shownImages > maximum/2 && firstShown < index {
-			shownImages -= countImageAttachments(observations[firstShown])
-			firstShown++
-		}
-	}
-	return observations[firstShown:]
-}
-
-// Decided on the whole history, before anything is trimmed from it, so that trimming a later
-// step never makes room for an image the model already stopped seeing.
-func withoutImagesThatLeft(observations []turnObservation, contextWindowTokens int) []turnObservation {
-	shown := append([]turnObservation{}, observations...)
-	leftCount := len(observations) - len(observationsShowingTheirImages(observations, contextWindowTokens))
-	for index := range shown[:leftCount] {
-		shown[index].Attachments = slices.DeleteFunc(append([]toolcontract.FileAttachment{}, shown[index].Attachments...), isImageAttachment)
-	}
-	return shown
-}
-
-func countImageAttachments(observation turnObservation) int {
-	count := 0
-	for _, attachment := range observation.Attachments {
-		if isImageAttachment(attachment) {
-			count++
-		}
-	}
-	return count
-}
-
-func isImageAttachment(attachment toolcontract.FileAttachment) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(attachment.ContentType)), "image/")
-}
-
-func toolResultImageContextMessage(observations []turnObservation) model.Message {
-	message := model.Message{Role: "user"}
-	for _, observation := range observations {
-		for index, attachment := range observation.Attachments {
-			if !isImageAttachment(attachment) || strings.TrimSpace(attachment.ContentBase64) == "" {
-				continue
-			}
-			message.Parts = append(message.Parts, model.MessagePart{
-				Type:       "image",
-				MimeType:   strings.TrimSpace(attachment.ContentType),
-				DataBase64: strings.TrimSpace(attachment.ContentBase64),
-				Text:       observation.ObservationID + ":" + fmt.Sprintf("%d", index),
-			})
-		}
-	}
-	if len(message.Parts) == 0 {
-		return model.Message{}
-	}
-	message.Content = "Tool result images for the next answer. Inspect these image parts directly; do not infer visual details from filenames or progress text."
-	return message
 }
 
 func compactMessages(messages []model.Message) []model.Message {

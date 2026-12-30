@@ -466,7 +466,7 @@ func failureReportMessage(observation turnObservation) string {
 
 func failureDebtActionContractMessage(facts failureReportFacts) string {
 	return strings.Join([]string{
-		"FailureDebt is active. A final reply now requires failureResolution.",
+		"FailureDebt is active. A final reply now requires failureResolution to be recovered_with_success or no_tool_fallback.",
 		"A fail action includes the final requester-language reply in message. State the blocker and any uncertain outcome concisely; the runtime delivers it directly without further model calls.",
 		"Budget is a ceiling, not an instruction to spend it. Judge whether the failure can be repaired with the tools, permissions, and information available to you.",
 		"If a RecoveryPacket is present, use its facts and suggested tools to identify a repair or an independent route. Before another attempt, explain in the action reason which evidence makes it useful. Do not change titles, people, or other unrelated fields merely to produce a different input.",

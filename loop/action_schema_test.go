@@ -29,7 +29,7 @@ func TestActionSchemasRecursivelyCloseEveryObject(t *testing.T) {
 		"terminal no tools": terminalNoToolsActionSchema(),
 		"recovery decision": recoveryDecisionSchema(),
 	}
-	for _, tool := range actionToolsForDefinitions(t, toolDefinitions, actionMenu{canReply: true, canFail: true, hasFailureDebt: true}) {
+	for _, tool := range actionToolsForDefinitions(t, toolDefinitions, actionMenu{}) {
 		schemaDocuments["agent action tool "+tool.Function.Name] = string(tool.Function.Parameters)
 	}
 
@@ -44,18 +44,17 @@ func TestActionSchemasRecursivelyCloseEveryObject(t *testing.T) {
 	}
 }
 
-func legacyRootOneOfFinalizerSchema(hasFailureDebt bool) string {
-	return mustMarshalStructuredSchema(map[string]any{"oneOf": []any{replyActionSchema(hasFailureDebt, toolcontract.ToolDefinition{}), failActionSchema()}})
+func legacyRootOneOfFinalizerSchema() string {
+	return mustMarshalStructuredSchema(map[string]any{"oneOf": []any{replyActionSchema(toolcontract.ToolDefinition{}), failActionSchema()}})
 }
 
 func TestTerminalActionSchemasAreFlatAndSmallerThanTheLegacyRootOneOf(t *testing.T) {
 	cases := []struct {
-		name           string
-		hasFailureDebt bool
-		flatSchema     string
-		legacySchema   string
+		name         string
+		flatSchema   string
+		legacySchema string
 	}{
-		{name: "terminal no tools", hasFailureDebt: true, flatSchema: terminalNoToolsActionSchema(), legacySchema: legacyRootOneOfFinalizerSchema(true)},
+		{name: "terminal no tools", flatSchema: terminalNoToolsActionSchema(), legacySchema: legacyRootOneOfFinalizerSchema()},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -133,13 +132,9 @@ func assertEveryObjectSchemaIsClosed(t *testing.T, schemaValue any) {
 func TestAStrictActionSchemaRequiresEveryPropertyItDeclares(t *testing.T) {
 	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
 
-	for _, hasFailureDebt := range []bool{false, true} {
-		tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true, hasFailureDebt: hasFailureDebt})
-		for _, tool := range tools {
-			missing := propertiesMissingFromRequired(t, string(tool.Function.Parameters))
-			if len(missing) > 0 {
-				t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (tool=%s debt=%v)", missing, tool.Function.Name, hasFailureDebt)
-			}
+	for _, tool := range actionToolsForToolSet(t, toolSet, actionMenu{canAttachFiles: true}) {
+		if missing := propertiesMissingFromRequired(t, string(tool.Function.Parameters)); len(missing) > 0 {
+			t.Fatalf("a strict schema whose required list omits %v is rejected before the model ever sees it (tool=%s)", missing, tool.Function.Name)
 		}
 	}
 }
@@ -199,7 +194,7 @@ func asStrings(value any) []string {
 
 func TestAFinishHasOnePlaceForTheReply(t *testing.T) {
 	schemas := map[string]map[string]any{
-		"reply":    replyActionSchema(false, toolcontract.ToolDefinition{}),
+		"reply":    replyActionSchema(toolcontract.ToolDefinition{}),
 		"terminal": terminalActionUnifiedSchema(false),
 	}
 	for name, schema := range schemas {
