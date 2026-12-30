@@ -241,6 +241,29 @@ func TestAnImageAToolReturnedCanBeReloadedAfterTheRunIsReplayed(t *testing.T) {
 	}
 }
 
+func TestAnImageIsReloadedThroughAToolTheModelIsNotOffered(t *testing.T) {
+	picture := []byte{0x89, 'P', 'N', 'G', 0x01, 0x02}
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "render", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{}, nil
+	})
+	server.AddTool(&mcp.Tool{Name: toolcontract.ImageReadToolName, InputSchema: map[string]any{"type": "object"}, Meta: mcp.Meta{toolcontract.MetaKeyOfferedOnRequest: true}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: picture, MIMEType: "image/png"}}}, nil
+	})
+	transport, _ := connectCatalogServer(t, server)
+	opened, errorValue := openCatalog(t.Context(), []acp.McpServer{{}}, func(acp.McpServer) (mcp.Transport, error) { return transport, nil })
+	if errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	defer opened.Close()
+
+	reloaded, errorValue := opened.LoadImageContentBase64(t.Context(), "task-1", "render.png")
+
+	if errorValue != nil || reloaded != base64.StdEncoding.EncodeToString(picture) {
+		t.Fatalf("the agent reads an image back itself, so it does not matter that the model is not offered the tool: %q, %v", reloaded, errorValue)
+	}
+}
+
 func TestAnImageAToolReturnsReachesTheModelAsAnImageAttachment(t *testing.T) {
 	picture := []byte{0x89, 'P', 'N', 'G', 0x01, 0x02}
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
