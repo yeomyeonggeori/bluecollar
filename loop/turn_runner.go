@@ -434,7 +434,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				}
 				continue
 			}
-			completionGateResult := agentTurnRunner.validateCompletionGateWithChanges(workContext, taskRun.TaskRunID, request, state.Observations, state.DeliveredAttachmentPaths, actionDocument)
+			completionGateResult := agentTurnRunner.judgeFinish(workContext, taskRun.TaskRunID, request, state, actionDocument)
 			agentTurnRunner.appendValidityReview(taskRun.TaskRunID, "finish", completionGateResult.ValidityState)
 			if len(thread.unread()) > 0 {
 				state.Observations = append(state.Observations, unsentReplyObservation(state.Observations, finishActionMessage(actionDocument)))
@@ -476,7 +476,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				return result, errorValue
 			}
 			agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusCompleted, "finish", reply)
-			return agentTurnRunner.finishedTurnResult(taskRun.TaskRunID, reply, carried, state.Observations), nil
+			return agentTurnRunner.turnResultFor(completionGateResult, taskRun.TaskRunID, reply, carried, state.Observations), nil
 		case "continue":
 			outcome := agentTurnRunner.handleToolCallAction(workContext, taskContext, taskRun.TaskRunID, stepID, iteration, iterationRequest, &state, actionDocument, successfulToolCalls, stopForNoProgress)
 			if outcome.ShouldReturn {
@@ -492,7 +492,11 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 				continue
 			}
 		case "fail":
-			if _, hasFailureDebt := activeFailureDebt(state.Observations); hasFailureDebt && strings.TrimSpace(actionDocument.Message) != "" {
+			if shouldAskBeforeFailing(state) {
+				agentTurnRunner.askBeforeFailing(taskRun.TaskRunID, stepID, &state)
+				continue
+			}
+			if strings.TrimSpace(actionDocument.Message) != "" {
 				if result, handled, _ := agentTurnRunner.failTerminalNoToolsFailure(taskRun.TaskRunID, stepID, request, &state, actionDocument); handled {
 					return result, nil
 				}

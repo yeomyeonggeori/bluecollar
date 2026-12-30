@@ -664,48 +664,6 @@ func TestCompletionGateObservationStatesZeroToolRealityForFirstTurnFinish(t *tes
 	}
 }
 
-func TestFinishHiddenAfterEvidenceMissingRejectionWithoutToolEvidence(t *testing.T) {
-	rejection := completionGateObservation(1, completionGateResult{Message: "no evidence", EvidenceKind: evidenceKindExpectedResult}, nil, nil)
-	if !finishWasRejectedWithoutAnyToolEvidence([]turnObservation{rejection}) {
-		t.Fatalf("expected finish hidden after gate rejection with zero tool evidence")
-	}
-	successfulTool := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-002"}, Action: "continue", Tool: "task_add"}
-	if finishWasRejectedWithoutAnyToolEvidence([]turnObservation{successfulTool, rejection}) {
-		t.Fatalf("expected finish exposed once a successful tool observation exists")
-	}
-	if finishWasRejectedWithoutAnyToolEvidence([]turnObservation{rejection, successfulTool}) {
-		t.Fatalf("expected finish exposed when the latest observation is not a gate rejection")
-	}
-	if finishWasRejectedWithoutAnyToolEvidence(nil) {
-		t.Fatalf("expected finish exposed with no observations")
-	}
-}
-
-func TestASecondRefusalTheAgentDidNothingAboutWithdrawsFinish(t *testing.T) {
-	successfulSend := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"}, Action: "continue", Tool: "bash"}
-	refusal := func(index int) turnObservation {
-		return completionGateObservation(index, completionGateResult{Message: "the condition was never evaluated", EvidenceKind: evidenceKindExpectedResult}, nil, []turnObservation{successfulSend})
-	}
-
-	if finishKeepsBeingRefusedWithNothingDoneBetween([]turnObservation{successfulSend, refusal(2)}) {
-		t.Fatal("one refusal is the gate telling the agent what to go do, and taking finish away there answers it before the agent has")
-	}
-	if !finishKeepsBeingRefusedWithNothingDoneBetween([]turnObservation{successfulSend, refusal(2), refusal(3)}) {
-		t.Fatal("a refusal the agent answered with the same finish has to stop being answerable that way")
-	}
-	if finishKeepsBeingRefusedWithNothingDoneBetween([]turnObservation{refusal(1), refusal(2), successfulSend}) {
-		t.Fatal("an agent that went and did something has finish back")
-	}
-}
-
-func TestFinishHiddenAfterAttachmentRejectionDespiteToolEvidence(t *testing.T) {
-	successfulRead := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001"}, Action: "continue", Tool: "file_read"}
-	rejection := completionGateObservation(2, completionGateResult{Message: "attach the artifact", EvidenceKind: "attachment_missing"}, nil, []turnObservation{successfulRead})
-	if !finishWasRejectedWithoutAnyToolEvidence([]turnObservation{successfulRead, rejection}) {
-		t.Fatalf("expected finish hidden after attachment rejection even with prior tool evidence")
-	}
-}
-
 func TestARequiredFileResultIsNotRequiredWhenNothingCanDeliverIt(t *testing.T) {
 	toolSet := newTestToolSet([]string{toolcontract.BashToolName})
 	contract := OutcomeContract{ExpectedResults: []ExpectedResult{{Type: ExpectedResultTypeFile, Required: true}}}
@@ -770,25 +728,5 @@ func TestARefusalWithNothingChangedNamesNothing(t *testing.T) {
 
 	if strings.Contains(refusal.ContentText(), "already changed something") {
 		t.Fatalf("a shell read changed nothing and warning about repeating it argues against the work the gate is asking for: %s", refusal.ContentText())
-	}
-}
-
-func TestDecliningToClaimSuccessPutsTheExitOnTheMenu(t *testing.T) {
-	goalNotSatisfied := false
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalNotSatisfied})
-	refusal := completionGateObservation(2, result, nil, nil)
-
-	if !shouldExposeFailAction(agentTaskState{Observations: []turnObservation{refusal}}) {
-		t.Fatal("an agent that has decided it cannot do the task, and said so in the typed field, is left with claiming it did as the only way to reply")
-	}
-}
-
-func TestAFinishClaimingSuccessLeavesTheExitOffTheMenu(t *testing.T) {
-	goalSatisfied := true
-	result := validateCompletionFacts(AgentTurnRequest{}, nil, nil, turnActionDocument{Action: "finish", GoalSatisfied: &goalSatisfied})
-	refusal := completionGateObservation(2, result, nil, nil)
-
-	if shouldExposeFailAction(agentTaskState{Observations: []turnObservation{refusal}}) {
-		t.Fatal("a finish refused for missing evidence is a reason to do the work, not to give up on it")
 	}
 }

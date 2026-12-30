@@ -31,7 +31,7 @@ type controlAction struct {
 
 const fileCarryingReplyDescription = "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files."
 
-const failDescription = "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent."
+const failDescription = "Close the task as failed; message is the last word the requester reads. When the runtime has recorded nothing that stops the task, it sends the first fail back once to ask whether the work can be done."
 
 func ActionToolsForToolSet(toolSet *toolcontract.ToolSet) ([]model.ChatCompletionTool, error) {
 	menu := actionMenu{canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)}
@@ -272,7 +272,6 @@ func calledToolAction(callArguments map[string]json.RawMessage, reasoning string
 type nativeMenu struct {
 	tools           []model.ChatCompletionTool
 	listedToolNames []string
-	closedActions   closedActions
 }
 
 func (menu nativeMenu) offers(toolName string) bool {

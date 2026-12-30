@@ -91,7 +91,7 @@ func (languageModel *refinishingLanguageModel) GenerateChatCompletion(_ context.
 	return model.ChatCompletionResponse{FinishReason: "tool_calls", Message: model.ChatCompletionMessage{Role: "assistant", ToolCalls: []model.ChatCompletionToolCall{toolCall}}}, nil
 }
 
-func TestAFinishRefusedOverTheSameStateCompletesWithAReplyStatingWhatIsUnmet(t *testing.T) {
+func TestAFinishRefusedOverTheSameStateEndsBlockedWithAReplyStatingWhatIsUnmet(t *testing.T) {
 	languageModel := &refinishingLanguageModel{}
 	decisionModel := &scriptedDecisionModel{noul: map[string]float64{"expected0": 0.1}}
 	services := newTurnRunnerTestServices(languageModel, TurnOptions{MaxIterationCount: 8})
@@ -103,14 +103,14 @@ func TestAFinishRefusedOverTheSameStateCompletesWithAReplyStatingWhatIsUnmet(t *
 
 	result, errorValue := services.runner.RunTurn(context.Background(), request)
 
-	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusCompleted {
-		t.Fatalf("expected the run to finish instead of being refused until its limit, got %v %+v", errorValue, result.TaskRun)
+	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusBlocked {
+		t.Fatalf("expected the run to end blocked instead of being refused until its limit, got %v %+v", errorValue, result.TaskRun)
 	}
 	if decisionModel.carriedOutJudgements() != 1 {
 		t.Fatalf("expected the repeat recognized without asking the decision model again, got %d judgements", decisionModel.carriedOutJudgements())
 	}
-	if result.FinishMessage != unmetDeletionReply {
-		t.Fatalf("expected the reply rewritten to state what is unmet, got %q", result.FinishMessage)
+	if result.UserNotice != unmetDeletionReply {
+		t.Fatalf("expected the reply rewritten to state what is unmet, got %q", result.UserNotice)
 	}
 	if len(languageModel.unmetReplyPrompts) != 1 || !strings.Contains(languageModel.unmetReplyPrompts[0], deleteOldTask) || !strings.Contains(languageModel.unmetReplyPrompts[0], deletionReply) {
 		t.Fatalf("expected the rewrite asked once with the unmet change and the model's reply, got %q", languageModel.unmetReplyPrompts)

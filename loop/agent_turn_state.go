@@ -19,10 +19,6 @@ const maximumAgentActionCorrectionCount = 2
 
 const maximumConsecutiveUnreadableActionCount = 3
 
-const refusalsThatWithdrawFinish = 2
-
-const refusalsThatOfferTheExit = 3
-
 type agentAction = turnActionDocument
 
 type agentTaskState struct {
@@ -302,89 +298,9 @@ func modelCallableToolSet(toolSet *toolcontract.ToolSet, restrictToTerminalActio
 	return toolSet
 }
 
-func shouldExposeFailAction(state agentTaskState) bool {
-	if completionGateHasRefusedEnough(state.Observations) {
-		return true
-	}
-	if declinedToClaimSuccess(state.Observations) {
-		return true
-	}
-	if _, hasFailureDebt := activeFailureDebt(state.Observations); hasFailureDebt {
-		return true
-	}
-	return turnIsAlreadyWrappingUp(state)
-}
-
-// Nothing the runtime can see has gone wrong, so there is nothing to fail about yet. An error
-// raised inside a tool call that succeeded never becomes failure debt, which is exactly the
-// state in which the exit used to be the one thing on offer. It comes back when the turn is
-// already being told to wrap up.
-// Told this many times that what it did is not the task, an agent needs to be able to say it
-// cannot do the task. Recovery being possible is not the same as the task being possible, and
-// while it is possible the exit is otherwise never on the menu.
-// This refusal is not evidence_missing, so it never reaches the count above.
-func declinedToClaimSuccess(observations []turnObservation) bool {
-	for _, observation := range observations {
-		if observation.PolicyCode == policyCodeGoalNotClaimedSatisfied {
-			return true
-		}
-	}
-	return false
-}
-
-func completionGateHasRefusedEnough(observations []turnObservation) bool {
-	return completionRefusalCount(observations) >= refusalsThatOfferTheExit
-}
-
-func completionRefusalCount(observations []turnObservation) int {
-	count := 0
-	for _, observation := range observations {
-		if observation.Action == "evidence_missing" {
-			count++
-		}
-	}
-	return count
-}
-
 func turnIsAlreadyWrappingUp(state agentTaskState) bool {
 	return limitUsageReached(state.IterationCount, state.Options.MaxIterationCount, wrapUpThresholdPercent) ||
 		limitUsageReached(state.ToolCallCount, state.Options.MaxToolCallCount, wrapUpThresholdPercent)
-}
-
-// A refusal the agent answers with the same finish is the refusal saying nothing. Withdrawing
-// the action leaves the work and the exit, which is the choice the refusal was describing.
-func finishKeepsBeingRefusedWithNothingDoneBetween(observations []turnObservation) bool {
-	refusalCount := 0
-	for index := len(observations) - 1; index >= 0; index-- {
-		observation := observations[index]
-		if !observation.Failed() && strings.TrimSpace(observation.Tool) != "" {
-			break
-		}
-		if observation.Action == "evidence_missing" {
-			refusalCount++
-		}
-	}
-	return refusalCount >= refusalsThatWithdrawFinish
-}
-
-func finishWasRejectedWithoutAnyToolEvidence(observations []turnObservation) bool {
-	if len(observations) == 0 {
-		return false
-	}
-	latestObservation := observations[len(observations)-1]
-	if latestObservation.Action != "evidence_missing" {
-		return false
-	}
-	switch latestObservation.PolicyCode {
-	case "attachment_missing", "attachment_invalid":
-		return true
-	}
-	for _, observation := range observations {
-		if !observation.Failed() && strings.TrimSpace(observation.Tool) != "" {
-			return false
-		}
-	}
-	return true
 }
 
 func ParseAgentActionResponse(response model.StructuredResponse) (agentAction, error) {
@@ -571,7 +487,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 			errorValue = providerFailureOf(response)
 		}
 		if errorValue == nil {
-			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames, closedActions: closedActionsFor(state)})
+			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames})
 			if parseError == nil {
 				return action, nil
 			}
@@ -722,7 +638,7 @@ func nativeAgentActionMessages(state agentTaskState) []model.ChatCompletionMessa
 	turnLength := len(messages)
 	messages = append(messages, transcript...)
 	markReusablePrefixes(messages, conversationLength, turnLength)
-	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, tools.changes, failureFacts, hasFailureDebt, len(transcript) > 0, closedActionsFor(state).stateText())...)
+	messages = append(messages, trailingNativeRuntimeMessages(parts.changingText, tools.changes, failureFacts, hasFailureDebt, len(transcript) > 0)...)
 	return messages
 }
 
@@ -776,7 +692,7 @@ func chatMessageFromModelMessage(message model.Message) model.ChatCompletionMess
 	}
 }
 
-func trailingNativeRuntimeMessages(changingText string, toolChangesText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool, closedActionsText string) []model.ChatCompletionMessage {
+func trailingNativeRuntimeMessages(changingText string, toolChangesText string, failureFacts failureReportFacts, hasFailureDebt bool, hasTranscript bool) []model.ChatCompletionMessage {
 	sections := []string{}
 	if hasTranscript || hasFailureDebt {
 		sections = nonEmptyStrings([]string{strings.TrimSpace(changingText)})
@@ -785,7 +701,6 @@ func trailingNativeRuntimeMessages(changingText string, toolChangesText string, 
 	if hasFailureDebt {
 		sections = append(sections, failureDebtActionContractMessage(failureFacts))
 	}
-	sections = append(sections, nonEmptyStrings([]string{closedActionsText})...)
 	if len(sections) == 0 {
 		return nil
 	}
@@ -968,9 +883,6 @@ func nativeAgentActionFromToolCall(toolCall model.ChatCompletionToolCall, menu n
 	}
 	if toolCall.Type != "function" || !menu.offers(toolCall.Function.Name) {
 		return turnActionDocument{}, unreadableModelActionError{reason: fmt.Sprintf("native agent action chat returned unknown tool %q", toolCall.Function.Name)}
-	}
-	if closedReason := menu.closedActions[toolCall.Function.Name]; closedReason != "" {
-		return turnActionDocument{}, unreadableModelActionError{reason: closedReason}
 	}
 	input := json.RawMessage(toolCall.Function.Arguments)
 	var inputDocument map[string]json.RawMessage
@@ -1223,14 +1135,4 @@ func (legacyObservation legacyTurnObservation) toTurnObservation() turnObservati
 		}
 	}
 	return observation
-}
-
-func shouldExposeFinishAction(state agentTaskState) bool {
-	if completionGateHasRefusedEnough(state.Observations) {
-		return true
-	}
-	if finishWasRejectedWithoutAnyToolEvidence(state.Observations) {
-		return false
-	}
-	return !finishKeepsBeingRefusedWithNothingDoneBetween(state.Observations)
 }

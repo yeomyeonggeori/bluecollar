@@ -2,10 +2,10 @@ package loop
 
 import (
 	"encoding/json"
-	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
-	"strings"
+	"slices"
 	"testing"
 
+	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -20,21 +20,21 @@ func TestObservedURLInReplyIgnoresUncontractedOutput(t *testing.T) {
 		},
 	}}
 
-	if message := missingObservedURLInReply(toolSet, observations, "Published it."); message != "" {
-		t.Fatalf("uncontracted URL must not be demanded in the reply: %q", message)
+	if links := linksMissingFromReply(toolSet, observations, "Published it."); len(links) > 0 {
+		t.Fatalf("uncontracted URL must not be added to the reply: %q", links)
 	}
 }
 
 func TestObservedURLInReplyUsesValidatedEffects(t *testing.T) {
 	toolSet, observation := canonicalLinkObservation("external.publish", "https://portfolio.example")
 
-	if message := missingObservedURLInReply(toolSet, []turnObservation{observation}, "Published it."); !strings.Contains(message, "https://portfolio.example") {
-		t.Fatalf("expected exact canonical URL to be demanded, got %q", message)
+	if links := linksMissingFromReply(toolSet, []turnObservation{observation}, "Published it."); !slices.Equal(links, []string{"https://portfolio.example"}) {
+		t.Fatalf("expected the exact canonical URL, got %q", links)
 	}
 
 	observation.Effects[0].URL = "https://different.example"
-	if message := missingObservedURLInReply(toolSet, []turnObservation{observation}, "Published it."); message != "" {
-		t.Fatalf("mismatched effect identity must not be demanded: %q", message)
+	if links := linksMissingFromReply(toolSet, []turnObservation{observation}, "Published it."); len(links) > 0 {
+		t.Fatalf("mismatched effect identity must not be added: %q", links)
 	}
 }
 
@@ -45,22 +45,22 @@ func TestObservedURLInReplyIgnoresWhatALookupFound(t *testing.T) {
 	toolSet := newTestToolSetWithDefinitions([]toolcontract.ToolDefinition{descriptor})
 	observation := turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: "obs-001", Effects: result.Effects}, Tool: "web_search", Output: result.Output}
 
-	if message := missingObservedURLInReply(toolSet, []turnObservation{observation}, "Here is what I found."); message != "" {
-		t.Fatalf("a URL a lookup found is not one the reply must carry: %q", message)
+	if links := linksMissingFromReply(toolSet, []turnObservation{observation}, "Here is what I found."); len(links) > 0 {
+		t.Fatalf("a URL a lookup found is not one the reply must carry: %q", links)
 	}
 }
 
-func TestCompletionFactsRequireExactObservedURLInReply(t *testing.T) {
+func TestCompletionFactsNameTheExactURLAReplyLeavesOut(t *testing.T) {
 	toolSet, observation := canonicalLinkObservation("document_share", "https://portfolio.example")
 	request := AgentTurnRequest{ToolSet: toolSet}
 
 	wrongURL := validateCompletionFacts(request, []turnObservation{observation}, nil, satisfiedFinishDocument("Shared it: https://different.example"))
-	if wrongURL.IsSatisfied || !strings.Contains(wrongURL.Message, "https://portfolio.example") {
-		t.Fatalf("expected exact observed URL requirement, got %+v", wrongURL)
+	if !wrongURL.IsSatisfied || !slices.Equal(wrongURL.MissingLinks, []string{"https://portfolio.example"}) {
+		t.Fatalf("a link left out is a gap in the words, which the rewrite fills without sending the work back, got %+v", wrongURL)
 	}
 
 	exactURL := validateCompletionFacts(request, []turnObservation{observation}, nil, satisfiedFinishDocument("Shared it: https://portfolio.example/"))
-	if !exactURL.IsSatisfied {
+	if !exactURL.IsSatisfied || len(exactURL.MissingLinks) > 0 {
 		t.Fatalf("expected normalized exact URL to pass, got %+v", exactURL)
 	}
 }

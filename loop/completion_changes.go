@@ -18,12 +18,17 @@ func (agentTurnRunner *AgentTurnRunner) validateCompletionGateWithChanges(ctx co
 	if !completionGateResult.IsSatisfied || ctx.Err() != nil {
 		return completionGateResult
 	}
-	changeResult := agentTurnRunner.evaluateExpectedChanges(ctx, taskRunID, request, observations)
-	if !changeResult.IsSatisfied {
-		return changeResult
-	}
-	completionGateResult.ChangeCheck = changeResult.ChangeCheck
-	return completionGateResult
+	return completionGateResult.withChangeVerdict(agentTurnRunner.evaluateExpectedChanges(ctx, taskRunID, request, observations))
+}
+
+func (result completionGateResult) withChangeVerdict(changeResult completionGateResult) completionGateResult {
+	result.IsSatisfied = changeResult.IsSatisfied
+	result.Message = changeResult.Message
+	result.EvidenceKind = changeResult.EvidenceKind
+	result.IsChangeCheckUnmet = changeResult.IsChangeCheckUnmet
+	result.AreChangesConfirmed = changeResult.AreChangesConfirmed
+	result.ChangeCheck = changeResult.ChangeCheck
+	return result
 }
 
 func (agentTurnRunner *AgentTurnRunner) evaluateExpectedChanges(ctx context.Context, taskRunID string, request AgentTurnRequest, observations []turnObservation) completionGateResult {

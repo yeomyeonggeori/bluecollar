@@ -217,7 +217,7 @@
     "type": "function",
     "function": {
      "name": "fail",
-     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
+     "description": "Close the task as failed; message is the last word the requester reads. When the runtime has recorded nothing that stops the task, it sends the first fail back once to ask whether the work can be done.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -485,7 +485,7 @@
     "type": "function",
     "function": {
      "name": "fail",
-     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
+     "description": "Close the task as failed; message is the last word the requester reads. When the runtime has recorded nothing that stops the task, it sends the first fail back once to ask whether the work can be done.",
      "parameters": {
       "additionalProperties": false,
       "properties": {
@@ -729,7 +729,7 @@
     "type": "function",
     "function": {
      "name": "fail",
-     "description": "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent.",
+     "description": "Close the task as failed; message is the last word the requester reads. When the runtime has recorded nothing that stops the task, it sends the first fail back once to ask whether the work can be done.",
      "parameters": {
       "additionalProperties": false,
       "properties": {

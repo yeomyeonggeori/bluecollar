@@ -98,9 +98,10 @@ func (agentTurnRunner *AgentTurnRunner) completeTerminalNoToolsFinish(ctx contex
 	if strings.TrimSpace(reply) == "" {
 		return AgentTurnResult{}, false, "finish message is empty"
 	}
+	reply, carried := agentTurnRunner.replyForFinish(ctx, taskRunID, request, state, completionGateResult, reply)
 	reply = agentTurnRunner.prepareFinishMessageForPlatform(ctx, request, reply)
 	agentTurnRunner.saveStep(taskRunID, stepID, agentcontract.TaskStatusCompleted, "terminal_no_tools_finish", reply)
-	return agentTurnRunner.finishedTurnResult(taskRunID, reply, completionGateResult.Attachments, state.Observations), true, ""
+	return agentTurnRunner.turnResultFor(completionGateResult, taskRunID, reply, carried, state.Observations), true, ""
 }
 
 func (agentTurnRunner *AgentTurnRunner) failTerminalNoToolsFailure(taskRunID string, stepID string, request AgentTurnRequest, state *agentTaskState, actionDocument turnActionDocument) (AgentTurnResult, bool, string) {
