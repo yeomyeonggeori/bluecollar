@@ -18,6 +18,8 @@ type finishReplyRewrite struct {
 	awaiting      []string
 	undelivered   []string
 	deliveryNotes []string
+	unsettled     string
+	missingLinks  []string
 	carried       []toolcontract.FileAttachment
 	sideEffects   []sideEffect
 	lookups       []changeLookup
@@ -27,12 +29,16 @@ func (rewrite finishReplyRewrite) leavesChangesUnmet() bool {
 	return len(rewrite.unmet) > 0 || len(rewrite.awaiting) > 0 || len(rewrite.undelivered) > 0
 }
 
+func (rewrite finishReplyRewrite) leavesWorkUndone() bool {
+	return rewrite.unsettled != "" || rewrite.leavesChangesUnmet()
+}
+
 func (rewrite finishReplyRewrite) isNeeded() bool {
-	return rewrite.leavesChangesUnmet() || len(rewrite.deliveryNotes) > 0
+	return rewrite.leavesWorkUndone() || len(rewrite.deliveryNotes)+len(rewrite.missingLinks) > 0
 }
 
 func (rewrite finishReplyRewrite) schemaName() string {
-	if rewrite.leavesChangesUnmet() {
+	if rewrite.leavesWorkUndone() {
 		return unmetChangesReplySchemaName
 	}
 	return deliveryNotesReplySchemaName
@@ -40,10 +46,12 @@ func (rewrite finishReplyRewrite) schemaName() string {
 
 func (agentTurnRunner *AgentTurnRunner) replyForFinish(ctx context.Context, taskRunID string, request AgentTurnRequest, state *agentTaskState, completionGateResult completionGateResult, reply string) (string, []toolcontract.FileAttachment) {
 	carried := completionGateResult.Attachments
-	rewrite := finishReplyRewrite{deliveryNotes: latestDeliveryNotes(state.Observations, carried), carried: carried}
+	rewrite := finishReplyRewrite{deliveryNotes: latestDeliveryNotes(state.Observations, carried), unsettled: completionGateResult.Unsettled, missingLinks: completionGateResult.MissingLinks, carried: carried}
 	if completionGateResult.leavesChangesUnmet() {
 		check := *completionGateResult.ChangeCheck
 		rewrite.unmet, rewrite.awaiting, rewrite.undelivered = changesOnlyWorkCanFinish(check), check.AwaitsRequester, check.AwaitsDelivery
+	}
+	if completionGateResult.leavesWorkUndone() {
 		location := companyLocation(request.Company.TimeZone)
 		rewrite.sideEffects = sideEffects(request.ToolSet, state.Observations, location)
 		rewrite.lookups = changeLookups(request.ToolSet, state.Observations, location)
@@ -89,7 +97,7 @@ func rawRewrittenReply(reply string, rewrite finishReplyRewrite) string {
 	if rewrite.leavesChangesUnmet() {
 		sections = append(sections, unmetChangesMessage(changeCheck{Unmet: slices.Concat(rewrite.unmet, rewrite.awaiting, rewrite.undelivered), AwaitsRequester: rewrite.awaiting}))
 	}
-	return strings.Join(append(sections, rewrite.deliveryNotes...), "\n\n")
+	return strings.Join(nonEmptyStrings(slices.Concat(sections, rewrite.deliveryNotes, []string{rewrite.unsettled}, rewrite.missingLinks)), "\n\n")
 }
 
 func changesOnlyWorkCanFinish(check changeCheck) []string {
@@ -136,7 +144,13 @@ func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewri
 	if len(rewrite.deliveryNotes) > 0 {
 		sections = append(sections, "The latest delivery of each file it carries reports what that file now holds, which the reply must tell the person:\n"+bulletList(rewrite.deliveryNotes)+"\nSay each of these, and describe the files only as these reports and the reply agree. A value the delivery left blank is gone from the file: never quote it, describe it as present or offer it back; offer to fill it in once the person gives it.")
 	}
-	if rewrite.leavesChangesUnmet() {
+	if len(rewrite.missingLinks) > 0 {
+		sections = append(sections, "This work made what these addresses open, and the reply gives none of them:\n"+bulletList(rewrite.missingLinks)+"\nGive the one that opens what the person asked for, exactly as written.")
+	}
+	if rewrite.unsettled != "" {
+		sections = append(sections, "The work ended with this unsettled:\n"+rewrite.unsettled+"\nSay plainly what it leaves undone, in the person's terms, without claiming it is done.")
+	}
+	if rewrite.leavesWorkUndone() {
 		sections = append(sections, sideEffectsFact(rewrite.sideEffects), lookupsFact(rewrite.lookups))
 	}
 	return strings.Join(append(sections,
@@ -144,7 +158,7 @@ func buildFinishReplyRewritePrompt(request AgentTurnRequest, reply string, rewri
 		"Keep the rest of what the reply reports about the work. Do not add anything neither the reply nor the lists above state, and do not mention the checks, the records or the lists above.",
 		agentcontract.PeopleReadWhatTheyRecognize,
 		agentcontract.NothingRunsAfterTheLastWord,
-		finishReplyFilesFact(rewrite.carried, rewrite.leavesChangesUnmet()),
+		finishReplyFilesFact(rewrite.carried, rewrite.leavesWorkUndone()),
 		"Original request:\n"+completionReplyOriginalRequest(request),
 		"Reply:\n"+reply,
 	), "\n\n")

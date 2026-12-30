@@ -9,12 +9,12 @@ import (
 
 var observedURLPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)
 
-func missingObservedURLInReply(toolSet *toolcontract.ToolSet, observations []turnObservation, finishMessage string) string {
+func linksMissingFromReply(toolSet *toolcontract.ToolSet, observations []turnObservation, reply string) []string {
 	observedURLs := observedFactURLs(observedFactsFromObservations(toolSet, changingObservations(toolSet, observations)))
-	if len(observedURLs) == 0 || finishMessageContainsObservedURL(finishMessage, observedURLs) {
-		return ""
+	if finishMessageContainsObservedURL(reply, observedURLs) {
+		return nil
 	}
-	return "final message must include this exact observed URL: " + strings.Join(observedURLs, " ")
+	return observedURLs
 }
 
 func observedFactURLs(facts []ObservedFact) []string {

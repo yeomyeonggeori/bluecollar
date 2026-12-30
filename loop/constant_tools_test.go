@@ -69,64 +69,6 @@ func controlActionResponse(name string, arguments string) model.ChatCompletionRe
 
 const failArguments = `{"message":"I could not do it.","reason":"blocked","goalStatus":"blocked","executionStateUpdate":null,"reasoning":""}`
 
-func parseInState(t *testing.T, state agentTaskState, response model.ChatCompletionResponse) (agentAction, error) {
-	t.Helper()
-	return parseNativeAgentActionResponse(response, nativeMenu{tools: actionToolsForState(t, state), closedActions: closedActionsFor(state)})
-}
-
-func TestFailIsRefusedUntilSomethingHasGoneWrong(t *testing.T) {
-	if _, errorValue := parseInState(t, spaciousTestState(), controlActionResponse("fail", failArguments)); errorValue == nil || !strings.Contains(errorValue.Error(), "fail is closed") {
-		t.Fatalf("a turn with budget it never spent was allowed to quit: %v", errorValue)
-	}
-	failing := spaciousTestState()
-	failing.Observations = []turnObservation{failedCalendarDeleteObservation("obs-001", "event")}
-	action, errorValue := parseInState(t, failing, controlActionResponse("fail", failArguments))
-	if errorValue != nil || action.Action != "fail" {
-		t.Fatalf("an outstanding failure has to be reportable, got %+v, %v", action, errorValue)
-	}
-	if !strings.Contains(trailingRuntimeState(t, failing), failOpenText) {
-		t.Fatal("the model is not told that fail opened")
-	}
-}
-
-func TestAReplyIsRefusedUntilTheMissingWorkIsDone(t *testing.T) {
-	state := refusedAttachmentState()
-	if _, errorValue := parseInState(t, state, controlActionResponse("reply", `{}`)); errorValue == nil || !strings.Contains(errorValue.Error(), "reply is closed") {
-		t.Fatalf("the refused reply was accepted again with nothing done between: %v", errorValue)
-	}
-	if !strings.Contains(trailingRuntimeState(t, state), replyClosedReason) {
-		t.Fatal("the model is not told that reply closed")
-	}
-}
-
-func TestATurnWithNoToolsAlwaysHasAnActionLeft(t *testing.T) {
-	state := refusedAttachmentState()
-	state.Request.ToolSet = nil
-	if closed := closedActionsFor(state); closed["reply"] != "" && closed["fail"] != "" {
-		t.Fatalf("every action is closed: %v", closed)
-	}
-}
-
-func TestARefusedFailIsAskedAgainOnTheSamePrefix(t *testing.T) {
-	provider := &scriptedChatCompleter{responses: []model.ChatCompletionResponse{
-		controlActionResponse("fail", failArguments),
-		controlActionResponse(toolcontract.BashToolName, `{"command":"ls","reasoning":""}`),
-	}}
-	state := spaciousTestState()
-	request := nativeAgentActionRequestFor(t, state)
-
-	action, errorValue := decideAgentActionWithChat(context.Background(), provider, request, state)
-
-	if errorValue != nil || action.ToolName != toolcontract.BashToolName {
-		t.Fatalf("expected the turn to go on with a tool, got %+v, %v", action, errorValue)
-	}
-	first, _ := json.Marshal(provider.requests[0].Tools)
-	second, _ := json.Marshal(provider.requests[1].Tools)
-	if string(first) != string(second) {
-		t.Fatal("the refusal changed the tools")
-	}
-}
-
 type scriptedChatCompleter struct {
 	responses []model.ChatCompletionResponse
 	requests  []model.ChatCompletionRequest

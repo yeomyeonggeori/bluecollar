@@ -21,6 +21,8 @@ type completionGateResult struct {
 	AreChangesConfirmed bool
 	ChangeCheck         *changeCheck
 	PolicyCode          string
+	Unsettled           string
+	MissingLinks        []string
 }
 
 func (result completionGateResult) leavesChangesUnmet() bool {
@@ -48,7 +50,7 @@ func (agentTurnRunner *AgentTurnRunner) completeTaskRunBestEffort(ctx context.Co
 	defer cancelDetached()
 	finalReply := agentTurnRunner.prepareFinishMessageForPlatform(detachedContext, request, reply)
 	agentTurnRunner.saveStep(taskRunID, taskStepID, agentcontract.TaskStatusCompleted, stepAction, finalReply)
-	return agentTurnRunner.finishedTurnResult(taskRunID, finalReply, completionGateResult.Attachments, observations)
+	return agentTurnRunner.turnResultFor(completionGateResult, taskRunID, finalReply, completionGateResult.Attachments, observations)
 }
 
 func generateCompletionReply(ctx context.Context, chatCompleter model.ChatCompleter, request AgentTurnRequest, observations []turnObservation, carried []toolcontract.FileAttachment) (string, error) {
@@ -107,25 +109,28 @@ func hasAttachmentDevicePath(attachments []toolcontract.FileAttachment, devicePa
 }
 
 func validateCompletionFacts(request AgentTurnRequest, observations []turnObservation, deliveredPaths []string, actionDocument turnActionDocument) completionGateResult {
+	attachments := undeliveredStagedAttachments(observations, deliveredPaths)
+	validityState := buildAttachmentValidityState(request.WorkspaceRootPath, attachments)
+	result := firstUnsettledFact(observations, validityState, actionDocument)
+	result.ValidityState = validityState
+	result.MissingLinks = linksMissingFromReply(request.ToolSet, observations, finishActionMessage(actionDocument))
+	if validityState.Passed {
+		result.Attachments = attachments
+	}
+	return result
+}
+
+func firstUnsettledFact(observations []turnObservation, validityState ValidityState, actionDocument turnActionDocument) completionGateResult {
 	if result := validateFinishClaim(actionDocument, observations); !result.IsSatisfied {
 		return result
 	}
-	attachments := undeliveredStagedAttachments(observations, deliveredPaths)
 	if failedDelivery, isUndelivered := undeliveredFailedDelivery(observations); isUndelivered {
 		return completionGateResult{Message: undeliveredFailedDeliveryMessage(failedDelivery), EvidenceKind: evidenceKindAttachment}
 	}
-	if message := missingObservedURLInReply(request.ToolSet, observations, finishActionMessage(actionDocument)); message != "" {
-		return completionGateResult{Message: message, EvidenceKind: evidenceKindExpectedResult}
+	if !validityState.Passed {
+		return completionGateResult{Message: validityFailureMessage(validityState), EvidenceKind: evidenceKindAttachmentValid}
 	}
-	result := completionGateResult{IsSatisfied: true, Attachments: attachments}
-	result.ValidityState = buildAttachmentValidityState(request.WorkspaceRootPath, attachments)
-	if !result.ValidityState.Passed {
-		result.IsSatisfied = false
-		result.Message = validityFailureMessage(result.ValidityState)
-		result.EvidenceKind = evidenceKindAttachmentValid
-		result.Attachments = nil
-	}
-	return result
+	return completionGateResult{IsSatisfied: true}
 }
 
 func undeliveredFailedDelivery(observations []turnObservation) (turnObservation, bool) {

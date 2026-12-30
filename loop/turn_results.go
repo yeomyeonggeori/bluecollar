@@ -125,7 +125,14 @@ func (agentTurnRunner *AgentTurnRunner) failTaskRunWithReason(taskRun agentcontr
 // judge accepted are not the repository's to discard. A run cancelled between the gate and the
 // commit is the exception: the requester asked for it to stop.
 func (agentTurnRunner *AgentTurnRunner) finishedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment, observations []turnObservation) AgentTurnResult {
-	result := agentTurnRunner.closedTurnResult(taskRunID, reply, attachments)
+	return lastWordOf(agentTurnRunner.closedTurnResult(taskRunID, reply, attachments), observations)
+}
+
+func (agentTurnRunner *AgentTurnRunner) unfinishedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment, observations []turnObservation) AgentTurnResult {
+	return lastWordOf(agentTurnRunner.blockedTurnResult(taskRunID, reply, attachments, workLeftUndoneReason), observations)
+}
+
+func lastWordOf(result AgentTurnResult, observations []turnObservation) AgentTurnResult {
 	result.RecoveryActions = recoveryActionsFromObservations(observations)
 	return withoutRepeatingADeliveredReply(result, observations)
 }
@@ -149,13 +156,17 @@ func (agentTurnRunner *AgentTurnRunner) closedTurnResult(taskRunID string, reply
 		return AgentTurnResult{TaskRun: completedTaskRun, FinishMessage: reply, Attachments: attachments}
 	}
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentCompletionPersistFailed, marshalEventBody(map[string]string{"error": completionError.Error()}))
+	return agentTurnRunner.blockedTurnResult(taskRunID, reply, attachments, completionError.Error())
+}
+
+func (agentTurnRunner *AgentTurnRunner) blockedTurnResult(taskRunID string, reply string, attachments []toolcontract.FileAttachment, reason string) AgentTurnResult {
 	if cancelledResult, isCancelled := agentTurnRunner.cancelledTaskResult(taskRunID, attachments); isCancelled {
 		return cancelledResult
 	}
-	blockedTaskRun, pauseError := agentTurnRunner.taskRunService.PauseTaskRun(taskRunID, agentcontract.TaskStatusBlocked, completionError.Error())
+	blockedTaskRun, pauseError := agentTurnRunner.taskRunService.PauseTaskRun(taskRunID, agentcontract.TaskStatusBlocked, reason)
 	if pauseError != nil {
 		return AgentTurnResult{
-			TaskRun:     agentcontract.TaskRun{TaskRunID: taskRunID, Status: agentcontract.TaskStatusBlocked, FailureReason: completionError.Error(), Result: reply},
+			TaskRun:     agentcontract.TaskRun{TaskRunID: taskRunID, Status: agentcontract.TaskStatusBlocked, FailureReason: reason, Result: reply},
 			UserNotice:  reply,
 			Attachments: attachments,
 		}

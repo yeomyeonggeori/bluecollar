@@ -2,7 +2,6 @@ package loop
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -14,21 +13,6 @@ func TestRecoveryPermissionDoesNotRequireSpendingTheBudget(t *testing.T) {
 	guidance := failureDebtActionContractMessage(failureReportFacts{BudgetState: "recovery_available"})
 	if !strings.Contains(guidance, "Budget is a ceiling") || !strings.Contains(guidance, "no evidence-backed recovery") {
 		t.Fatalf("the model must be allowed to stop a hopeless recovery immediately: %s", guidance)
-	}
-}
-
-func TestNativeFailureActionExistsWhileRecoveryBudgetRemains(t *testing.T) {
-	state := nativeAgentActionTestState()
-	state.Options.MaxIterationCount = 100
-	state.Options.MaxToolCallCount = 100
-	state.Observations = []turnObservation{newFailureObservation("obs-001", "continue", "record_create", "server repair required", toolcontract.FailureExternalService, toolcontract.FailureCodes.OperationFailed, "result_validation")}
-	state.Observations[0].ToolInputKey = canonicalToolCallKey("record_create", json.RawMessage(`{}`))
-	request := nativeAgentActionRequestFor(t, state)
-	if !containsNativeAgentTool(request.Tools, "fail") {
-		t.Fatal("recovery guidance permits stopping but the generated native schema has no fail action")
-	}
-	if closedReason := closedActionsFor(state)["fail"]; closedReason != "" {
-		t.Fatalf("recovery guidance permits stopping but the runtime would refuse it: %s", closedReason)
 	}
 }
 

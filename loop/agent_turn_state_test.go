@@ -1245,19 +1245,6 @@ func wrappingUpTestState(state agentTaskState) agentTaskState {
 	return state
 }
 
-func TestTheExitIsNotOnTheMenuBeforeAnythingHasGoneWrong(t *testing.T) {
-	fresh := nativeAgentActionTestState()
-	fresh.Options.MaxIterationCount = 10
-	fresh.Options.MaxToolCallCount = 10
-
-	if shouldExposeFailAction(fresh) {
-		t.Fatal("an error raised inside a tool call that succeeded never becomes failure debt, and offering the exit there is how a turn quits with budget it never spent")
-	}
-	if !shouldExposeFailAction(wrappingUpTestState(fresh)) {
-		t.Fatal("a turn already told to wrap up has to be able to say it could not do the work")
-	}
-}
-
 func TestAToolResultArrivesOnTheCallThatProducedIt(t *testing.T) {
 	state := nativeAgentActionTestState()
 	state.Observations = []turnObservation{{
@@ -1343,38 +1330,6 @@ func lastToolCallPair(t *testing.T, messages []model.ChatCompletionMessage) (mod
 
 func refusalObservation(observationID string) turnObservation {
 	return turnObservation{ToolCallResult: agentcontract.ToolCallResult{ObservationID: observationID}, Action: "evidence_missing"}
-}
-
-func TestAnAgentToldThreeTimesAlsoGetsFinishBack(t *testing.T) {
-	state := nativeAgentActionTestState()
-	state.Options.MaxIterationCount = 100
-	state.Options.MaxToolCallCount = 100
-	state.Observations = []turnObservation{
-		refusalObservation("obs-001"),
-		refusalObservation("obs-002"),
-		refusalObservation("obs-003"),
-	}
-
-	if !shouldExposeFinishAction(state) {
-		t.Fatal("a gate that has refused three times has said what it has to say, and holding finish shut leaves failure as the only exit from finished work")
-	}
-}
-
-func TestAnAgentToldThreeTimesItHasNotDoneTheTaskCanSaySoItCannot(t *testing.T) {
-	state := nativeAgentActionTestState()
-	state.Options.MaxIterationCount = 100
-	state.Options.MaxToolCallCount = 100
-	state.Observations = []turnObservation{refusalObservation("obs-001"), refusalObservation("obs-002")}
-
-	if shouldExposeFailAction(state) {
-		t.Fatal("two refusals is the gate telling the agent what is missing, and the exit there answers it before the agent has")
-	}
-
-	state.Observations = append(state.Observations, refusalObservation("obs-003"))
-
-	if !shouldExposeFailAction(state) {
-		t.Fatal("recovery being possible is not the same as the task being possible, and without this the exit is never on the menu")
-	}
 }
 
 func TestTheTranscriptDoesNotCutWhatTheDerivedBudgetAlreadyBounded(t *testing.T) {

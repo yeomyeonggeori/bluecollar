@@ -21,8 +21,8 @@ func TestAnUnmetChangeOnlyTheRequesterCanSupplyEndsTheTurnWithAReplyAskingForIt(
 
 	result, errorValue := services.runner.RunTurn(context.Background(), request)
 
-	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusCompleted {
-		t.Fatalf("expected the run completed at its first finish, got %v %+v", errorValue, result.TaskRun)
+	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusBlocked {
+		t.Fatalf("expected the run to end at its first finish with its work left undone, got %v %+v", errorValue, result.TaskRun)
 	}
 	if languageModel.actionCount != 2 {
 		t.Fatalf("expected no work sent back after the first finish, got %d actions", languageModel.actionCount)
