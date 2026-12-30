@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
+	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -22,7 +23,7 @@ func listedToolsFor(state agentTaskState) listedTools {
 		starting: toolsCalledThroughCallText(starting),
 		changes: strings.Join(nonEmptyStrings([]string{
 			addedToolsText(toolDefinitionsNotIn(callable, starting)),
-			withdrawnToolsText(toolDefinitionNames(toolDefinitionsNotIn(starting, callable))),
+			model.ToolsNotCallableText(toolDefinitionNames(toolDefinitionsNotIn(starting, callable))),
 		}), "\n\n"),
 	}
 }
@@ -51,13 +52,6 @@ func addedToolsText(added []toolcontract.ToolDefinition) string {
 		return ""
 	}
 	return "Added to the tools listed ahead of the task. " + toolsCalledThroughCallText(added)
-}
-
-func withdrawnToolsText(withdrawnNames []string) string {
-	if len(withdrawnNames) == 0 {
-		return ""
-	}
-	return "Listed ahead of the task but not callable now: " + strings.Join(withdrawnNames, ", ") + "."
 }
 
 func listedToolNames(toolSet *toolcontract.ToolSet) []string {

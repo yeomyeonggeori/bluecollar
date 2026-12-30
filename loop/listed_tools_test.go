@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
+	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -58,8 +59,11 @@ func TestTheStateSaysOnlyWhatChangedInTheTools(t *testing.T) {
 	if !strings.Contains(trailing, "\n- message_send: ") || strings.Contains(trailing, "\n- task_add: ") {
 		t.Fatalf("expected only the tool that joined to be listed, got %s", trailing)
 	}
-	if !slices.Equal(withdrawnToolNames(trailing), []string{"task_list"}) {
+	if !strings.Contains(trailing, model.ToolsNotCallableText([]string{"task_list"})) {
 		t.Fatalf("the model is shown a tool it can no longer call: %s", trailing)
+	}
+	if toolNames := model.ToolNamesListedForCall(nativeAgentActionRequestFor(t, state).Messages); !slices.Equal(toolNames, []string{"task_add", "message_send"}) {
+		t.Fatalf("expected the callable tools to be read back from the request, got %v", toolNames)
 	}
 }
 
