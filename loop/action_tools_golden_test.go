@@ -18,31 +18,15 @@ var updateActionToolsGolden = flag.Bool("update-action-tools", false, "rewrite t
 const actionToolsGoldenPath = "testdata/agent-action-tools.golden.json"
 
 type actionToolsCase struct {
-	hasFailureDebt   bool
-	allowFail        bool
-	allowReply       bool
 	allowAttachments bool
 }
 
 func (testCase actionToolsCase) name() string {
-	return "debt=" + strconv.FormatBool(testCase.hasFailureDebt) +
-		" fail=" + strconv.FormatBool(testCase.allowFail) +
-		" reply=" + strconv.FormatBool(testCase.allowReply) +
-		" attachments=" + strconv.FormatBool(testCase.allowAttachments)
+	return "attachments=" + strconv.FormatBool(testCase.allowAttachments)
 }
 
 func everyActionToolsCase() []actionToolsCase {
-	cases := []actionToolsCase{}
-	for flags := 0; flags < 16; flags++ {
-		testCase := actionToolsCase{
-			hasFailureDebt:   flags&1 != 0,
-			allowFail:        flags&2 != 0,
-			allowReply:       flags&4 != 0,
-			allowAttachments: flags&8 != 0,
-		}
-		cases = append(cases, testCase)
-	}
-	return cases
+	return []actionToolsCase{{allowAttachments: false}, {allowAttachments: true}}
 }
 
 func goldenFileDeliverDefinition() toolcontract.ToolDefinition {
@@ -89,10 +73,7 @@ func goldenToolDefinitions(t *testing.T) []toolcontract.ToolDefinition {
 func goldenActionTools(t *testing.T, toolDefinitions []toolcontract.ToolDefinition, testCase actionToolsCase) []model.ChatCompletionTool {
 	t.Helper()
 	menu := actionMenu{
-		canReply:              testCase.allowReply,
-		canFail:               testCase.allowFail,
 		canAttachFiles:        testCase.allowAttachments,
-		hasFailureDebt:        testCase.hasFailureDebt,
 		fileDeliverDefinition: goldenFileDeliverDefinition(),
 	}
 	if toolDefinitions != nil {

@@ -778,7 +778,7 @@ func TestRequestForStepNarrowsActionPaletteAtNinetyTwoPercentElapsed(t *testing.
 		t.Fatalf("expected the delivery-required tool retained at the narrow_palette stage, got %v", narrowedToolNames)
 	}
 
-	actionTools := actionToolsForToolSet(t, afterNarrowing.ToolSet, actionMenu{canReply: true, canFail: true})
+	actionTools := actionToolsForToolSet(t, afterNarrowing.ToolSet, actionMenu{})
 	if !hasActionTool(actionTools, "reply") {
 		t.Fatalf("expected the reply action to remain available at the narrow_palette stage, got %s", actionToolsDocument(t, actionTools))
 	}

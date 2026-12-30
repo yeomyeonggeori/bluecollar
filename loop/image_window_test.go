@@ -1,8 +1,12 @@
 package loop
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -19,7 +23,7 @@ func observationCarryingAnImage(observationID string) turnObservation {
 		Attachments: []toolcontract.FileAttachment{{
 			Filename:      observationID + ".png",
 			ContentType:   "image/png",
-			ContentBase64: "aGVsbG8=",
+			ContentBase64: strings.Repeat("A", maximumTokensPerImage*charactersPerToken),
 		}},
 	}
 }
@@ -36,7 +40,7 @@ func observationsCarryingImages(count int) []turnObservation {
 
 func TestTheImagesShownStayWithinTheirShareOfTheContext(t *testing.T) {
 	for _, contextWindowTokens := range []int{0, 100_000, 272_000} {
-		maximum := maximumShownImages(contextWindowTokens)
+		maximum := max(imageBudgetTokens(contextWindowTokens)/maximumTokensPerImage, maxProgressObservations)
 		for count := 1; count <= maximum*4; count++ {
 			observations := observationsCarryingImages(count)
 			shown := observationsShowingTheirImages(observations, contextWindowTokens)
@@ -99,12 +103,44 @@ func TestAnImageKeepsItsPlaceWhileTheTranscriptGrows(t *testing.T) {
 	state.Observations = append(state.Observations, newContentObservation("obs-002", "continue", toolcontract.BashToolName, "world"))
 	later := messagesBeforeRuntimeState(t, state)
 
-	earlierPrefix, _ := json.Marshal(earlier)
-	laterPrefix, _ := json.Marshal(later[:len(earlier)])
+	earlierPrefix, _ := json.Marshal(messagesWithoutMarks(earlier))
+	laterPrefix, _ := json.Marshal(messagesWithoutMarks(later[:len(earlier)]))
 	if string(earlierPrefix) != string(laterPrefix) {
 		t.Fatalf("an image that moves leaves every later message out of the cached prefix:\nearlier=%s\nlater=%s", earlierPrefix, laterPrefix)
 	}
 	if shown := earlier[len(earlier)-1]; len(shown.Parts) != 1 {
 		t.Fatalf("expected the image right after the result that produced it, got %+v", shown)
+	}
+}
+
+func encodedImageOf(t *testing.T, width int, height int) string {
+	t.Helper()
+	var document bytes.Buffer
+	if errorValue := png.Encode(&document, image.NewNRGBA(image.Rect(0, 0, width, height))); errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	return base64.StdEncoding.EncodeToString(append(document.Bytes(), make([]byte, maximumTokensPerImage*charactersPerToken)...))
+}
+
+func TestAnImageIsBudgetedByItsPixels(t *testing.T) {
+	photograph := encodedImageOf(t, 1024, 768)
+	if tokens := imageTokens(photograph); tokens != 1024*768/pixelsPerImageToken {
+		t.Fatalf("a 1024x768 image was budgeted at %d tokens", tokens)
+	}
+	if tokens := imageTokens(encodedImageOf(t, 4000, 3000)); tokens != maximumTokensPerImage {
+		t.Fatalf("an image past the ceiling was budgeted at %d tokens", tokens)
+	}
+}
+
+func TestImagesThatFitTheirShareNeverLeaveTheTranscript(t *testing.T) {
+	const imageCount, contextWindowTokens = 60, 272_000
+	observations := observationsCarryingImages(imageCount)
+	photograph := encodedImageOf(t, 1024, 768)
+	for index := range observations {
+		observations[index].Attachments[0].ContentBase64 = photograph
+	}
+
+	if shown := observationsShowingTheirImages(observations, contextWindowTokens); len(shown) != imageCount {
+		t.Fatalf("60 images of 1048 tokens fit in %d tokens, and only %d stayed", imageBudgetTokens(contextWindowTokens), len(shown))
 	}
 }

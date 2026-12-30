@@ -26,12 +26,12 @@ func replyVariantProperties(hasFailureDebt bool) map[string]any {
 	}
 }
 
-func replyActionSchema(hasFailureDebt bool, fileDeliverDefinition toolcontract.ToolDefinition) map[string]any {
-	return replyActionSchemaWithOptions(hasFailureDebt, fileDeliverDefinition, true)
+func replyActionSchema(fileDeliverDefinition toolcontract.ToolDefinition) map[string]any {
+	return replyActionSchemaWithOptions(fileDeliverDefinition, true)
 }
 
-func replyActionSchemaWithOptions(hasFailureDebt bool, fileDeliverDefinition toolcontract.ToolDefinition, allowAttachments bool) map[string]any {
-	properties := replyVariantProperties(hasFailureDebt)
+func replyActionSchemaWithOptions(fileDeliverDefinition toolcontract.ToolDefinition, allowAttachments bool) map[string]any {
+	properties := replyVariantProperties(false)
 	properties["action"] = enumStringSchema("reply")
 	if allowAttachments {
 		properties["attachments"] = replyAttachmentArraySchema(fileDeliverDefinition)

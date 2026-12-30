@@ -27,6 +27,9 @@ func TestNativeFailureActionExistsWhileRecoveryBudgetRemains(t *testing.T) {
 	if !containsNativeAgentTool(request.Tools, "fail") {
 		t.Fatal("recovery guidance permits stopping but the generated native schema has no fail action")
 	}
+	if closedReason := closedActionsFor(state)["fail"]; closedReason != "" {
+		t.Fatalf("recovery guidance permits stopping but the runtime would refuse it: %s", closedReason)
+	}
 }
 
 func TestRecoveryGuidanceDoesNotInventAnExecutedToolCall(t *testing.T) {

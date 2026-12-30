@@ -204,24 +204,36 @@ func toolResultContextText(observations []turnObservation) string {
 	return "Tool result context. This is the model-visible representation of tool outputs; use it for the next action instead of guessing from progress labels:\n" + body
 }
 
-func maximumShownImages(contextWindowTokens int) int {
-	return max(compactionTriggerTokenThreshold(contextWindowTokens)/2/maximumTokensPerImage, maxProgressObservations)
+func imageBudgetTokens(contextWindowTokens int) int {
+	return compactionTriggerTokenThreshold(contextWindowTokens) / 2
 }
 
 func observationsShowingTheirImages(observations []turnObservation, contextWindowTokens int) []turnObservation {
-	maximum := maximumShownImages(contextWindowTokens)
-	firstShown, shownImages := 0, 0
+	budget := imageBudgetTokens(contextWindowTokens)
+	firstShown, shownImages, shownTokens := 0, 0, 0
 	for index, observation := range observations {
 		shownImages += countImageAttachments(observation)
-		if shownImages <= maximum {
+		shownTokens += observationImageTokens(observation)
+		if shownTokens <= budget || shownImages <= maxProgressObservations {
 			continue
 		}
-		for shownImages > maximum/2 && firstShown < index {
+		for shownTokens > budget/2 && shownImages > maxProgressObservations/2 && firstShown < index {
 			shownImages -= countImageAttachments(observations[firstShown])
+			shownTokens -= observationImageTokens(observations[firstShown])
 			firstShown++
 		}
 	}
 	return observations[firstShown:]
+}
+
+func observationImageTokens(observation turnObservation) int {
+	tokens := 0
+	for _, attachment := range observation.Attachments {
+		if isImageAttachment(attachment) {
+			tokens += imageTokens(strings.TrimSpace(attachment.ContentBase64))
+		}
+	}
+	return tokens
 }
 
 // Decided on the whole history, before anything is trimmed from it, so that trimming a later

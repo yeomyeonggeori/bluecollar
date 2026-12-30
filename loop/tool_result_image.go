@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -34,25 +35,43 @@ func rehydrateImageAttachments(
 		return nil
 	}
 	outcomes := []imageRehydrationOutcome{}
-	for _, observation := range observationsShowingTheirImages(observations, contextWindowTokens) {
-		for index, attachment := range observation.Attachments {
-			if !imageAttachmentNeedsItsContent(attachment) {
-				continue
-			}
-			content, errorValue := source.LoadImageContentBase64(ctx, taskRunID, strings.TrimSpace(attachment.DevicePath))
-			if errorValue != nil {
-				outcomes = append(outcomes, imageRehydrationOutcome{DevicePath: attachment.DevicePath, Failure: errorValue.Error()})
-				continue
-			}
-			if strings.TrimSpace(content) == "" {
-				outcomes = append(outcomes, imageRehydrationOutcome{DevicePath: attachment.DevicePath, Failure: "the file held no content"})
-				continue
-			}
-			observation.Attachments[index].ContentBase64 = content
-			outcomes = append(outcomes, imageRehydrationOutcome{DevicePath: attachment.DevicePath})
+	budget := imageBudgetTokens(contextWindowTokens)
+	shownImages, shownTokens := 0, 0
+	for _, observation := range slices.Backward(observations) {
+		if shownTokens > budget && shownImages >= maxProgressObservations {
+			break
 		}
+		outcomes = append(outcomes, rehydrateObservation(ctx, taskRunID, observation, source)...)
+		shownImages += countImageAttachments(observation)
+		shownTokens += observationImageTokens(observation)
 	}
+	slices.Reverse(outcomes)
 	return outcomes
+}
+
+func rehydrateObservation(ctx context.Context, taskRunID string, observation turnObservation, source ToolResultImageSource) []imageRehydrationOutcome {
+	outcomes := []imageRehydrationOutcome{}
+	for index, attachment := range observation.Attachments {
+		if !imageAttachmentNeedsItsContent(attachment) {
+			continue
+		}
+		content, failure := loadImageContent(ctx, taskRunID, attachment.DevicePath, source)
+		observation.Attachments[index].ContentBase64 = content
+		outcomes = append(outcomes, imageRehydrationOutcome{DevicePath: attachment.DevicePath, Failure: failure})
+	}
+	slices.Reverse(outcomes)
+	return outcomes
+}
+
+func loadImageContent(ctx context.Context, taskRunID string, devicePath string, source ToolResultImageSource) (string, string) {
+	content, errorValue := source.LoadImageContentBase64(ctx, taskRunID, strings.TrimSpace(devicePath))
+	if errorValue != nil {
+		return "", errorValue.Error()
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", "the file held no content"
+	}
+	return content, ""
 }
 
 func (agentTurnRunner *AgentTurnRunner) bringBackImagesTheTurnAlreadyRead(

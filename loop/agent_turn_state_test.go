@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1466,21 +1467,18 @@ func TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix(t *testing.
 	if string(stepZeroTools) != string(stepOneTools) || string(stepOneTools) != string(stepTwoTools) {
 		t.Fatalf("expected native tools array to remain byte-identical across normal steps for prompt caching.\nstep0=%s\nstep1=%s\nstep2=%s", stepZeroTools, stepOneTools, stepTwoTools)
 	}
-	stepZeroPrefix, _ := json.Marshal(stepZero.Messages)
-	stepOnePrefix, _ := json.Marshal(stepOne.Messages[:3])
+	stepZeroPrefix, _ := json.Marshal(messagesWithoutMarks(stepZero.Messages))
+	stepOnePrefix, _ := json.Marshal(messagesWithoutMarks(stepOne.Messages[:3]))
 	if string(stepZeroPrefix) != string(stepOnePrefix) {
 		t.Fatalf("expected [system, turn context, the person's message] to stay byte-identical between step 0 and step 1.\nstep0=%s\nstep1=%s", stepZeroPrefix, stepOnePrefix)
 	}
-	stepOneAppendPrefix, _ := json.Marshal(stepOne.Messages[:len(stepOne.Messages)-1])
-	stepTwoAppendPrefix, _ := json.Marshal(stepTwo.Messages[:len(stepOne.Messages)-1])
+	stepOneAppendPrefix, _ := json.Marshal(messagesWithoutMarks(stepOne.Messages[:len(stepOne.Messages)-1]))
+	stepTwoAppendPrefix, _ := json.Marshal(messagesWithoutMarks(stepTwo.Messages[:len(stepOne.Messages)-1]))
 	if string(stepOneAppendPrefix) != string(stepTwoAppendPrefix) {
 		t.Fatalf("expected append-only prefix to stay byte-identical between step 1 and step 2.\nstep1=%s\nstep2=%s", stepOneAppendPrefix, stepTwoAppendPrefix)
 	}
-	for index, message := range stepTwo.Messages {
-		isSettled := index < len(stepTwo.Messages)-1
-		if message.EndsReusablePrefix != (isSettled && message.Role != "assistant") {
-			t.Fatalf("expected every message but the changing state to end a reusable prefix, got %d: %+v", index, message)
-		}
+	if marked := markedMessageIndexes(stepTwo.Messages); !slices.Equal(marked, []int{0, 2, 4, 6}) {
+		t.Fatalf("expected the system message, the person's message and the latest two results to be marked, got %v", marked)
 	}
 	lastStepOne := stepOne.Messages[len(stepOne.Messages)-1]
 	lastStepTwo := stepTwo.Messages[len(stepTwo.Messages)-1]
@@ -1544,7 +1542,7 @@ func TestATranscriptEntryWithNoReasoningCarriesNone(t *testing.T) {
 
 func TestEveryNativeActionCarriesAReasoningSlot(t *testing.T) {
 	toolSet := toolcontract.NewToolSet([]string{toolcontract.BashToolName})
-	tools := actionToolsForToolSet(t, toolSet, actionMenu{canReply: true, canFail: true})
+	tools := actionToolsForToolSet(t, toolSet, actionMenu{})
 	if len(tools) == 0 {
 		t.Fatal("expected action tools")
 	}

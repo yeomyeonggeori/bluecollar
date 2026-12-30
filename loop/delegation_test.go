@@ -21,7 +21,7 @@ func TestDelegationCostsNothingUntilAHostAsksForIt(t *testing.T) {
 	if strings.Contains(withoutDelegation, "Delegation:") {
 		t.Fatal("a host that never delegates pays for the paragraph on every step of every task forever")
 	}
-	toolsWithoutDelegation := actionToolsForDefinitions(t, nil, actionMenu{canReply: true, canFail: true})
+	toolsWithoutDelegation := actionToolsForDefinitions(t, nil, actionMenu{})
 	if hasActionTool(toolsWithoutDelegation, "delegate") {
 		t.Fatalf("and pays for the delegate tool too: %s", actionToolsDocument(t, toolsWithoutDelegation))
 	}
@@ -30,7 +30,7 @@ func TestDelegationCostsNothingUntilAHostAsksForIt(t *testing.T) {
 	if !strings.Contains(withDelegation, "may delegate 2 times in total") {
 		t.Fatalf("a limit the model is not told about is a limit it discovers by hitting it: %s", withDelegation)
 	}
-	if !hasActionTool(actionToolsForDefinitions(t, nil, actionMenu{canReply: true, canFail: true, canDelegate: true}), "delegate") {
+	if !hasActionTool(actionToolsForDefinitions(t, nil, actionMenu{canDelegate: true}), "delegate") {
 		t.Fatal("the action has to be among the tools the model answers with")
 	}
 }

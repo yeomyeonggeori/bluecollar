@@ -15,11 +15,8 @@ import (
 const reasoningSlotName = "reasoning"
 
 type actionMenu struct {
-	canReply              bool
-	canFail               bool
 	canDelegate           bool
 	canAttachFiles        bool
-	hasFailureDebt        bool
 	fileDeliverDefinition toolcontract.ToolDefinition
 	kernelToolDefinitions []toolcontract.ToolDefinition
 	toolDefinitions       []toolcontract.ToolDefinition
@@ -34,8 +31,10 @@ type controlAction struct {
 
 const fileCarryingReplyDescription = "Send the requester your message and the files listed in attachments. Text you write without this call is taken as a final reply with no files."
 
+const failDescription = "Close the task as failed; message is the last word the requester reads. The runtime refuses this call until its state says fail is open: after a failure nothing has recovered, after final replies were refused, or when the budget is nearly spent."
+
 func ActionToolsForToolSet(toolSet *toolcontract.ToolSet) ([]model.ChatCompletionTool, error) {
-	menu := actionMenu{canReply: true, canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)}
+	menu := actionMenu{canAttachFiles: isToolCallable(toolSet, toolcontract.FileDeliverToolName)}
 	return agentActionTools(menu.offering(toolSet))
 }
 
@@ -95,20 +94,13 @@ func agentActionTools(menu actionMenu) ([]model.ChatCompletionTool, error) {
 		}
 		tools = append(tools, tool)
 	}
-	if len(tools) == 0 {
-		return agentActionToolsOfferingOnlyFail()
-	}
 	return tools, rejectDuplicateToolNames(tools)
 }
 
 func offeredControlActions(menu actionMenu) []controlAction {
-	actions := []controlAction{}
-	if menu.canReply {
-		replySchema := replyActionSchemaWithOptions(menu.hasFailureDebt, menu.fileDeliverDefinition, menu.canAttachFiles)
-		actions = append(actions, controlAction{name: "reply", description: replyDescription(menu.canAttachFiles), schema: replySchema})
-	}
-	if menu.canFail {
-		actions = append(actions, controlAction{name: "fail", schema: failActionSchema()})
+	actions := []controlAction{
+		{name: "reply", description: replyDescription(menu.canAttachFiles), schema: replyActionSchemaWithOptions(menu.fileDeliverDefinition, menu.canAttachFiles)},
+		{name: "fail", description: failDescription, schema: failActionSchema()},
 	}
 	if menu.canDelegate {
 		actions = append(actions, controlAction{name: "delegate", schema: delegateActionSchema()})
@@ -121,14 +113,6 @@ func replyDescription(canAttachFiles bool) string {
 		return ""
 	}
 	return fileCarryingReplyDescription
-}
-
-func agentActionToolsOfferingOnlyFail() ([]model.ChatCompletionTool, error) {
-	tool, errorValue := controlActionTool(controlAction{name: "fail", schema: failActionSchema()})
-	if errorValue != nil {
-		return nil, errorValue
-	}
-	return []model.ChatCompletionTool{tool}, nil
 }
 
 func controlActionTool(action controlAction) (model.ChatCompletionTool, error) {
@@ -288,6 +272,7 @@ func calledToolAction(callArguments map[string]json.RawMessage, reasoning string
 type nativeMenu struct {
 	tools           []model.ChatCompletionTool
 	listedToolNames []string
+	closedActions   closedActions
 }
 
 func (menu nativeMenu) offers(toolName string) bool {

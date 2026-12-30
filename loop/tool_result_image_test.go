@@ -116,3 +116,30 @@ func TestAnImageSurvivesTheLedgerRoundTripOnceItIsBroughtBack(t *testing.T) {
 		t.Fatal("expected the image to reach the prompt after the round trip")
 	}
 }
+
+func TestOnlyTheNewestImagesThatFitAreBroughtBack(t *testing.T) {
+	const contextWindowTokens = 272_000
+	contentByDevicePath := map[string]string{}
+	observations := observationsCarryingImages(60)
+	for index := range observations {
+		attachment := &observations[index].Attachments[0]
+		attachment.DevicePath = "/" + attachment.Filename
+		contentByDevicePath[attachment.DevicePath] = attachment.ContentBase64
+		attachment.ContentBase64 = ""
+	}
+
+	rehydrateImageAttachments(context.Background(), "task-1", observations, contextWindowTokens, &imageSourceHolding{contentByDevicePath: contentByDevicePath})
+
+	broughtBack := 0
+	for _, observation := range observations {
+		if observation.Attachments[0].ContentBase64 != "" {
+			broughtBack++
+		}
+	}
+	if broughtBack != imageBudgetTokens(contextWindowTokens)/maximumTokensPerImage+1 {
+		t.Fatalf("%d images were read again", broughtBack)
+	}
+	if observations[59].Attachments[0].ContentBase64 == "" {
+		t.Fatal("the newest image did not come back")
+	}
+}
