@@ -942,7 +942,8 @@ removed, uncached prompt tokens went from 1.56M to 0.97M and the cached share to
 65%, over 302 and 303 model calls; resolved trials were 31 and 32 of 36. Total
 cost did not settle: `polyglot-c-py`, resolved in neither run, spends more output
 than the other eleven tasks together and swings by more than the saving.
-`fail` appearing while a failure is outstanding still changes the tools once.
+`fail` appearing with a failure also changed the tools; it is now always offered,
+and the runtime refuses it until something has gone wrong.
 
 Images broke it as well. They were sent in one message after the trailing state,
 so each one moved on every call and nothing after the last image-free request was
