@@ -19,6 +19,7 @@ type questionContext struct {
 	ActionDetails    map[string]json.RawMessage `json:"actionDetails,omitempty"`
 	QuotedBelow      string                     `json:"quotedBelow,omitempty"`
 	Choices          []holdrecord.Choice        `json:"choices,omitempty"`
+	CompletedSummary string                     `json:"completedSummary,omitempty"`
 }
 
 const questionSystemPrompt = `Write exactly one user-facing approval question that asks whether to perform the operation, naming the action and whom or what it reaches from actionDetails.
@@ -44,6 +45,9 @@ Every highlight states only what targetFacts state: add no fact, warning, recomm
 const quotationRule = `
 The runtime prints the input quotedBelow names beneath your question as a quotation, exactly as it will be carried out; you are not shown it. Ask in the shape "shall I do this, to whom or where, like this?", pointing at the quotation and never writing its content: for example "박예시님께 이렇게 보낼까요?" or "Shall I run this command?".`
 
+const alreadyDoneRule = `
+completedSummary lists what this run has already carried out and the requester has not been told. alreadyDone is printed above what you ask and tells them, in one or two short sentences in the past tense that name each thing done in plain words. State only what completedSummary shows, never the action you are asking about, and leave alreadyDone empty when all it lists are steps taken to prepare that action. What you ask repeats none of it.`
+
 const handoffSystemPrompt = `Write exactly one short user-facing message that hands the requester one step to do themselves.
 On the line after your message the runtime prints a link. targetFacts say what it opens, what finishes the step and, when the step is done somewhere other than behind the link, where that is.
 Say what they need to do in plain words, from the step in the action details and what the resolved target names, where they do it, and what finishes it. Ask for nothing targetFacts do not: when finishing the step is all there is, there is nothing to press or give back afterwards.
@@ -54,6 +58,7 @@ Do not add anything the step does not state, do not write the link yourself, and
 const questionSchemaName = "approval_question"
 
 type wordedQuestion struct {
+	AlreadyDone string   `json:"alreadyDone,omitempty"`
 	Question    string   `json:"question"`
 	Highlights  []string `json:"highlights"`
 	DetailLabel string   `json:"detailLabel"`
@@ -72,9 +77,17 @@ func NewWorder(languageModel model.LanguageModelProvider) Worder {
 func (worder Worder) WordQuestion(ctx context.Context, facts holdrecord.QuestionFacts) holdrecord.QuestionWording {
 	worded, errorValue := worder.generateQuestion(ctx, facts)
 	if errorValue != nil {
-		return holdrecord.QuestionWording{Text: withDetailsBeneath(rawApprovalSummary(facts), rawCallDetails(facts), foldedDetail(facts, "")), Failure: errorValue}
+		return holdrecord.QuestionWording{Text: withDoneAbove(facts.CompletedSummary, withDetailsBeneath(rawApprovalSummary(facts), rawCallDetails(facts), foldedDetail(facts, ""))), Failure: errorValue}
 	}
-	return holdrecord.QuestionWording{Text: withDetailsBeneath(worded.Question, highlightLines(worded.Highlights), quotation(facts), foldedDetail(facts, worded.DetailLabel))}
+	return holdrecord.QuestionWording{Text: withDoneAbove(worded.AlreadyDone, withDetailsBeneath(worded.Question, highlightLines(worded.Highlights), quotation(facts), foldedDetail(facts, worded.DetailLabel)))}
+}
+
+func withDoneAbove(alreadyDone string, question string) string {
+	done := strings.TrimSpace(alreadyDone)
+	if done == "" {
+		return question
+	}
+	return done + "\n\n" + question
 }
 
 func highlightLines(highlights []string) string {
@@ -203,6 +216,17 @@ func mustFitOneLine(facts holdrecord.QuestionFacts) bool {
 }
 
 func systemPromptFor(facts holdrecord.QuestionFacts) string {
+	if !hasCompletedWork(facts) {
+		return askingPromptFor(facts)
+	}
+	return askingPromptFor(facts) + alreadyDoneRule
+}
+
+func hasCompletedWork(facts holdrecord.QuestionFacts) bool {
+	return strings.TrimSpace(facts.CompletedSummary) != ""
+}
+
+func askingPromptFor(facts holdrecord.QuestionFacts) string {
 	if isHandoff(facts) {
 		return handoffSystemPrompt
 	}
@@ -237,6 +261,10 @@ func questionSchemaDocumentFor(facts holdrecord.QuestionFacts) string {
 		properties = append(properties, `"detailLabel":{"type":"string"}`)
 		required = append(required, `"detailLabel"`)
 	}
+	if hasCompletedWork(facts) {
+		properties = append(properties, `"alreadyDone":{"type":"string"}`)
+		required = append(required, `"alreadyDone"`)
+	}
 	return `{"type":"object","properties":{` + strings.Join(properties, ",") + `},"required":[` + strings.Join(required, ",") + `],"additionalProperties":false}`
 }
 
@@ -260,7 +288,7 @@ func readQuestion(content string) (wordedQuestion, error) {
 	if question == "" {
 		return wordedQuestion{}, errors.New("the model returned an empty approval question")
 	}
-	return wordedQuestion{Question: question, Highlights: answer.Highlights, DetailLabel: strings.TrimSpace(answer.DetailLabel)}, nil
+	return wordedQuestion{AlreadyDone: answer.AlreadyDone, Question: question, Highlights: answer.Highlights, DetailLabel: strings.TrimSpace(answer.DetailLabel)}, nil
 }
 
 func quotedNameOf(facts holdrecord.QuestionFacts) string {
@@ -275,6 +303,7 @@ func newQuestionContext(facts holdrecord.QuestionFacts) questionContext {
 		ActionDetails:    detailsForTheQuestion(facts),
 		QuotedBelow:      quotedNameOf(facts),
 		Choices:          facts.Choices,
+		CompletedSummary: strings.TrimSpace(facts.CompletedSummary),
 	}
 }
 
