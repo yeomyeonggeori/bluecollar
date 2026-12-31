@@ -152,6 +152,44 @@ func TestTheExactContentIsQuotedBeneathTheQuestion(t *testing.T) {
 	}
 }
 
+func factsAfterAChannelWasMade() holdrecord.QuestionFacts {
+	facts := heldMessageFacts()
+	facts.CompletedSummary = `channel_add succeeded: {"channelID":"c-1","channelName":"예시 정리"}`
+	return facts
+}
+
+func TestWhatTheRunAlreadyDidIsToldAboveTheQuestion(t *testing.T) {
+	languageModel := &wordingLanguageModel{alreadyDone: "예시 정리 채널을 만들었습니다.", question: "박예시님께 이렇게 보낼까요?"}
+
+	wording := NewWorder(languageModel).WordQuestion(context.Background(), factsAfterAChannelWasMade())
+
+	expected := "예시 정리 채널을 만들었습니다.\n\n박예시님께 이렇게 보낼까요?\n\n> 내일 회의를 10시로 옮겨도 될까요?\n> 안 되면 알려주세요."
+	if wording.Failure != nil || wording.Text != expected {
+		t.Fatalf("a requester asked about the next step without hearing the last one is done asks for it again, got %+v", wording)
+	}
+	if prompt := languageModel.promptSeen(); !strings.Contains(prompt, "예시 정리") || !strings.Contains(prompt, "alreadyDone is printed above") {
+		t.Fatalf("the wording model is handed what the run did and where to tell it, got %s", prompt)
+	}
+}
+
+func TestPreparationAloneIsNotAnnouncedAboveTheQuestion(t *testing.T) {
+	languageModel := &wordingLanguageModel{alreadyDone: " ", question: "박예시님께 이렇게 보낼까요?"}
+
+	wording := NewWorder(languageModel).WordQuestion(context.Background(), factsAfterAChannelWasMade())
+
+	if !strings.HasPrefix(wording.Text, "박예시님께 이렇게 보낼까요?") {
+		t.Fatalf("with nothing worth telling the question stands alone, got %q", wording.Text)
+	}
+}
+
+func TestAFailedWordingStillTellsWhatIsDone(t *testing.T) {
+	wording := NewWorder(&wordingLanguageModel{failure: errors.New("the model is down")}).WordQuestion(context.Background(), factsAfterAChannelWasMade())
+
+	if wording.Failure == nil || !strings.HasPrefix(wording.Text, "channel_add succeeded: ") || !strings.Contains(wording.Text, "\n\nmessage_send 박예시") {
+		t.Fatalf("with no wording the requester still reads what was carried out, got %q", wording.Text)
+	}
+}
+
 func TestAFailedWordingShowsTheWholeHeldCallUnderItsOwnNames(t *testing.T) {
 	wording := NewWorder(&wordingLanguageModel{failure: errors.New("the model is down")}).WordQuestion(context.Background(), heldMessageFacts())
 

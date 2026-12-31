@@ -62,6 +62,30 @@ func TestLiveAnApprovalWithNoChoicesListsNoOptions(t *testing.T) {
 	}
 }
 
+func TestLiveWhatIsAlreadyDoneIsToldBeforeTheQuestion(t *testing.T) {
+	worder := NewWorder(liveWordingProvider(t))
+	facts := holdrecord.QuestionFacts{
+		ResponseLanguage: "ko",
+		Tool:             toolcontract.ToolDefinition{Name: "message_send", ApprovalQuotedField: "message"},
+		Input:            json.RawMessage(`{"targetType":"channel","channelName":"예시사업 정리","message":"평일마다 여기에 정리합니다."}`),
+		Target:           agentcontract.ApprovalTarget{InputField: "channelName", ID: "c-1", Title: "#예시사업 정리"},
+		CompletedSummary: `channel_add succeeded: {"channelID":"c-1","channelName":"예시사업 정리"}`,
+	}
+	for attempt := 1; attempt <= 10; attempt++ {
+		worded, errorValue := worder.generateQuestion(context.Background(), facts)
+		if errorValue != nil {
+			t.Fatalf("attempt %d: the wording model failed: %v", attempt, errorValue)
+		}
+		t.Logf("attempt %d: %q then %q", attempt, worded.AlreadyDone, worded.Question)
+		if !strings.Contains(worded.AlreadyDone, "예시사업 정리") || !containsAny(worded.AlreadyDone, "만들었", "생성했", "추가했") {
+			t.Errorf("attempt %d: the requester is not told the channel exists: %q", attempt, worded.AlreadyDone)
+		}
+		if containsAny(worded.AlreadyDone, "channel_add", "c-1", "메시지를 보냈") {
+			t.Errorf("attempt %d: what is done names an identifier or claims the send being asked about: %q", attempt, worded.AlreadyDone)
+		}
+	}
+}
+
 func TestLiveASettingNobodyQuotesIsStatedInPlainWords(t *testing.T) {
 	worder := NewWorder(liveWordingProvider(t))
 	facts := holdrecord.QuestionFacts{
