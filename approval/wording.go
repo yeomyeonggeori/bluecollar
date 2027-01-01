@@ -311,6 +311,9 @@ func actionDetails(facts holdrecord.QuestionFacts) map[string]json.RawMessage {
 	described := describingInputs(facts.Tool.ApprovalInputFields, facts.Input)
 	if facts.Target.IsResolved() {
 		delete(described, strings.TrimSpace(facts.Target.InputField))
+		if resolvedPreview(facts) != "" {
+			delete(described, strings.TrimSpace(facts.Tool.ApprovalQuotedField))
+		}
 		addDetail(described, resolvedTargetDetail, facts.Target.Title)
 		addDetail(described, resolvedTargetAddressDetail, facts.Target.Address)
 		addDetail(described, resolvedTargetStartsAtDetail, facts.Target.StartsAt)

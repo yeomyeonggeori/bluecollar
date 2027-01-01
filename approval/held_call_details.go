@@ -23,15 +23,21 @@ func quotedDetail(facts holdrecord.QuestionFacts) (string, string) {
 	if isHandoff(facts) {
 		return "", ""
 	}
-	if name := strings.TrimSpace(facts.Tool.ApprovalQuotedField); name != "" {
-		if text := strings.TrimSpace(inputText(facts, name)); text != "" {
-			return name, text
-		}
-	}
-	if preview := strings.TrimSpace(facts.Target.Preview); facts.Target.IsResolved() && preview != "" {
+	if preview := resolvedPreview(facts); preview != "" {
 		return targetPreviewDetail, preview
 	}
+	name := strings.TrimSpace(facts.Tool.ApprovalQuotedField)
+	if text := strings.TrimSpace(inputText(facts, name)); text != "" {
+		return name, text
+	}
 	return "", ""
+}
+
+func resolvedPreview(facts holdrecord.QuestionFacts) string {
+	if !facts.Target.IsResolved() {
+		return ""
+	}
+	return strings.TrimSpace(facts.Target.Preview)
 }
 
 func inputText(facts holdrecord.QuestionFacts, name string) string {

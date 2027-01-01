@@ -152,6 +152,23 @@ func TestTheExactContentIsQuotedBeneathTheQuestion(t *testing.T) {
 	}
 }
 
+func TestAPreviewOfTheQuotedInputIsQuotedInItsPlace(t *testing.T) {
+	languageModel := &wordingLanguageModel{question: "#공지에 박예시님을 멘션해 이렇게 보낼까요?"}
+	facts := heldMessageFacts()
+	facts.Input = json.RawMessage(`{"targetType":"channel","channelName":"공지","message":"<@예시> 님, 확인해 주세요"}`)
+	facts.Target = agentcontract.ApprovalTarget{InputField: "channelID", ID: "channel-1", Title: "#공지, mentioning @박예시", Preview: "@박예시 님, 확인해 주세요"}
+
+	wording := NewWorder(languageModel).WordQuestion(context.Background(), facts)
+
+	if wording.Text != "#공지에 박예시님을 멘션해 이렇게 보낼까요?\n\n> @박예시 님, 확인해 주세요" {
+		t.Fatalf("the requester reads the message as it will be posted, got %q", wording.Text)
+	}
+	prompt := languageModel.promptSeen()
+	if strings.Contains(prompt, "확인해 주세요") || !strings.Contains(prompt, `"quotedBelow":"targetPreview"`) || !strings.Contains(prompt, "mentioning @박예시") {
+		t.Fatalf("the quoted input and its preview are one content, and neither is shown to the wording model, got %s", prompt)
+	}
+}
+
 func factsAfterAChannelWasMade() holdrecord.QuestionFacts {
 	facts := heldMessageFacts()
 	facts.CompletedSummary = `channel_add succeeded: {"channelID":"c-1","channelName":"예시 정리"}`
