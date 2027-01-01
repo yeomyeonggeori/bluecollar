@@ -14,6 +14,7 @@ import (
 
 type PlannedTurnRunner interface {
 	RunPlannedTurn(context.Context, agentcontract.AgentTurnRequest, turnclassification.Routing) (agentcontract.AgentTurnResult, error)
+	AvailableSkills() []agentcontract.SkillInstruction
 }
 
 type Harness struct {
@@ -31,7 +32,7 @@ func (routed Harness) RunTurn(ctx context.Context, turnRequest agentcontract.Age
 	decision, isFromFacts := acpagent.DecisionFromFacts(routed.recordedEvents(turnRequest), turnRequest)
 	if !isFromFacts {
 		var errorValue error
-		decision, errorValue = routed.router.Plan(ctx, turnRequest.RoutingRequest())
+		decision, errorValue = routed.router.WithAvailableSkills(routed.Inner.AvailableSkills()).Plan(ctx, turnRequest.RoutingRequest())
 		if errorValue != nil {
 			return agentcontract.AgentTurnResult{}, errorValue
 		}

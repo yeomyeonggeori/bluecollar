@@ -122,6 +122,7 @@ func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRu
 	}
 	state.Observations = withCallsLeftBehind(state.Observations, events)
 	state.Observations = withApprovedCallsNotYetRun(state.Observations, events)
+	state.readSkillsOfFoundTools()
 	state.Attachments = attachmentsFromObservations(state.Observations)
 	state.DeliveredAttachmentPaths = deliveredAttachmentPathsFromTaskEvents(events)
 	planStepSelection := planStepSelectionFromTaskEvents(events)

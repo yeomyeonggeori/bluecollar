@@ -224,14 +224,17 @@ func TestAResumedRunWithNoRecordedLevelRunsAtLow(t *testing.T) {
 	}
 }
 
-func TestAReplyToAskedQuestionRestoresNothingFromTheRunsIntake(t *testing.T) {
-	taskEvents := []agentcontract.TaskEvent{{Name: agentcontract.TaskEventAgentIntake, Body: `{"taskLevel":"high","taskShape":"research_task","classification":"bounded_task"}`}}
+func TestAReplyToAskedQuestionKeepsTheRunsSkillsAndNothingElseOfItsIntake(t *testing.T) {
+	taskEvents := []agentcontract.TaskEvent{{Name: agentcontract.TaskEventAgentIntake, Body: `{"taskLevel":"high","taskShape":"research_task","classification":"bounded_task","initialSkillNames":["messages"]}`}}
 	request := agentcontract.AgentTurnRequest{PendingInput: agentcontract.PendingInputContext{TaskRunID: "run-1"}}
 
 	decision, isFromFacts := DecisionFromFacts(taskEvents, request)
 
 	if !isFromFacts || decision.TaskLevel != "" || decision.TaskShape != agentcontract.TaskShapeMaintenanceTask {
 		t.Fatalf("an answer continues the run bare, got %+v from facts %v", decision, isFromFacts)
+	}
+	if strings.Join(decision.InitialSkillNames, ",") != "messages" {
+		t.Fatalf("the run asked its question with a skill in hand, and the answer must find it there, got %v", decision.InitialSkillNames)
 	}
 }
 

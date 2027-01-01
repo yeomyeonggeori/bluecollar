@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/bluecollar/turnclock"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -32,7 +31,6 @@ type AgentKernel struct {
 	instructionPrompt       string
 	instructionSources      []InstructionSource
 	instructionLoader       func() InstructionBundle
-	skillRetriever          SkillRetriever
 	toolSelector            ToolSelector
 	toolResultSpillStore    ToolResultSpillStore
 	toolResultImageSource   ToolResultImageSource
@@ -111,17 +109,6 @@ func (agentKernel *AgentKernel) UseToolSelector(toolSelector ToolSelector) {
 	agentKernel.toolSelector = toolSelector
 }
 
-func (agentKernel *AgentKernel) UseSkillRetriever(skillRetriever SkillRetriever) {
-	agentKernel.skillRetriever = skillRetriever
-}
-
-func (agentKernel *AgentKernel) RefreshSkillIndex(ctx context.Context, instructionBundle InstructionBundle) {
-	if agentKernel.skillRetriever == nil {
-		return
-	}
-	agentKernel.skillRetriever.Refresh(ctx, instructionBundle.Skills)
-}
-
 func (agentKernel *AgentKernel) RunTurn(responseContext context.Context, request AgentTurnRequest) (AgentTurnResult, error) {
 	return agentKernel.RunPlannedTurn(responseContext, request, turnclassification.Routing{})
 }
@@ -174,7 +161,7 @@ func (agentKernel *AgentKernel) taskRunForLaunchFailure(request AgentTurnRequest
 
 func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context, routing turnclassification.Routing, request AgentRequest) (AgentTurnResult, error) {
 	requestReceivedAt := time.Now()
-	routerCallLedger := &intakeCallLedger{SchemaNames: llmcalls.SkillSelectionSchemaNames}
+	routerCallLedger := &intakeCallLedger{}
 	request.ActiveGoal = normalizePersistedActiveGoal(request.ActiveGoal)
 	if request.TurnStartedAt.IsZero() {
 		request.TurnStartedAt = requestReceivedAt.Add(-2 * time.Second)
@@ -237,16 +224,8 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	request.PinnedToolNames = appendUniqueStrings(append([]string{}, request.PinnedToolNames...), intakeDecision.InitialToolNames...)
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
-	if !request.SkipSkillSelection && !isPureReply(intakeDecision) {
-		instructionBundle, intakeDecision = agentKernel.selectInstructionBundleForResolvedRequest(agentcontract.WithLLMCallObserver(taskContext, routerCallLedger.Observe), baseInstructionBundle, request, intakeDecision)
-	}
-	if instructionBundle.ContractSkillArbitrationFailed {
-		agentKernel.taskRunService.AppendTaskEvent(request.ExistingTaskRunID, agentcontract.TaskEventAgentContractArbitrationDegraded, marshalEventBody(map[string]string{
-			"reason": "contract skill arbitration failed; continuing with score-selected skills",
-		}))
-	}
-	if result, didExpire := agentKernel.completeIntakeIfElapsed(taskBudget, routing, intakeRequest, intakeDecision, turnDecision.Route, routerCallLedger.Records); didExpire {
-		return result, nil
+	if !request.SkipSkillSelection {
+		instructionBundle = instructionBundleForTurn(baseInstructionBundle, request, intakeDecision)
 	}
 	request.PinnedToolNames = pinnedToolNamesForResolvedRequest(
 		manualPinnedToolNames,
@@ -330,10 +309,6 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		SkillPrompt:                instructionBundle.SkillPrompt,
 		InstructionSources:         append([]InstructionSource{}, instructionBundle.Sources...),
 		SkillDecisions:             append([]SkillSelectionDecision{}, instructionBundle.SkillDecisions...),
-		SkillRetrievalMode:         instructionBundle.RetrievalMode,
-		SkillIndexStatus:           instructionBundle.IndexStatus,
-		SkillCandidateCount:        instructionBundle.CandidateCount,
-		SkillQueries:               append([]string{}, instructionBundle.SkillQueries...),
 		RequiredAttachmentSuffixes: requiredAttachmentSuffixes,
 		OutcomeContract:            outcomeContract,
 		ActiveGoal:                 activeGoalForTurn(request, outcomeContract, executionPlan, hasExecutionPlan),
@@ -435,10 +410,6 @@ func taskLifecycleModeForRequest(turnDecision TurnDecision, request AgentRequest
 	return taskLifecycleContinuation
 }
 
-func isPureReply(intakeDecision IntakeDecision) bool {
-	return intakeDecision.TaskShape == TaskShapeImmediateReply && intakeDecision.ExpectedToolCount == agentcontract.ExpectedToolCountNone
-}
-
 func pinnedToolNamesForResolvedRequest(
 	manualToolNames []string,
 	persistedToolNames []string,
@@ -458,19 +429,10 @@ func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext contex
 	return result
 }
 
-func (agentKernel *AgentKernel) selectInstructionBundleForResolvedRequest(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) (InstructionBundle, IntakeDecision) {
-	selectionRequest := request
-	selectionContract := selectionRequest.ActiveGoal.OutcomeContract
-	selectionContract.RequiredAttachmentSuffixes = appendUniqueStrings(selectionContract.RequiredAttachmentSuffixes, attachmentSuffixesForRequestedOutputFormats(intakeDecision.RequestedOutputFormats)...)
-	selectionContract.ExpectedResults = appendExpectedResults(selectionContract.ExpectedResults, intakeDecision.ExpectedResults...)
-	if len(selectionContract.RequiredAttachmentSuffixes) > 0 {
-		selectionContract.ArtifactRequirement = ArtifactRequirementRequired
-	}
-	selectionRequest.ActiveGoal.OutcomeContract = normalizeOutcomeContract(selectionContract)
-	instructionBundle := agentKernel.selectSkillsForTheTurn(ctx, baseInstructionBundle, selectionRequest, intakeDecision)
-	instructionBundle = instructionBundleWithPinnedSkills(instructionBundle, selectionRequest)
-	instructionBundle = instructionBundleWithToolOwningSkills(instructionBundle, selectionRequest, intakeDecision.InitialToolNames)
-	return instructionBundle, intakeDecision
+func instructionBundleForTurn(baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) InstructionBundle {
+	instructionBundle := instructionBundleWithJudgedSkills(baseInstructionBundle, request, intakeDecision.InitialSkillNames)
+	instructionBundle = instructionBundleWithPinnedSkills(instructionBundle, request)
+	return instructionBundleWithToolOwningSkills(instructionBundle, request, intakeDecision.InitialToolNames)
 }
 
 type confirmationGatePlan struct {

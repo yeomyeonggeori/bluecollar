@@ -14,14 +14,13 @@ import (
 
 func TestAgentKernelPreservesScheduledIntakeRefusalAfterSkillSelection(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"route":"give_up","classification":"unsupported","taskShape":"immediate_reply","level":"medium","requestedOutputFormats":null,"reason":"background loops are unsupported","userFacingReply":"지원하지 않습니다."}`,
+		`{"route":"give_up","classification":"unsupported","taskShape":"immediate_reply","level":"medium","requestedOutputFormats":null,"initialSkillNames":["scheduled-task"],"reason":"background loops are unsupported","userFacingReply":"지원하지 않습니다."}`,
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"schedule_create","toolInput":{"taskInstruction":"현재 대화에 \"죄송합니다\"라고 보낸다.","kind":"interval","intervalSecond":60,"maxRunCount":10,"repeatPolicy":"finite","timeZone":"Asia/Seoul"}}`,
 		finishMessageDocument("1분 간격으로 10번 보내도록 예약했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	services.kernel.UseSkillRetriever(staticSkillRetriever{result: SkillRetrievalResult{SelectedCandidates: []SkillCandidate{{Name: "scheduled-task", Score: 1, Reason: "test"}}}})
 	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
 		return InstructionBundle{Skills: []SkillInstruction{{
 			Name:           "scheduled-task",
@@ -52,22 +51,15 @@ func TestAgentKernelPreservesScheduledIntakeRefusalAfterSkillSelection(t *testin
 	}
 }
 
-func TestAgentKernelSelectsArtifactSkillOnceAfterRouting(t *testing.T) {
+func TestAgentKernelReadsTheJudgedArtifactSkill(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"route":"start_task","classification":"bounded_task","taskShape":"maintenance_task","level":"medium","requestedOutputFormats":["pptx"],"initialToolNames":["file_deliver"],"reason":"create and deliver the requested presentation","userFacingReply":""}`,
+		`{"route":"start_task","classification":"bounded_task","taskShape":"maintenance_task","level":"medium","requestedOutputFormats":["pptx"],"initialToolNames":["file_deliver"],"initialSkillNames":["presentation"],"reason":"create and deliver the requested presentation","userFacingReply":""}`,
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"artifacts/deck/deck.pptx"}}`,
 		finishMessageDocument("deck.pptx 파일을 첨부했습니다."),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
-		RetrievalMode:      "embedding",
-		IndexStatus:        "ready",
-		CandidateCount:     1,
-		SelectedCandidates: []SkillCandidate{{Name: "presentation", Score: 1, Reason: "embedding_similarity"}},
-	}}
-	services.kernel.UseSkillRetriever(skillRetriever)
 	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
 		return InstructionBundle{Skills: []SkillInstruction{{
 			Name:           "presentation",
@@ -108,63 +100,8 @@ func TestAgentKernelSelectsArtifactSkillOnceAfterRouting(t *testing.T) {
 	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.intake", `"classification":"bounded_task"`) {
 		t.Fatal("expected bounded artifact intake")
 	}
-	if skillRetriever.searchCount != 1 {
-		t.Fatalf("expected one routed skill retrieval, got %d", skillRetriever.searchCount)
-	}
-	if len(skillRetriever.requests) != 1 {
-		t.Fatalf("expected one routed skill request, got %d", len(skillRetriever.requests))
-	}
-	selectionContract := skillRetriever.requests[0].ActiveGoal.OutcomeContract
-	if !stringSliceContains(selectionContract.RequiredAttachmentSuffixes, ".pptx") || selectionContract.ArtifactRequirement != ArtifactRequirementRequired {
-		t.Fatalf("expected routed artifact contract during skill selection, got %+v", selectionContract)
-	}
-	skillQueryCount := 0
-	for _, request := range intakeLanguageModel.requests {
-		if request.StructuredOutputSchema.Name == "bluecollar_skill_search_queries" {
-			skillQueryCount++
-		}
-	}
-	if skillQueryCount != 1 {
-		t.Fatalf("expected one routed skill query, got %d", skillQueryCount)
-	}
-}
-
-func TestAgentKernelSelectsSkillThroughModelGuidedRetrieval(t *testing.T) {
-	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"queries":[{"description":"Create a task."}]}`,
-		`{"selectedSkillNames":["internkim-flow"],"rejectedSkillNames":[],"unmetPreconditions":[],"reason":"The task contract requires task creation."}`,
-	}}
-	services := newKernelIntakeTestServices(&sequenceLanguageModel{}, intakeLanguageModel)
-	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
-		SelectedCandidates: []SkillCandidate{{Name: "internkim-flow", Score: 1}},
-	}}
-	services.kernel.UseSkillRetriever(skillRetriever)
-	toolSet := newTestCapabilityToolSet([]string{"task_add"})
-	request := AgentRequest{
-		Prompt:  "업무를 추가해줘",
-		ToolSet: toolSet,
-		ActiveGoal: ActiveGoal{OutcomeContract: OutcomeContract{
-			ArtifactRequirement: ArtifactRequirementNone,
-		}},
-	}
-	bundle, _ := services.kernel.selectInstructionBundleForResolvedRequest(context.Background(), InstructionBundle{Skills: []SkillInstruction{{
-		Name:           "internkim-flow",
-		Description:    "Manage tasks.",
-		Prompt:         "Use task.add.",
-		ToolReferences: []string{"task_add"},
-	}}}, request, IntakeDecision{
-		Classification: IntakeClassificationBoundedTask,
-		TaskLevel:      TaskLevelLow,
-	})
-
-	if bundle.RetrievalMode == "tool_contract" || bundle.IndexStatus == "bypassed" {
-		t.Fatalf("expected normal skill selection for typed tool contract, got %+v", bundle)
-	}
-	if skillRetriever.searchCount != 1 || len(intakeLanguageModel.requests) == 0 {
-		t.Fatal("expected model-guided skill retrieval")
-	}
-	if !strings.Contains(bundle.SkillPrompt, "Use task.add.") {
-		t.Fatal("expected selected skill body to be loaded")
+	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), agentcontract.TaskEventAgentInstructionsLoaded, `"reason":"`+judgedSkillReason+`"`) {
+		t.Fatal("expected the judged skill to be the turn's skill")
 	}
 }
 
@@ -590,7 +527,7 @@ func TestAgentKernelQuickReplyAsksWithExpectsAnswerForExplicitChoiceRequest(t *t
 
 func TestAgentKernelPreservesQuickReplyAfterSkillSelection(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"route":"start_task","classification":"quick_reply","taskShape":"immediate_reply","level":"xlow","requestedOutputFormats":null,"reason":"direct answer","userFacingReply":""}`,
+		`{"route":"start_task","classification":"quick_reply","taskShape":"immediate_reply","level":"xlow","requestedOutputFormats":null,"initialSkillNames":["presentation"],"reason":"direct answer","userFacingReply":""}`,
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		finishMessageDocument("deck created too early"),
@@ -598,7 +535,6 @@ func TestAgentKernelPreservesQuickReplyAfterSkillSelection(t *testing.T) {
 		finishMessageDocument("deck attached: deck.pptx"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	services.kernel.UseSkillRetriever(staticSkillRetriever{result: SkillRetrievalResult{SelectedCandidates: []SkillCandidate{{Name: "presentation", Score: 1, Reason: "test"}}}})
 	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
 		return InstructionBundle{
 			Skills: []SkillInstruction{{
@@ -651,14 +587,13 @@ func TestAgentKernelPreservesQuickReplyAfterSkillSelection(t *testing.T) {
 
 func TestAgentKernelUsesStructuredOutputFormatsForAttachmentRequirements(t *testing.T) {
 	intakeLanguageModel := &sequenceLanguageModel{contents: []string{
-		`{"route":"start_task","classification":"bounded_task","taskShape":"research_task","level":"low","requestedOutputFormats":["html"],"initialToolNames":["file_deliver"],"reason":"explicit html output","userFacingReply":""}`,
+		`{"route":"start_task","classification":"bounded_task","taskShape":"research_task","level":"low","requestedOutputFormats":["html"],"initialToolNames":["file_deliver"],"initialSkillNames":["html-attachment"],"reason":"explicit html output","userFacingReply":""}`,
 	}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{
 		`{"action":"continue","toolName":"file_deliver","toolInput":{"path":"deck.html"}}`,
 		finishMessageDocument("HTML 파일을 첨부했습니다: deck.html"),
 	}}
 	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	services.kernel.UseSkillRetriever(NewEmbeddingSkillRetriever(nil, ""))
 	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
 		return InstructionBundle{Skills: []SkillInstruction{{
 			Name:           "html-attachment",
@@ -770,18 +705,10 @@ func TestAgentKernelRunTurnPreservesCheckpointSender(t *testing.T) {
 	}
 }
 
-func weatherSkillKernel(t *testing.T) (kernelIntakeTestServices, *countingSkillRetriever, *toolcontract.ToolSet) {
+func weatherSkillKernel(t *testing.T) (kernelIntakeTestServices, *toolcontract.ToolSet) {
 	t.Helper()
-	intakeLanguageModel := &sequenceLanguageModel{contents: []string{`{"queries":[{"description":"Look up the weather."}]}`}}
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{finishMessageDocument("안녕하세요.")}}
-	services := newKernelIntakeTestServices(replyLanguageModel, intakeLanguageModel)
-	skillRetriever := &countingSkillRetriever{result: SkillRetrievalResult{
-		RetrievalMode:      "embedding",
-		IndexStatus:        "ready",
-		CandidateCount:     1,
-		SelectedCandidates: []SkillCandidate{{Name: "weather", Score: 1, Reason: "embedding_similarity"}},
-	}}
-	services.kernel.UseSkillRetriever(skillRetriever)
+	services := newKernelIntakeTestServices(replyLanguageModel, &sequenceLanguageModel{})
 	services.kernel.UseInstructionBundleLoader(func() InstructionBundle {
 		return InstructionBundle{Skills: []SkillInstruction{{
 			Name:           "weather",
@@ -791,7 +718,7 @@ func weatherSkillKernel(t *testing.T) (kernelIntakeTestServices, *countingSkillR
 			Source:         InstructionSource{Path: "skills/weather/SKILL.md", SkillName: "weather"},
 		}}}
 	})
-	return services, skillRetriever, newTestToolSet(append(testBuiltInToolNames(), "weather_get"))
+	return services, newTestToolSet(append(testBuiltInToolNames(), "weather_get"))
 }
 
 func immediateReplyRouting(expectedToolCount agentcontract.ExpectedToolCount, initialToolNames ...string) turnclassification.Routing {
@@ -807,43 +734,44 @@ func immediateReplyRouting(expectedToolCount agentcontract.ExpectedToolCount, in
 	}}
 }
 
-func TestAPureReplyReadsNoSkillAndHoldsTheKernelToolsEveryTurnHolds(t *testing.T) {
-	services, skillRetriever, toolSet := weatherSkillKernel(t)
-
-	result, errorValue := services.kernel.RunAgentRequest(context.Background(), immediateReplyRouting(agentcontract.ExpectedToolCountNone), AgentRequest{
+func repliedWeatherTurn(t *testing.T, routing turnclassification.Routing, prompt string) []agentcontract.TaskEvent {
+	t.Helper()
+	services, toolSet := weatherSkillKernel(t)
+	result, errorValue := services.kernel.RunAgentRequest(context.Background(), routing, AgentRequest{
 		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
 		ConversationID:    "conversation-1",
-		Prompt:            "hello",
+		Prompt:            prompt,
 		ToolSet:           toolSet,
 	})
 	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusCompleted {
-		t.Fatalf("expected the greeting answered, got %v %+v", errorValue, result.TaskRun)
+		t.Fatalf("expected the reply delivered, got %v %+v", errorValue, result.TaskRun)
 	}
-	if skillRetriever.searchCount != 0 {
-		t.Fatalf("a pure reply searched skills %d times", skillRetriever.searchCount)
-	}
-	events := services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID)
+	return services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID)
+}
+
+func TestAGreetingJudgedToNeedNoSkillHoldsOnlyTheKernelTools(t *testing.T) {
+	events := repliedWeatherTurn(t, immediateReplyRouting(agentcontract.ExpectedToolCountNone), "hello")
+
 	if !taskEventsContain(events, "agent.step_working_set", `"selectionSource":"fixed_kernel"`) || taskEventsContain(events, "agent.step_working_set", "weather_get") {
 		t.Fatalf("expected the reply step to hold the kernel tools and no skill's tool, got %+v", events)
 	}
 }
 
-func TestAnImmediateReplyTheRouterGaveAToolStillSelectsItsSkill(t *testing.T) {
-	services, skillRetriever, toolSet := weatherSkillKernel(t)
+func TestAQuestionAnsweredWithoutAToolStillReadsTheSkillItWasJudgedToNeed(t *testing.T) {
+	routing := immediateReplyRouting(agentcontract.ExpectedToolCountNone)
+	routing.Decision.InitialSkillNames = []string{"weather"}
 
-	result, errorValue := services.kernel.RunAgentRequest(context.Background(), immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"), AgentRequest{
-		RequesterIdentity: RequesterIdentity{RequesterPersonID: "person-1"},
-		ConversationID:    "conversation-1",
-		Prompt:            "오늘 날씨 어때?",
-		ToolSet:           toolSet,
-	})
-	if errorValue != nil {
-		t.Fatalf("expected the forecast question to run: %v", errorValue)
+	events := repliedWeatherTurn(t, routing, "날씨는 어디서 가져와?")
+
+	if !taskEventsContain(events, agentcontract.TaskEventAgentInstructionsLoaded, `"name":"weather","status":"selected"`) {
+		t.Fatal("a question the decision model judged to need a skill must read it: what the skill says is what the answer is made of")
 	}
-	if skillRetriever.searchCount != 1 {
-		t.Fatalf("an immediate reply that needs a tool searched skills %d times, want once", skillRetriever.searchCount)
-	}
-	if !taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "agent.step_working_set", "weather_get") {
+}
+
+func TestAnImmediateReplyTheRouterGaveAToolStillSelectsItsSkill(t *testing.T) {
+	events := repliedWeatherTurn(t, immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"), "오늘 날씨 어때?")
+
+	if !taskEventsContain(events, "agent.step_working_set", "weather_get") {
 		t.Fatal("expected the routed tool to be exposed")
 	}
 }

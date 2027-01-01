@@ -17,9 +17,13 @@ type LanguageModelDecisionModel struct {
 	LanguageModel model.LanguageModelProvider
 	ModelName     string
 
-	mutex         sync.Mutex
-	routedOutcome Outcome
-	hasRoutedTurn bool
+	mutex    sync.Mutex
+	scripted map[string]scriptedTurn
+}
+
+type scriptedTurn struct {
+	outcome      Outcome
+	isIntakeDone bool
 }
 
 var ErrLanguageModelUnavailable = errors.New("decision language model unavailable")
@@ -30,40 +34,64 @@ func (decisionModel *LanguageModelDecisionModel) Decide(ctx context.Context, req
 	if decisionModel.LanguageModel == nil {
 		return model.DecisionResponse{}, ErrLanguageModelUnavailable
 	}
-	if outcome, isRouted := decisionModel.routedTurn(); isRouted && AsksOnlyAboutTools(request.Questions) {
-		return model.DecisionResponse{Answers: Answers(request.Questions, func(string) Outcome { return outcome }), ModelName: decisionModel.ModelName}, nil
-	}
-	structuredRequest, errorValue := turnDecisionRequest(request.State)
+	outcome, errorValue := decisionModel.outcomeFor(ctx, request)
 	if errorValue != nil {
 		return model.DecisionResponse{}, errorValue
 	}
-	response, errorValue := decisionModel.LanguageModel.GenerateStructuredResponse(ctx, structuredRequest)
-	if errorValue != nil {
-		return model.DecisionResponse{}, errorValue
-	}
-	var turnDecision turnclassification.TurnDecision
-	if errorValue := json.Unmarshal([]byte(strings.TrimSpace(response.Content)), &turnDecision); errorValue != nil {
-		return model.DecisionResponse{}, errorValue
-	}
-	outcome := Outcome{TurnDecision: turnDecision}
-	decisionModel.rememberRoutedTurn(outcome)
 	return model.DecisionResponse{
 		Answers:   Answers(request.Questions, func(string) Outcome { return outcome }),
 		ModelName: decisionModel.ModelName,
 	}, nil
 }
 
-func (decisionModel *LanguageModelDecisionModel) routedTurn() (Outcome, bool) {
+func (decisionModel *LanguageModelDecisionModel) outcomeFor(ctx context.Context, request model.DecisionRequest) (Outcome, error) {
 	decisionModel.mutex.Lock()
 	defer decisionModel.mutex.Unlock()
-	return decisionModel.routedOutcome, decisionModel.hasRoutedTurn
+	turnKey, errorValue := turnKeyOf(request.State)
+	if errorValue != nil {
+		return Outcome{}, errorValue
+	}
+	isIntake := !AsksOnlyAboutTools(request.Questions)
+	turn, isScripted := decisionModel.scripted[turnKey]
+	if !isScripted || (isIntake && turn.isIntakeDone) {
+		outcome, errorValue := decisionModel.askTurn(ctx, request.State)
+		if errorValue != nil {
+			return Outcome{}, errorValue
+		}
+		turn = scriptedTurn{outcome: outcome}
+	}
+	turn.isIntakeDone = turn.isIntakeDone || isIntake
+	if decisionModel.scripted == nil {
+		decisionModel.scripted = map[string]scriptedTurn{}
+	}
+	decisionModel.scripted[turnKey] = turn
+	return turn.outcome, nil
 }
 
-func (decisionModel *LanguageModelDecisionModel) rememberRoutedTurn(outcome Outcome) {
-	decisionModel.mutex.Lock()
-	defer decisionModel.mutex.Unlock()
-	decisionModel.routedOutcome = outcome
-	decisionModel.hasRoutedTurn = true
+func turnKeyOf(state any) (string, error) {
+	document, errorValue := json.Marshal(state)
+	if errorValue != nil {
+		return "", errorValue
+	}
+	var asked struct {
+		Messages json.RawMessage `json:"messages"`
+	}
+	errorValue = json.Unmarshal(document, &asked)
+	return string(asked.Messages), errorValue
+}
+
+func (decisionModel *LanguageModelDecisionModel) askTurn(ctx context.Context, state any) (Outcome, error) {
+	structuredRequest, errorValue := turnDecisionRequest(state)
+	if errorValue != nil {
+		return Outcome{}, errorValue
+	}
+	response, errorValue := decisionModel.LanguageModel.GenerateStructuredResponse(ctx, structuredRequest)
+	if errorValue != nil {
+		return Outcome{}, errorValue
+	}
+	var turnDecision turnclassification.TurnDecision
+	errorValue = json.Unmarshal([]byte(strings.TrimSpace(response.Content)), &turnDecision)
+	return Outcome{TurnDecision: turnDecision}, errorValue
 }
 
 func AsksOnlyAboutTools(questions map[string]model.DecisionQuestion) bool {
@@ -114,6 +142,7 @@ func turnDecisionSchema() (string, error) {
 			"responseLanguage":       map[string]any{"type": "string"},
 			"requestedOutputFormats": stringListSchema(),
 			"initialToolNames":       stringListSchema(),
+			"initialSkillNames":      stringListSchema(),
 			"reason":                 map[string]any{"type": "string"},
 			"userFacingReply":        map[string]any{"type": "string"},
 		},

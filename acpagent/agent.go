@@ -90,9 +90,6 @@ func (runningAgent *Agent) NewSession(ctx context.Context, request acp.NewSessio
 	kernel.UseDecisionModel(runningAgent.options.DecisionModel)
 	kernel.UseTurnOptions(runningAgent.options.TurnOptions)
 	kernel.UseToolResultImageSource(openedCatalog)
-	if runningAgent.options.Skills.Retriever != nil {
-		kernel.UseSkillRetriever(runningAgent.options.Skills.Retriever)
-	}
 	if runningAgent.options.LLMCallRepository != nil {
 		taskEvents.UseLLMCallRepository(runningAgent.options.LLMCallRepository)
 	}

@@ -192,12 +192,6 @@ func expectedResultsForRequest(intakeDecision IntakeDecision, requiredAttachment
 
 const finalMessageExpectedResultID = "final-message"
 
-func appendExpectedResults(results []ExpectedResult, additionalResults ...ExpectedResult) []ExpectedResult {
-	nextResults := append([]ExpectedResult{}, results...)
-	nextResults = append(nextResults, additionalResults...)
-	return normalizeExpectedResults(nextResults)
-}
-
 func artifactRequirementForOutcomeContract(intakeDecision IntakeDecision, contract OutcomeContract) string {
 	if len(contract.RequiredAttachmentSuffixes) > 0 {
 		return ArtifactRequirementRequired

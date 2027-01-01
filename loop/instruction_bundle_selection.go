@@ -1,7 +1,6 @@
 package loop
 
 import (
-	"context"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
@@ -33,79 +32,76 @@ func (agentKernel *AgentKernel) currentInstructionBundle() InstructionBundle {
 	}
 }
 
-func selectInstructionBundleForRequest(instructionBundle InstructionBundle, request AgentRequest) InstructionBundle {
-	return selectInstructionBundleForRequestWithRetriever(context.Background(), instructionBundle, request, nil)
+const judgedSkillReason = "decision_model"
+
+func (agentKernel *AgentKernel) AvailableSkills() []SkillInstruction {
+	return append([]SkillInstruction{}, agentKernel.currentInstructionBundle().Skills...)
 }
 
-func selectInstructionBundleForRequestWithRetriever(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, skillRetriever SkillRetriever) InstructionBundle {
-	return selectInstructionBundleForRequestWithRetrieverAndRouter(ctx, instructionBundle, request, skillRetriever, SkillSearchQueryRouter{})
-}
-
-func selectInstructionBundleForRequestWithRetrieverAndRouter(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, skillRetriever SkillRetriever, skillSearchQueryRouter SkillSearchQueryRouter) InstructionBundle {
-	querySet, hasStructuredQueries := skillSearchQueryRouter.Build(ctx, request)
-	retrievalResult := retrieveSkillCandidates(ctx, request, instructionBundle.Skills, skillRetriever, querySet, hasStructuredQueries)
-	return selectInstructionBundleFromRetrieval(ctx, instructionBundle, request, retrievalResult, skillSearchQueryRouter)
-}
-
-func selectInstructionBundleFromRetrieval(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, retrievalResult SkillRetrievalResult, skillSearchQueryRouter SkillSearchQueryRouter) InstructionBundle {
-	skillPrompts := []string{strings.TrimSpace(instructionBundle.SkillPrompt)}
-	sources := append([]InstructionSource{}, instructionBundle.Sources...)
-	skillDecisions := []SkillSelectionDecision{}
+func instructionBundleWithJudgedSkills(instructionBundle InstructionBundle, request AgentRequest, judgedSkillNames []string) InstructionBundle {
+	profileName := normalizedAgentProfileName(request.ProfileName)
 	defaultSkillInstructions := DefaultSkillInstructions()
-	selectedSkillInstructions := []SkillInstruction{}
-	candidateByName := skillCandidateByName(retrievalResult.SelectedCandidates)
-	candidateInstructions := visibleCandidateSkillInstructions(candidateSkillInstructions(instructionBundle.Skills, retrievalResult.SelectedCandidates), candidateByName, request.RequesterCircles)
-	contractArbitrationResult := skillSearchQueryRouter.ArbitrateContractSkills(ctx, request, candidateInstructions, candidateByName)
-	contractArbitration := contractArbitrationResult.Arbitration
-	hasContractArbitration := contractArbitrationResult.Status == contractSkillArbitrationSucceeded
-	contractSelectedSkillNames := stringSet(contractArbitration.SelectedSkillNames)
-	for _, skillInstruction := range candidateInstructions {
-		skillCandidate, isFound := candidateByName[skillInstruction.Name]
-		if !isFound {
+	unreachableSkillDecisions := unreachableSkillDecisions(instructionBundle.Skills, request, profileName)
+	isUnreachable := skillNamesDecided(unreachableSkillDecisions)
+	readSkillInstructions := []SkillInstruction{}
+	skillDecisions := []SkillSelectionDecision{}
+	sources := append([]InstructionSource{}, instructionBundle.Sources...)
+	for _, skillInstruction := range skillInstructionsNamed(instructionBundle.Skills, judgedSkillNames) {
+		if isUnreachable[skillInstruction.Name] {
 			continue
 		}
-		skillDecision := skillDecisionForCandidate(skillInstruction, skillCandidate, normalizedAgentProfileName(request.ProfileName))
-		if hasContractArbitration {
-			skillDecision = skillDecisionForArbitratedCandidate(skillInstruction, skillCandidate, contractSelectedSkillNames, normalizedAgentProfileName(request.ProfileName))
-		}
-		if skillDecision.Status == "selected" {
-			availabilityDecision := skillAvailabilityDecision(skillInstruction, request, normalizedAgentProfileName(request.ProfileName))
-			if availabilityDecision.Status == "skipped" && availabilityDecision.Reason != "no_trigger_matched" {
-				skillDecision = availabilityDecision
-				skillDecision.Score = skillCandidate.Score
-			}
-		}
-		if !hasContractArbitration && skillDecision.Status == "selected" && shouldSkipArtifactSkillForNonArtifactRequest(skillInstruction, skillCandidate, request) {
-			skillDecision = skippedSkillDecision(skillInstruction, normalizedAgentProfileName(request.ProfileName), "outside_artifact_request", nil)
-			skillDecision.Score = skillCandidate.Score
-		}
-		if skillDecision.Status == "selected" && len(selectedSkillInstructions) >= maxSelectedSkillInstructionCount {
-			skillDecision = skippedSkillDecision(skillInstruction, normalizedAgentProfileName(request.ProfileName), "selected_skill_limit_reached", nil)
-			skillDecision.Score = skillCandidate.Score
-		}
-		skillDecisions = append(skillDecisions, skillDecision)
-		if skillDecision.Status != "selected" {
-			continue
-		}
-		selectedSkillInstructions = append(selectedSkillInstructions, skillInstruction)
+		readSkillInstructions = append(readSkillInstructions, skillInstruction)
+		skillDecisions = append(skillDecisions, selectedSkillDecision(skillInstruction, profileName, judgedSkillReason))
 		sources = append(sources, skillInstruction.Source)
 	}
-	skillDecisions = append(skillDecisions, blockedSkillSelectionDecisions(instructionBundle.Skills, skillDecisions, request, normalizedAgentProfileName(request.ProfileName))...)
-	skillPrompts = append(skillPrompts, buildCompactSkillIndexPrompt(candidateInstructions))
-	skillPrompts = append(skillPrompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)))
-	skillPrompts = append(skillPrompts, buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, selectedSkillInstructions)))
 	return InstructionBundle{
-		Prompt:                         strings.TrimSpace(instructionBundle.Prompt),
-		SkillPrompt:                    strings.Join(nonEmptyStrings(skillPrompts), "\n\n"),
-		Sources:                        sources,
-		Skills:                         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
-		SkillDecisions:                 skillDecisions,
-		ContractSkillArbitrationFailed: contractArbitrationResult.Status == contractSkillArbitrationFailed,
-		RetrievalMode:                  retrievalResult.RetrievalMode,
-		IndexStatus:                    retrievalResult.IndexStatus,
-		CandidateCount:                 len(candidateInstructions),
-		SkillQueries:                   append([]string{}, retrievalResult.QueryDescriptions...),
+		Prompt: strings.TrimSpace(instructionBundle.Prompt),
+		SkillPrompt: strings.Join(nonEmptyStrings([]string{
+			instructionBundle.SkillPrompt,
+			buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)),
+			buildSelectedSkillInstructionPrompt(readSkillInstructions),
+		}), "\n\n"),
+		Sources:        sources,
+		Skills:         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
+		SkillDecisions: append(skillDecisions, unreachableSkillDecisions...),
 	}
+}
+
+func unreachableSkillDecisions(skillInstructions []SkillInstruction, request AgentRequest, profileName string) []SkillSelectionDecision {
+	decisions := []SkillSelectionDecision{}
+	for _, skillInstruction := range skillInstructions {
+		if !skillInstruction.IsReachableWith(request.ToolSet) {
+			decisions = append(decisions, unreachableSkillDecision(skillInstruction, request, profileName))
+		}
+	}
+	return decisions
+}
+
+func skillNamesDecided(decisions []SkillSelectionDecision) map[string]bool {
+	names := map[string]bool{}
+	for _, decision := range decisions {
+		names[decision.Name] = true
+	}
+	return names
+}
+
+func skillInstructionsNamed(skillInstructions []SkillInstruction, skillNames []string) []SkillInstruction {
+	instructionByName := skillInstructionByName(skillInstructions)
+	named := []SkillInstruction{}
+	for _, skillName := range skillNames {
+		if skillInstruction, isFound := instructionByName[skillName]; isFound {
+			named = append(named, skillInstruction)
+		}
+	}
+	return named
+}
+
+func skillInstructionByName(skillInstructions []SkillInstruction) map[string]SkillInstruction {
+	result := map[string]SkillInstruction{}
+	for _, skillInstruction := range skillInstructions {
+		result[skillInstruction.Name] = skillInstruction
+	}
+	return result
 }
 
 func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, request AgentRequest) InstructionBundle {
@@ -171,16 +167,6 @@ func firstOwnedSuggestedToolName(skillInstruction SkillInstruction, suggestedToo
 	return ""
 }
 
-func shouldSkipArtifactSkillForNonArtifactRequest(skillInstruction SkillInstruction, skillCandidate SkillCandidate, request AgentRequest) bool {
-	if skillCandidate.Reason == "direct_skill_name" || strings.TrimSpace(skillCandidate.Name) == "" {
-		return false
-	}
-	if strings.TrimSpace(request.ActiveGoal.OutcomeContract.ArtifactRequirement) != ArtifactRequirementNone {
-		return false
-	}
-	return skillSupportsFileDelivery(skillInstruction)
-}
-
 func appendSkillInstructions(left []SkillInstruction, right ...SkillInstruction) []SkillInstruction {
 	seenSkillNames := map[string]bool{}
 	result := []SkillInstruction{}
@@ -201,140 +187,12 @@ func appendSkillInstructions(left []SkillInstruction, right ...SkillInstruction)
 	return result
 }
 
-func visibleCandidateSkillInstructions(skillInstructions []SkillInstruction, candidateByName map[string]SkillCandidate, requesterCircles []string) []SkillInstruction {
-	return append([]SkillInstruction{}, skillInstructions...)
-}
-
-func blockedSkillSelectionDecisions(skillInstructions []SkillInstruction, existingSkillDecisions []SkillSelectionDecision, request AgentRequest, profileName string) []SkillSelectionDecision {
-	existingDecisionByName := map[string]bool{}
-	for _, skillDecision := range existingSkillDecisions {
-		existingDecisionByName[skillDecision.Name] = true
-	}
-	blockedDecisions := []SkillSelectionDecision{}
-	for _, skillInstruction := range skillInstructions {
-		if existingDecisionByName[skillInstruction.Name] {
-			continue
-		}
-		skillDecision := skillAvailabilityDecision(skillInstruction, request, profileName)
-		if skillDecision.Status == "skipped" && skillDecision.Reason != "no_trigger_matched" {
-			blockedDecisions = append(blockedDecisions, skillDecision)
-		}
-	}
-	return blockedDecisions
-}
-
-func retrieveSkillCandidates(ctx context.Context, request AgentRequest, skillInstructions []SkillInstruction, skillRetriever SkillRetriever, querySet SkillSearchQuerySet, hasStructuredQueries bool) SkillRetrievalResult {
-	if hasStructuredQueries {
-		querySet = skillRetrievalQuerySet(request, querySet)
-	}
-	var retrievalResult SkillRetrievalResult
-	if skillRetriever != nil {
-		if hasStructuredQueries {
-			retrievalResult = skillRetriever.Search(ctx, request, skillInstructions, querySet, maxSkillIndexCandidateCount)
-		} else {
-			retrievalResult = skillRetriever.Retrieve(ctx, request, skillInstructions, maxSkillIndexCandidateCount)
-		}
-	} else if hasStructuredQueries {
-		retrievalResult = retrieveSkillsWithBM25QuerySet(request, skillInstructions, querySet, maxSkillIndexCandidateCount, "embedding_unconfigured")
-	} else {
-		retrievalResult = retrieveSkillsWithBM25(request, skillInstructions, skillSelectionPrompt(request), maxSkillIndexCandidateCount, "embedding_unconfigured")
-	}
-	return retrievalResult
-}
-
-func skillRetrievalQuerySet(request AgentRequest, supplementalQueries SkillSearchQuerySet) SkillSearchQuerySet {
-	queries := []SkillSearchQuery{{Description: strings.TrimSpace(request.Prompt)}}
-	queries = append(queries, supplementalQueries.Queries...)
-	return normalizeSkillSearchQuerySet(SkillSearchQuerySet{Queries: queries})
-}
-
-func candidateSkillInstructions(skillInstructions []SkillInstruction, skillCandidates []SkillCandidate) []SkillInstruction {
-	skillInstructionByName := skillInstructionByName(skillInstructions)
-	candidateInstructions := []SkillInstruction{}
-	for _, skillCandidate := range skillCandidates {
-		if skillInstruction, isFound := skillInstructionByName[skillCandidate.Name]; isFound {
-			candidateInstructions = append(candidateInstructions, skillInstruction)
-		}
-	}
-	return candidateInstructions
-}
-
-func skillCandidateByName(skillCandidates []SkillCandidate) map[string]SkillCandidate {
-	candidateByName := map[string]SkillCandidate{}
-	for _, skillCandidate := range skillCandidates {
-		candidateByName[skillCandidate.Name] = skillCandidate
-	}
-	return candidateByName
-}
-
-func skillDecisionForCandidate(skillInstruction SkillInstruction, skillCandidate SkillCandidate, profileName string) SkillSelectionDecision {
-	if skillCandidate.Score >= minimumSelectionScoreForCandidate(skillCandidate) {
-		return SkillSelectionDecision{
-			Name:        skillInstruction.Name,
-			Status:      "selected",
-			Reason:      skillCandidate.Reason,
-			ProfileName: profileName,
-			Score:       skillCandidate.Score,
-			Source:      skillInstruction.Source,
-		}
-	}
-	return SkillSelectionDecision{
-		Name:        skillInstruction.Name,
-		Status:      "skipped",
-		Reason:      "candidate_below_selection_threshold",
-		ProfileName: profileName,
-		Score:       skillCandidate.Score,
-		Source:      skillInstruction.Source,
-	}
-}
-
-func skillDecisionForArbitratedCandidate(skillInstruction SkillInstruction, skillCandidate SkillCandidate, selectedSkillNames map[string]bool, profileName string) SkillSelectionDecision {
-	if selectedSkillNames[skillInstruction.Name] {
-		skillDecision := selectedSkillDecision(skillInstruction, profileName, "contract_arbitration")
-		skillDecision.Score = skillCandidate.Score
-		return skillDecision
-	}
-	skillDecision := skippedSkillDecision(skillInstruction, profileName, "not_selected_by_contract_arbitration", nil)
-	skillDecision.Score = skillCandidate.Score
-	return skillDecision
-}
-
-func minimumSelectionScoreForCandidate(skillCandidate SkillCandidate) float64 {
-	if skillCandidate.Reason == "bm25_fallback" {
-		return minimumBM25SelectionScore
-	}
-	return 0
-}
-
-func skillSelectionPrompt(request AgentRequest) string {
-	return strings.TrimSpace(request.Prompt)
-}
-
 func normalizedAgentProfileName(profileName string) string {
 	trimmedProfileName := strings.TrimSpace(profileName)
 	if trimmedProfileName == "" {
 		return "default"
 	}
 	return trimmedProfileName
-}
-
-func buildCompactSkillIndexPrompt(skillInstructions []SkillInstruction) string {
-	if len(skillInstructions) == 0 {
-		return ""
-	}
-	lines := []string{"Available skill index. These are capability references, not mandatory workflows:"}
-	for _, skillInstruction := range skillInstructions {
-		lines = append(lines, "- "+compactSkillIndexLine(skillInstruction))
-	}
-	return strings.Join(lines, "\n")
-}
-
-func compactSkillIndexLine(skillInstruction SkillInstruction) string {
-	parts := []string{skillInstruction.Name}
-	if text := strings.TrimSpace(skillInstruction.Description); text != "" {
-		parts = append(parts, strings.TrimSpace(text))
-	}
-	return strings.Join(parts, ": ")
 }
 
 func skillInstructionsWhoseToolsAreCallable(toolSet *toolcontract.ToolSet, skillInstructions []SkillInstruction) []SkillInstruction {

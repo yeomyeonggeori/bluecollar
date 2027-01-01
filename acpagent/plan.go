@@ -31,7 +31,7 @@ func DecisionFromFacts(taskEvents []agentcontract.TaskEvent, turnRequest agentco
 	case turnRequest.IsRuntimeRestartResume:
 		return withHostTaskLevel(resumedTurnDecision(taskEvents, turnRequest), turnRequest), true
 	case isReplyToAskedQuestion(turnRequest):
-		return withHostTaskLevel(answeredQuestionDecision(turnRequest), turnRequest), true
+		return withHostTaskLevel(answeredQuestionDecision(taskEvents, turnRequest), turnRequest), true
 	}
 	return turnclassification.TurnDecision{}, false
 }
@@ -53,8 +53,10 @@ func resumedTurnDecision(taskEvents []agentcontract.TaskEvent, turnRequest agent
 	return decision
 }
 
-func answeredQuestionDecision(turnRequest agentcontract.AgentTurnRequest) turnclassification.TurnDecision {
-	return continuedTurnDecision(turnRequest, "a reply to the question the run asked")
+func answeredQuestionDecision(taskEvents []agentcontract.TaskEvent, turnRequest agentcontract.AgentTurnRequest) turnclassification.TurnDecision {
+	decision := continuedTurnDecision(turnRequest, "a reply to the question the run asked")
+	decision.InitialSkillNames = latestIntakeDecision(taskEvents).InitialSkillNames
+	return decision
 }
 
 func continuedTurnDecision(turnRequest agentcontract.AgentTurnRequest, reason string) turnclassification.TurnDecision {

@@ -58,7 +58,6 @@ func everyMessageKey(request turnclassification.IntakeDecisionRequest) []string 
 func planToolSelectionForEveryShape(request turnclassification.IntakeDecisionRequest, messageKeys []string, candidateToolNames []string) toolSelectionPlan {
 	plan := planToolSelection(request, messageKeys, candidateToolNames)
 	plan.requests = withSingleToolChoice(plan.requests, singleToolChoiceRequests(request, messageKeys, candidateToolNames))
-	plan.requests = append(plan.requests, skillSelectionRequests(request, messageKeys)...)
 	return plan
 }
 
@@ -90,10 +89,7 @@ func (planner DecisionPlanner) withLikelyTools(ctx context.Context, request turn
 		errorValue:    selectionError,
 		toolSelection: toolSelectionRecord(messageKeys, plan, answers, selectionError, likelyToolCountLimit),
 	})
-	if selectionError != nil {
-		return withLikelyToolNames(decisions, selectedToolNames)
-	}
-	return withLikelySkills(request, withLikelyToolNames(decisions, selectedToolNames), messageKeys, answers)
+	return withLikelyToolNames(decisions, selectedToolNames)
 }
 
 func (planner DecisionPlanner) toolSelectionCalls(ctx context.Context, request turnclassification.IntakeDecisionRequest, singleToolKeys []string, severalToolKeys []string, candidateToolNames []string, ahead *toolSelectionAhead) (toolSelectionPlan, []decisionCall) {
@@ -137,7 +133,6 @@ func planToolSelectionForShapes(request turnclassification.IntakeDecisionRequest
 		plan = planToolSelection(request, severalToolKeys, candidateToolNames)
 	}
 	plan.requests = append(plan.requests, singleToolChoiceRequests(request, singleToolKeys, candidateToolNames)...)
-	plan.requests = append(plan.requests, skillSelectionRequests(request, append(append([]string{}, severalToolKeys...), singleToolKeys...))...)
 	return plan
 }
 
