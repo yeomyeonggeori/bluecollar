@@ -220,7 +220,7 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 	intakeRequest.PinnedToolNames = request.PinnedToolNames
 	intakeRequest.LikelyToolNames = request.LikelyToolNames
 	if !request.SkipSkillSelection {
-		instructionBundle = instructionBundleForTurn(baseInstructionBundle, request, intakeDecision)
+		instructionBundle = instructionBundleForTurn(taskContext, baseInstructionBundle, request, intakeDecision)
 	}
 	request.PinnedToolNames = pinnedToolNamesForResolvedRequest(
 		manualPinnedToolNames,
@@ -423,9 +423,9 @@ func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext contex
 	return result
 }
 
-func instructionBundleForTurn(baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) InstructionBundle {
-	instructionBundle := instructionBundleWithJudgedSkills(baseInstructionBundle, request, intakeDecision.InitialSkillNames)
-	return instructionBundleWithPinnedSkills(instructionBundle, request)
+func instructionBundleForTurn(ctx context.Context, baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) InstructionBundle {
+	instructionBundle := instructionBundleWithJudgedSkills(ctx, baseInstructionBundle, request, intakeDecision.InitialSkillNames)
+	return instructionBundleWithPinnedSkills(ctx, instructionBundle, request)
 }
 
 type confirmationGatePlan struct {

@@ -20,6 +20,7 @@ type catalog struct {
 	sessions  []*mcp.ClientSession
 	toolSet   *toolcontract.ToolSet
 	toolNames []string
+	skills    []agentcontract.SkillInstruction
 	parking   *runParking
 	ledger    *ledgerStream
 }
@@ -34,6 +35,7 @@ func openCatalog(ctx context.Context, mcpServers []acp.McpServer, resolveTranspo
 		}
 	}()
 	toolNames := []string{}
+	skills := []agentcontract.SkillInstruction{}
 	descriptors := map[string]toolcontract.ToolDescriptor{}
 	handlers := map[string]*mcp.ClientSession{}
 
@@ -58,6 +60,11 @@ func openCatalog(ctx context.Context, mcpServers []acp.McpServer, resolveTranspo
 			descriptors[tool.Name] = descriptor
 			handlers[tool.Name] = session
 		}
+		offeredSkills, errorValue := skillsOfferedBy(ctx, session)
+		if errorValue != nil {
+			return nil, errorValue
+		}
+		skills = append(skills, offeredSkills...)
 	}
 
 	parking := &runParking{}
@@ -69,7 +76,7 @@ func openCatalog(ctx context.Context, mcpServers []acp.McpServer, resolveTranspo
 			return nil, errorValue
 		}
 	}
-	return &catalog{sessions: openedSessions, toolSet: toolSet, toolNames: toolNames, parking: parking, ledger: ledger}, nil
+	return &catalog{sessions: openedSessions, toolSet: toolSet, toolNames: toolNames, skills: skills, parking: parking, ledger: ledger}, nil
 }
 
 func (openedCatalog *catalog) LoadImageContentBase64(ctx context.Context, taskRunID string, devicePath string) (string, error) {

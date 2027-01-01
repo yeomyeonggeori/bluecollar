@@ -68,7 +68,7 @@ func TestASkillEquipFindsIsReadOnceAndOnlyThatSkill(t *testing.T) {
 		Observations: []turnObservation{observation},
 	}
 
-	reading, isNew := state.readEquippedSkills([]turnObservation{observation})
+	reading, isNew := state.readEquippedSkills(t.Context(), []turnObservation{observation})
 
 	if !isNew || !strings.Contains(reading.ContentText(), "BODY OF messages") || strings.Contains(reading.ContentText(), "BODY OF calendar") {
 		t.Fatalf("expected the found skill and no other, got %q", reading.ContentText())
@@ -76,7 +76,7 @@ func TestASkillEquipFindsIsReadOnceAndOnlyThatSkill(t *testing.T) {
 	if lastObservationText(state.Observations) != reading.ContentText() {
 		t.Fatal("expected the model to read the skill on its next step")
 	}
-	if _, isReadAgain := state.readEquippedSkills([]turnObservation{observation}); isReadAgain {
+	if _, isReadAgain := state.readEquippedSkills(t.Context(), []turnObservation{observation}); isReadAgain {
 		t.Fatal("a skill already read is not read twice")
 	}
 }
@@ -87,7 +87,7 @@ func TestSkillsTooLongToReadTogetherAreNamedInsteadOfDropped(t *testing.T) {
 		skills = append(skills, SkillInstruction{Name: name, Description: "about " + name, Prompt: strings.Repeat("x", toolResultContextLimit/3)})
 	}
 
-	bundle := instructionBundleWithJudgedSkills(InstructionBundle{Skills: skills}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, numberedNames("skill", 4))
+	bundle := instructionBundleWithJudgedSkills(t.Context(), InstructionBundle{Skills: skills}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, numberedNames("skill", 4))
 
 	if len(bundle.SkillPrompt) > toolResultContextLimit+5000 {
 		t.Fatalf("expected the text within its limit, got %d bytes", len(bundle.SkillPrompt))

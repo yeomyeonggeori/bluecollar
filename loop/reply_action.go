@@ -20,7 +20,7 @@ func (agentTurnRunner *AgentTurnRunner) deliverReplyAttachments(ctx context.Cont
 	}
 	observationID := nextObservationIDForObservations(state.Observations)
 	observation := agentTurnRunner.invokeTool(ctx, state.Request.ToolSet.AllowingInternalTool(toolcontract.FileDeliverToolName), taskRunID, observationID, toolcontract.FileDeliverToolName, deliveryInput, request.WorkspaceRootPath, request.TurnStartedAt, request.ResponseLanguage, actionDocument.AssistantText, actionDocument.ModelReasoning, actionDocument.ModelReasoningField)
-	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, "")
+	agentTurnRunner.recordToolObservation(ctx, taskRunID, state, actionDocument, successfulToolCalls, observation, "")
 	if observation.Failed() {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentReplyFailed, marshalEventBody(replyReceipt{Status: replyStatusNotDelivered, Reason: "attachment_failed", Detail: observation.FailureSummary(), AttachmentCount: len(actionDocument.Attachments)}))
 		return observation, false
@@ -76,7 +76,7 @@ func (agentTurnRunner *AgentTurnRunner) askForReplyAnswer(ctx context.Context, t
 			return pausedResult, true
 		}
 	}
-	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, "")
+	agentTurnRunner.recordToolObservation(ctx, taskRunID, state, actionDocument, successfulToolCalls, observation, "")
 	pausedResult, isPaused := agentTurnRunner.pausedTaskResult(taskRunID, observation, state.Attachments)
 	if !isPaused {
 		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentReplyFailed, marshalEventBody(replyReceipt{Status: replyStatusNotDelivered, Reason: "ask_not_pending", Detail: askFailureReason(observation), Message: strings.TrimSpace(actionDocument.Message)}))

@@ -75,7 +75,7 @@ func TestARestartListsTheToolsTheTurnStartedWith(t *testing.T) {
 
 	request := startedTestState("task_add", "message_send").Request
 	request.IsRuntimeRestartResume = true
-	restored, errorValue := agentTaskStateForTurn(request, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID), false)
+	restored, errorValue := agentTaskStateForTurn(t.Context(), request, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID), false)
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}

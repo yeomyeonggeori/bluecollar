@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,7 @@ type catalogChoice struct {
 	openShelfCount int
 	calls          []decisionCall
 	answers        map[string]model.DecisionAnswer
+	unexamined     []catalogEntry
 }
 
 func (planner DecisionPlanner) beginChoosing(ctx context.Context, request turnclassification.IntakeDecisionRequest, subject catalogSubject, entries []catalogEntry) <-chan catalogChoice {
@@ -41,16 +43,20 @@ func (planner DecisionPlanner) beginChoosing(ctx context.Context, request turncl
 func (planner DecisionPlanner) choose(ctx context.Context, request turnclassification.IntakeDecisionRequest, subject catalogSubject, entries []catalogEntry) catalogChoice {
 	questionnaire := catalogQuestionnaire{request: request, messageKeys: everyMessageKey(request), subject: subject}
 	choice := catalogChoice{subject: subject, entries: entries}
-	entryRequests := questionnaire.entryRequests(entries)
+	candidates, entryRequests := entries, questionnaire.entryRequests(entries)
 	if len(entryRequests) > maxConcurrentDecisionRequestCount {
 		shelves := shelvesOf(entries)
 		choice.calls = planner.decideEveryRequest(ctx, questionnaire.shelfRequests(shelves))
-		openShelves := questionnaire.openShelves(shelves, mergedDecisionAnswers(choice.calls))
+		shelfAnswers := mergedDecisionAnswers(choice.calls)
+		openShelves := questionnaire.openShelves(shelves, shelfAnswers)
 		choice.shelfCount, choice.openShelfCount = len(shelves), len(openShelves)
-		entryRequests = questionnaire.entryRequests(entriesOn(openShelves))
+		choice.unexamined = entriesOn(questionnaire.unansweredShelves(shelves, shelfAnswers))
+		candidates = entriesOn(openShelves)
+		entryRequests = questionnaire.entryRequests(candidates)
 	}
 	choice.calls = append(choice.calls, planner.decideEveryRequest(ctx, entryRequests)...)
 	choice.answers = mergedDecisionAnswers(choice.calls)
+	choice.unexamined = append(choice.unexamined, questionnaire.unansweredEntries(candidates, choice.answers)...)
 	return choice
 }
 
@@ -101,6 +107,29 @@ func (questionnaire catalogQuestionnaire) openShelves(shelves []catalogShelf, an
 		}
 	}
 	return openShelves
+}
+
+func (questionnaire catalogQuestionnaire) unansweredShelves(shelves []catalogShelf, answers map[string]model.DecisionAnswer) []catalogShelf {
+	return slices.DeleteFunc(slices.Clone(shelves), func(shelf catalogShelf) bool {
+		return questionnaire.isAnswered(answers, func(messageKey string) string { return shelfQuestionName(messageKey, shelf.Name) })
+	})
+}
+
+func (questionnaire catalogQuestionnaire) unansweredEntries(entries []catalogEntry, answers map[string]model.DecisionAnswer) []catalogEntry {
+	return slices.DeleteFunc(slices.Clone(entries), func(entry catalogEntry) bool {
+		return questionnaire.isAnswered(answers, func(messageKey string) string {
+			return questionnaire.subject.entryQuestionName(messageKey, entry.Name)
+		})
+	})
+}
+
+func (questionnaire catalogQuestionnaire) isAnswered(answers map[string]model.DecisionAnswer, questionNameFor func(messageKey string) string) bool {
+	for _, messageKey := range questionnaire.messageKeys {
+		if _, hasAnswer := answers[questionNameFor(messageKey)]; !hasAnswer {
+			return false
+		}
+	}
+	return true
 }
 
 func entriesOn(shelves []catalogShelf) []catalogEntry {
@@ -212,7 +241,11 @@ func (planner DecisionPlanner) Equip(ctx context.Context, need agentcontract.Too
 	messageKey := decisionMessageKey(0)
 	tools.record(need.CallObserver, []string{messageKey})
 	skills.record(need.CallObserver, []string{messageKey})
-	equipped := agentcontract.EquippedTools{SelectedTools: []agentcontract.SelectedTool{}, SelectedSkills: []agentcontract.SelectedSkill{}}
+	equipped := agentcontract.EquippedTools{
+		SelectedTools:   []agentcontract.SelectedTool{},
+		SelectedSkills:  []agentcontract.SelectedSkill{},
+		UnexaminedCount: len(tools.unexamined) + len(skills.unexamined),
+	}
 	for _, entry := range tools.likelyEntries(messageKey) {
 		equipped.SelectedTools = append(equipped.SelectedTools, agentcontract.SelectedTool{Name: entry.Name, Description: firstSentenceOf(entry.Description)})
 	}

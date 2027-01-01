@@ -21,7 +21,7 @@ func TestARestartAfterASummaryDoesNotReviveAnsweredCalls(t *testing.T) {
 	request := AgentTurnRequest{Prompt: "ship"}
 	services.runner.promptStateForAction(t.Context(), taskRun.TaskRunID, agentTaskState{Request: request, Options: services.runner.options, Observations: observations})
 
-	restored, errorValue := restoreAgentTaskState(request, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID))
+	restored, errorValue := restoreAgentTaskState(t.Context(), request, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID))
 
 	if errorValue != nil {
 		t.Fatal(errorValue)
@@ -48,7 +48,7 @@ func TestACleanRestartIsNotTrimmedByTheAttemptBeforeIt(t *testing.T) {
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentNoProgressLoopPaused, "{}")
 	services.taskEventService.AppendTaskEvent(taskRun.TaskRunID, agentcontract.TaskEventAgentSteerReceived, "{}")
 
-	restored, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "ship"}, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID))
+	restored, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "ship"}, services.runner.options, taskRun, services.taskRunService.ListTaskEvent(taskRun.TaskRunID))
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}

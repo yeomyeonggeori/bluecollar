@@ -222,7 +222,7 @@ func TestCleanRestartDiscardsPoisonedContextOnReSteerAfterStall(t *testing.T) {
 		t.Fatal("a user steer after a stall should trigger a clean restart")
 	}
 
-	state, errorValue := agentTaskStateForTurn(AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1"}, poisoned, false)
+	state, errorValue := agentTaskStateForTurn(t.Context(), AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1"}, poisoned, false)
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}
@@ -243,7 +243,7 @@ func TestNonStalledResumeRestoresNormally(t *testing.T) {
 	if shouldCleanRestartRestoredTask(events) {
 		t.Fatal("a resume without a prior stall must not clean-restart")
 	}
-	state, _ := agentTaskStateForTurn(AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-3"}, events, false)
+	state, _ := agentTaskStateForTurn(t.Context(), AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-3"}, events, false)
 	if len(state.Observations) != 1 || state.Observations[0].Tool != "file_read" {
 		t.Fatalf("normal resume should restore observations, got %+v", state.Observations)
 	}
@@ -261,7 +261,7 @@ func TestCleanRestartScrubsPoisonedGoalContext(t *testing.T) {
 			KnownContext: []string{"Assess prior progress from the task event ledger and restored observations."},
 		},
 	}
-	state, errorValue := agentTaskStateForTurn(request, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1"}, events, false)
+	state, errorValue := agentTaskStateForTurn(t.Context(), request, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1"}, events, false)
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}

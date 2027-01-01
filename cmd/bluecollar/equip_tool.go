@@ -48,7 +48,8 @@ var equipOutputSchema = json.RawMessage(`{
         },
         "required": ["name", "description"]
       }
-    }
+    },
+    "unexaminedCount": {"type": "integer"}
   },
   "required": ["selectedTools", "selectedSkills"]
 }`)
@@ -99,24 +100,5 @@ func equip(toolContext context.Context, input equipInput, toolSelector agentcont
 	if marshalError != nil {
 		return toolcontract.ToolFailureResult(toolcontract.FailureUnknown, toolcontract.FailureCodes.OperationFailed, toolcontract.EquipToolName, marshalError.Error()), nil
 	}
-	return toolcontract.ToolSuccessData(equippedToolsSummary(equipped.SelectedTools), document), nil
-}
-
-func equippedToolsSummary(selectedTools []agentcontract.SelectedTool) string {
-	if len(selectedTools) == 0 {
-		return "No tool in the catalog matches that need."
-	}
-	lines := make([]string, 0, len(selectedTools)+1)
-	lines = append(lines, "Callable from your next step:")
-	for _, selectedTool := range selectedTools {
-		lines = append(lines, "- "+selectedTool.Name+describedToolSuffix(selectedTool.Description))
-	}
-	return strings.Join(lines, "\n")
-}
-
-func describedToolSuffix(description string) string {
-	if strings.TrimSpace(description) == "" {
-		return ""
-	}
-	return " — " + strings.TrimSpace(description)
+	return toolcontract.ToolSuccessData(equipped.Summary(), document), nil
 }

@@ -94,20 +94,20 @@ func buildInitialAgentTaskState(request AgentTurnRequest, options TurnOptions, t
 	}
 }
 
-func agentTaskStateForTurn(request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent, isPausedTaskResume bool) (agentTaskState, error) {
+func agentTaskStateForTurn(ctx context.Context, request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent, isPausedTaskResume bool) (agentTaskState, error) {
 	if !request.IsRuntimeRestartResume && !isPausedTaskResume {
 		state := buildInitialAgentTaskState(request, options, taskRun.TaskRunID)
 		state.Status = taskRun.Status
 		return state, nil
 	}
-	state, errorValue := restoreAgentTaskState(request, options, taskRun, events)
+	state, errorValue := restoreAgentTaskState(ctx, request, options, taskRun, events)
 	if request.IsRuntimeRestartResume {
 		state.StartingToolNames = startingToolNamesFromTaskEvents(events)
 	}
 	return state, errorValue
 }
 
-func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent) (agentTaskState, error) {
+func restoreAgentTaskState(ctx context.Context, request AgentTurnRequest, options TurnOptions, taskRun agentcontract.TaskRun, events []agentcontract.TaskEvent) (agentTaskState, error) {
 	if shouldCleanRestartRestoredTask(events) {
 		return cleanRestartedAgentTaskState(request, options, taskRun, events), nil
 	}
@@ -120,7 +120,7 @@ func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRu
 	}
 	state.Observations = withCallsLeftBehind(state.Observations, events)
 	state.Observations = withApprovedCallsNotYetRun(state.Observations, events)
-	state.readEquippedSkills(state.Observations)
+	state.readEquippedSkills(ctx, state.Observations)
 	state.Attachments = attachmentsFromObservations(state.Observations)
 	state.DeliveredAttachmentPaths = deliveredAttachmentPathsFromTaskEvents(events)
 	state.ExecutionState = executionStateFromTaskEvents(events)

@@ -2,12 +2,15 @@ package acpagent
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 )
 
@@ -15,10 +18,42 @@ const workingDirectorySkillsPath = ".agents/skills"
 
 func (openSession *session) instructionBundleLoader(workingDirectory string) func() agentcontract.InstructionBundle {
 	return func() agentcontract.InstructionBundle {
-		if bundle, isHandedOver := openSession.handedOverInstructionBundle(); isHandedOver {
-			return bundle
+		bundle, isHandedOver := openSession.handedOverInstructionBundle()
+		if !isHandedOver && len(openSession.catalog.skills) == 0 {
+			return workingDirectoryInstructionBundle(workingDirectory)
 		}
-		return workingDirectoryInstructionBundle(workingDirectory)
+		bundle.Skills = openSession.catalog.skills
+		return bundle
+	}
+}
+
+func skillsOfferedBy(ctx context.Context, session *mcp.ClientSession) ([]agentcontract.SkillInstruction, error) {
+	if capabilities := session.InitializeResult().Capabilities; capabilities == nil || capabilities.Resources == nil {
+		return nil, nil
+	}
+	skills := []agentcontract.SkillInstruction{}
+	for resource, errorValue := range session.Resources(ctx, nil) {
+		if errorValue != nil {
+			return nil, errorValue
+		}
+		if skillInstruction, isSkill := agentcontract.SkillOfMeta(resource.Meta); isSkill {
+			skillInstruction.ReadPrompt = textOfResource(session, resource.URI)
+			skills = append(skills, skillInstruction)
+		}
+	}
+	return skills, nil
+}
+
+func textOfResource(session *mcp.ClientSession, resourceURI string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		result, errorValue := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: resourceURI})
+		if errorValue != nil {
+			return "", errorValue
+		}
+		if len(result.Contents) == 0 {
+			return "", errors.New("the catalog has no text at " + resourceURI)
+		}
+		return result.Contents[0].Text, nil
 	}
 }
 
@@ -28,12 +63,11 @@ func (openSession *session) handedOverInstructionBundle() (agentcontract.Instruc
 	return openSession.instructionBundle, openSession.hasInstructionBundle
 }
 
-func (openSession *session) adoptInstructionBundle(promptMeta map[string]any, availableSkills []agentcontract.SkillInstruction) {
+func (openSession *session) adoptInstructionBundle(promptMeta map[string]any) {
 	bundle, isHandedOver := instructionBundleOfMeta(promptMeta)
 	if !isHandedOver {
 		return
 	}
-	bundle.Skills = append(bundle.Skills, availableSkills...)
 	openSession.instructionBundleMutex.Lock()
 	defer openSession.instructionBundleMutex.Unlock()
 	openSession.instructionBundle = bundle

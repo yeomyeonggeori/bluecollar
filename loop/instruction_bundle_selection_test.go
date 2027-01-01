@@ -24,7 +24,7 @@ func skillsUsing(toolName string, skillNames ...string) []SkillInstruction {
 }
 
 func TestOnlyTheJudgedSkillsAreRead(t *testing.T) {
-	bundle := instructionBundleWithJudgedSkills(InstructionBundle{Prompt: "base", Skills: skillsUsing("bash", "office", "mail")}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, []string{"office"})
+	bundle := instructionBundleWithJudgedSkills(t.Context(), InstructionBundle{Prompt: "base", Skills: skillsUsing("bash", "office", "mail")}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, []string{"office"})
 
 	if !strings.Contains(bundle.SkillPrompt, "BODY OF office") || strings.Contains(bundle.SkillPrompt, "BODY OF mail") {
 		t.Fatalf("expected the judged skill's body and no other, got %q", bundle.SkillPrompt)
@@ -40,7 +40,7 @@ func TestEveryJudgedSkillIsReadHoweverManyThereAre(t *testing.T) {
 		skillNames = append(skillNames, fmt.Sprintf("skill-%02d", index))
 	}
 
-	bundle := instructionBundleWithJudgedSkills(InstructionBundle{Skills: skillsUsing("bash", skillNames...)}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, skillNames)
+	bundle := instructionBundleWithJudgedSkills(t.Context(), InstructionBundle{Skills: skillsUsing("bash", skillNames...)}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, skillNames)
 
 	for _, skillName := range skillNames {
 		if !strings.Contains(bundle.SkillPrompt, "BODY OF "+skillName) {
@@ -50,7 +50,7 @@ func TestEveryJudgedSkillIsReadHoweverManyThereAre(t *testing.T) {
 }
 
 func TestAJudgedSkillWhoseToolsNobodyCanReachIsNotRead(t *testing.T) {
-	bundle := instructionBundleWithJudgedSkills(InstructionBundle{Skills: skillsUsing("message_send", "messages")}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, []string{"messages"})
+	bundle := instructionBundleWithJudgedSkills(t.Context(), InstructionBundle{Skills: skillsUsing("message_send", "messages")}, AgentRequest{ToolSet: testToolSet([]string{"bash"})}, []string{"messages"})
 
 	if strings.Contains(bundle.SkillPrompt, "BODY OF messages") {
 		t.Fatal("a skill none of whose tools can be called only misleads")

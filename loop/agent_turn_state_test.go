@@ -923,7 +923,7 @@ func TestRestoreAgentTaskStateRestoresTaskContextSummary(t *testing.T) {
 		}),
 	}}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
 		TaskRunID: "task-1",
 		Status:    agentcontract.TaskStatusRunning,
 	}, events)
@@ -1059,7 +1059,7 @@ func TestRestoreAgentTaskStateRestoresToolProgressOnly(t *testing.T) {
 		Body: `{"observationID":"obs-001","action":"continue","tool":"browser_open","content":"opened","isError":false}`,
 	}}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
 		TaskRunID: "task-1",
 		Status:    agentcontract.TaskStatusWaitingUserInput,
 	}, events)
@@ -1089,7 +1089,7 @@ func TestWaitingTaskResumeRestoresObservationsWithoutFlags(t *testing.T) {
 		t.Fatal(errorValue)
 	}
 
-	state, errorValue := agentTaskStateForTurn(AgentTurnRequest{
+	state, errorValue := agentTaskStateForTurn(t.Context(), AgentTurnRequest{
 		Prompt:            "yes, that one",
 		ExistingTaskRunID: waitingTaskRun.TaskRunID,
 	}, TurnOptions{}, waitingTaskRun, taskRunService.ListTaskEvent(waitingTaskRun.TaskRunID), true)
@@ -1121,7 +1121,7 @@ func TestBlockedResumeRestoresPriorObservations(t *testing.T) {
 		t.Fatal(errorValue)
 	}
 
-	state, errorValue := agentTaskStateForTurn(AgentTurnRequest{
+	state, errorValue := agentTaskStateForTurn(t.Context(), AgentTurnRequest{
 		Prompt:                 "continue",
 		ExistingTaskRunID:      resumedTaskRun.TaskRunID,
 		IsRuntimeRestartResume: true,
@@ -1606,7 +1606,7 @@ func TestRestoreBringsBackTheRepliesAlreadySent(t *testing.T) {
 		{Name: agentcontract.TaskEventAgentReplyFailed, Body: marshalEventBody(replyReceipt{ObservationID: "obs-002", Status: replyStatusNotDelivered, Reason: "missing_sender", Message: "두 번째 보고입니다."})},
 	}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
 		TaskRunID: "task-1",
 		Status:    agentcontract.TaskStatusWaitingUserInput,
 	}, events)

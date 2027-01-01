@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"context"
+	"math"
 	"strings"
 
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
@@ -33,12 +35,13 @@ func (agentKernel *AgentKernel) currentInstructionBundle() InstructionBundle {
 }
 
 const judgedSkillReason = "decision_model"
+const pinnedSkillReason = "manual_require"
 
 func (agentKernel *AgentKernel) AvailableSkills() []SkillInstruction {
 	return append([]SkillInstruction{}, agentKernel.currentInstructionBundle().Skills...)
 }
 
-func instructionBundleWithJudgedSkills(instructionBundle InstructionBundle, request AgentRequest, judgedSkillNames []string) InstructionBundle {
+func instructionBundleWithJudgedSkills(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest, judgedSkillNames []string) InstructionBundle {
 	profileName := normalizedAgentProfileName(request.ProfileName)
 	defaultSkillInstructions := DefaultSkillInstructions()
 	unreachableSkillDecisions := unreachableSkillDecisions(instructionBundle.Skills, request, profileName)
@@ -49,52 +52,18 @@ func instructionBundleWithJudgedSkills(instructionBundle InstructionBundle, requ
 			reachableSkillInstructions = append(reachableSkillInstructions, skillInstruction)
 		}
 	}
-	readSkillInstructions, unreadSkillInstructions := skillsReadWithin(toolResultContextLimit, reachableSkillInstructions)
-	skillDecisions := []SkillSelectionDecision{}
-	sources := append([]InstructionSource{}, instructionBundle.Sources...)
-	for _, skillInstruction := range readSkillInstructions {
-		skillDecisions = append(skillDecisions, selectedSkillDecision(skillInstruction, profileName, judgedSkillReason))
-		sources = append(sources, skillInstruction.Source)
-	}
-	for _, skillInstruction := range unreadSkillInstructions {
-		skillDecisions = append(skillDecisions, unreadSkillDecision(skillInstruction, profileName))
-	}
+	reading := readSkillsWithin(ctx, toolResultContextLimit, reachableSkillInstructions)
 	return InstructionBundle{
 		Prompt: strings.TrimSpace(instructionBundle.Prompt),
 		SkillPrompt: strings.Join(nonEmptyStrings([]string{
 			instructionBundle.SkillPrompt,
 			buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)),
-			buildSelectedSkillInstructionPrompt(readSkillInstructions),
-			unreadSkillsPrompt(unreadSkillInstructions),
+			reading.prompt(),
 		}), "\n\n"),
-		Sources:        sources,
+		Sources:        append(append([]InstructionSource{}, instructionBundle.Sources...), reading.sources()...),
 		Skills:         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
-		SkillDecisions: append(skillDecisions, unreachableSkillDecisions...),
+		SkillDecisions: append(reading.decisions(profileName, judgedSkillReason), unreachableSkillDecisions...),
 	}
-}
-
-func skillsReadWithin(byteLimit int, skillInstructions []SkillInstruction) (read []SkillInstruction, unread []SkillInstruction) {
-	byteCount := 0
-	for _, skillInstruction := range skillInstructions {
-		byteCount += len(skillInstruction.Prompt)
-		if byteCount > byteLimit {
-			unread = append(unread, skillInstruction)
-			continue
-		}
-		read = append(read, skillInstruction)
-	}
-	return read, unread
-}
-
-func unreadSkillsPrompt(skillInstructions []SkillInstruction) string {
-	if len(skillInstructions) == 0 {
-		return ""
-	}
-	lines := []string{"These skills fit the request too and are not written out here. Read one by its exact name with " + toolcontract.SkillSearchToolName + " when the work turns to it:"}
-	for _, skillInstruction := range skillInstructions {
-		lines = append(lines, "- "+strings.TrimSpace(skillInstruction.Name)+": "+strings.TrimSpace(skillInstruction.Description))
-	}
-	return strings.Join(lines, "\n")
 }
 
 func unreachableSkillDecisions(skillInstructions []SkillInstruction, request AgentRequest, profileName string) []SkillSelectionDecision {
@@ -134,7 +103,7 @@ func skillInstructionByName(skillInstructions []SkillInstruction) map[string]Ski
 	return result
 }
 
-func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, request AgentRequest) InstructionBundle {
+func instructionBundleWithPinnedSkills(ctx context.Context, instructionBundle InstructionBundle, request AgentRequest) InstructionBundle {
 	pinnedSkillNames := stringSet(request.PinnedSkillNames)
 	if len(pinnedSkillNames) == 0 {
 		return instructionBundle
@@ -142,20 +111,14 @@ func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, requ
 	selectedSkillName := selectedSkillNames(instructionBundle.SkillDecisions)
 	pinnedSkillInstructions := []SkillInstruction{}
 	for _, skillInstruction := range instructionBundle.Skills {
-		if !pinnedSkillNames[skillInstruction.Name] || selectedSkillName[skillInstruction.Name] {
-			continue
+		if pinnedSkillNames[skillInstruction.Name] && !selectedSkillName[skillInstruction.Name] {
+			pinnedSkillInstructions = append(pinnedSkillInstructions, skillInstruction)
 		}
-		pinnedSkillInstructions = append(pinnedSkillInstructions, skillInstruction)
-		instructionBundle.SkillDecisions = append(instructionBundle.SkillDecisions, selectedSkillDecision(skillInstruction, normalizedAgentProfileName(request.ProfileName), "manual_require"))
-		instructionBundle.Sources = append(instructionBundle.Sources, skillInstruction.Source)
 	}
-	if len(pinnedSkillInstructions) == 0 {
-		return instructionBundle
-	}
-	instructionBundle.SkillPrompt = strings.Join(nonEmptyStrings([]string{
-		instructionBundle.SkillPrompt,
-		buildSelectedSkillInstructionPrompt(pinnedSkillInstructions),
-	}), "\n\n")
+	reading := readSkillsWithin(ctx, math.MaxInt, pinnedSkillInstructions)
+	instructionBundle.SkillDecisions = append(instructionBundle.SkillDecisions, reading.decisions(normalizedAgentProfileName(request.ProfileName), pinnedSkillReason)...)
+	instructionBundle.Sources = append(instructionBundle.Sources, reading.sources()...)
+	instructionBundle.SkillPrompt = strings.Join(nonEmptyStrings([]string{instructionBundle.SkillPrompt, reading.prompt()}), "\n\n")
 	return instructionBundle
 }
 
