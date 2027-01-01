@@ -36,7 +36,6 @@ type (
 	ClarificationOption       = agentcontract.ClarificationOption
 	CompanyContext            = agentcontract.CompanyContext
 	PlanStep                  = toolcontract.PlanStep
-	ToolSelector              = agentcontract.ToolSelector
 	DeliverableKind           = agentcontract.DeliverableKind
 	ExecutionPlan             = agentcontract.ExecutionPlan
 	ExpectedResult            = agentcontract.ExpectedResult
@@ -68,7 +67,6 @@ type (
 	VisibleContext            = agentcontract.VisibleContext
 	VisibleContextMaterial    = agentcontract.VisibleContextMaterial
 	VisibleContextMessage     = agentcontract.VisibleContextMessage
-	droppedToolGroup          = agentcontract.DroppedToolGroup
 )
 
 const (

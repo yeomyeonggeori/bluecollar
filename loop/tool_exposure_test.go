@@ -2,11 +2,8 @@ package loop
 
 import (
 	"context"
-	"encoding/json"
-	"strconv"
 	"testing"
 
-	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
@@ -46,7 +43,7 @@ func TestSelectedSkillExposesDirectTools(t *testing.T) {
 		SkillDecisions: []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
 	}
 
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(toolSet, instructionBundle, AgentRequest{}, ExecutionPlan{}, false, OutcomeContract{}, ToolExposureEvent{})
+	filteredToolSet, event := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{}, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"task_add", "task_list"} {
 		if !filteredToolSet.IsAllowed(toolName) {
@@ -55,9 +52,6 @@ func TestSelectedSkillExposesDirectTools(t *testing.T) {
 	}
 	if !sameStringSet(event.SelectedSkillToolIDs, []string{"task_add", "task_list"}) {
 		t.Fatalf("expected selected skill event, got %+v", event)
-	}
-	if event.SelectionSource != "selected_skills" {
-		t.Fatalf("expected selected skill source, got %+v", event)
 	}
 }
 
@@ -76,15 +70,7 @@ func TestTwoSelectedSkillsExposeBothWorkflows(t *testing.T) {
 		},
 	}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{}, OutcomeContract{}, nil, nil)
 
 	expectedToolNames := append(append(testBuiltInToolNames(), flowToolNames...), calendarToolNames...)
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
@@ -102,16 +88,7 @@ func TestRecoveryHintExposesAToolTheSelectedSkillDoesNotDeclare(t *testing.T) {
 	observation.ToolInputKey = "task_add\x00{}"
 	observation.Failure.RecoveryHints = []toolcontract.RecoveryHint{{ToolNames: []string{"task_update"}}}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-		[]turnObservation{observation},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{}, OutcomeContract{}, nil, []turnObservation{observation})
 
 	expectedToolNames := append(testBuiltInToolNames(), "task_add", "task_update")
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
@@ -122,15 +99,7 @@ func TestRecoveryHintExposesAToolTheSelectedSkillDoesNotDeclare(t *testing.T) {
 func TestAnImmediateReplyHoldsTheKernelToolsEveryTurnHolds(t *testing.T) {
 	toolSet := testToolSet(testBuiltInToolNames())
 
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		AgentRequest{TaskShape: TaskShapeImmediateReply},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, event := toolSetForAgentTurn(toolSet, InstructionBundle{}, AgentRequest{TaskShape: TaskShapeImmediateReply}, OutcomeContract{}, nil, nil)
 
 	if !sameStringSet(filteredToolSet.ListToolNames(), testBuiltInToolNames()) {
 		t.Fatalf("a reply that held fewer kernel tools than a work turn would send the session a different tool list, got %+v", filteredToolSet.ListToolNames())
@@ -143,15 +112,7 @@ func TestAnImmediateReplyHoldsTheKernelToolsEveryTurnHolds(t *testing.T) {
 func TestImmediateReplyWithPinnedToolExposesFullKernel(t *testing.T) {
 	toolSet := testToolSet(append(testBuiltInToolNames(), "schedule_list"))
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		AgentRequest{TaskShape: TaskShapeImmediateReply, PinnedToolNames: []string{"schedule_list"}},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, InstructionBundle{}, AgentRequest{TaskShape: TaskShapeImmediateReply, PinnedToolNames: []string{"schedule_list"}}, OutcomeContract{}, nil, nil)
 
 	expectedToolNames := append(append([]string{}, testBuiltInToolNames()...), "schedule_list")
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {
@@ -166,91 +127,13 @@ func TestFileRequirementWithAToollessSkillKeepsTheDocumentKernel(t *testing.T) {
 		SkillDecisions: []SkillSelectionDecision{{Name: "document", Status: "selected"}},
 	}
 
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{RequiredAttachmentSuffixes: []string{".docx"}},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, event := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{}, OutcomeContract{RequiredAttachmentSuffixes: []string{".docx"}}, nil, nil)
 
 	if !sameStringSet(filteredToolSet.ListToolNames(), testBuiltInToolNames()) {
 		t.Fatalf("expected document kernel fallback, got %+v", filteredToolSet.ListToolNames())
 	}
-	if event.SelectionSource != "fixed_kernel" {
-		t.Fatalf("expected fixed kernel source, got %+v", event)
-	}
-}
-
-func TestSelectedSkillRankingControlsToolBudget(t *testing.T) {
-	secondaryToolNames := []string{
-		"calendar_add", "calendar_list", "calendar_update", "calendar_delete",
-		"company_info_get", "company_info_set", "company_metric_list", "company_metric_record",
-		"company_record_list", "company_record_add", "company_record_update", "company_record_delete",
-		"company_document_list", "company_document_search", "company_document_register",
-	}
-	flowToolNames := []string{"task_add", "task_list", "task_update", "task_delete"}
-	toolSet := testToolSet(append(append(testBuiltInToolNames(), secondaryToolNames...), flowToolNames...))
-	instructionBundle := InstructionBundle{
-		Skills: []SkillInstruction{
-			{Name: "secondary", ToolReferences: secondaryToolNames},
-			{Name: "internkim-flow", ToolReferences: flowToolNames},
-		},
-		SkillDecisions: []SkillSelectionDecision{
-			{Name: "internkim-flow", Status: "selected"},
-			{Name: "secondary", Status: "selected"},
-		},
-	}
-
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(toolSet, instructionBundle, AgentRequest{}, ExecutionPlan{}, false, OutcomeContract{}, ToolExposureEvent{})
-
-	for _, toolName := range flowToolNames {
-		if !filteredToolSet.IsAllowed(toolName) {
-			t.Fatalf("expected first-ranked skill tool %s, got %+v", toolName, filteredToolSet.ListToolNames())
-		}
-	}
-}
-
-func TestPinnedDirectToolWinsSelectedSkillBudget(t *testing.T) {
-	selectedToolNames := []string{
-		"document_share", "document.audit", "artifact_review", "document.snapshot",
-		"document_list", "document.history", "document.diff", "document.logs",
-		"document.rollback", "document.unpublish", "document.restore", "document_unshare",
-		"document.metrics", "document.backup", "document.scan", "document.verify", "document.export",
-		"file_read", "write", "edit", "bash",
-	}
-	toolSet := testToolSet(append(testBuiltInToolNames(), selectedToolNames...))
-	instructionBundle := InstructionBundle{
-		Skills:         []SkillInstruction{{Name: "document", ToolReferences: selectedToolNames}},
-		SkillDecisions: []SkillSelectionDecision{{Name: "document", Status: "selected"}},
-	}
-
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{PinnedToolNames: []string{"bash"}},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
-
-	if !filteredToolSet.IsAllowed("bash") {
-		t.Fatalf("expected pinned direct tool inside budget, got %+v", filteredToolSet.ListToolNames())
-	}
-	expectedToolCount := len(testBuiltInToolNames()) + toolexposure.MaxExtensionCallableToolCount
-	if len(filteredToolSet.ListToolNames()) != expectedToolCount {
-		t.Fatalf("expected %d tools, got %+v", expectedToolCount, filteredToolSet.ListToolNames())
-	}
-	if len(event.DroppedGroups) == 0 {
-		t.Fatalf("expected oversized selected skill to report dropped tools, got %+v", event)
-	}
-	for _, toolName := range event.SelectedSkillToolIDs {
-		if !filteredToolSet.IsAllowed(toolName) {
-			t.Fatalf("expected selected skill metadata to contain only exposed tools, got %+v", event)
-		}
+	if len(event.SelectedSkillToolIDs) != 0 {
+		t.Fatalf("expected a skill without tools to add none, got %+v", event)
 	}
 }
 
@@ -272,58 +155,6 @@ func TestInterleaveToolNameListsKeepsEverySkillRepresented(t *testing.T) {
 	}
 }
 
-func TestFoundToolNamesFromObservationsPinsSuccessfulLookups(t *testing.T) {
-	successful := newContentObservation("obs-001", "continue", toolcontract.EquipToolName, "")
-	successful.Output = toolcontract.ToolOutput{Data: json.RawMessage(`{"selectedTools":[{"name":"calendar_update"},{"name":"message_delete"}]}`)}
-	failed := newContentObservation("obs-002", "continue", toolcontract.EquipToolName, "")
-	failed.Output = toolcontract.ToolOutput{Data: json.RawMessage(`{"selectedTools":[{"name":"task_delete"}]}`)}
-	failed.Failure = &toolcontract.ToolFailure{Kind: toolcontract.FailureInvalidInput}
-
-	toolNames := foundToolNamesFromObservations([]turnObservation{successful, failed})
-
-	if !sameStringSet(toolNames, []string{"calendar_update", "message_delete"}) {
-		t.Fatalf("expected only successful lookups to pin, got %+v", toolNames)
-	}
-}
-
-func TestDroppedExposureToolNamesFlattenGroups(t *testing.T) {
-	exposure := ToolExposureEvent{DroppedGroups: []droppedToolGroup{
-		{Name: "selected skills", ToolIDs: []string{"calendar_update", "task_update"}},
-		{Name: "pinned tools", ToolIDs: []string{"task_update", "message_delete"}},
-	}}
-
-	toolNames := droppedExposureToolNames(exposure)
-
-	if !sameStringSet(toolNames, []string{"calendar_update", "task_update", "message_delete"}) {
-		t.Fatalf("expected flattened unique dropped names, got %+v", toolNames)
-	}
-}
-
-func TestFoundToolsAttachOwningSkillInstructions(t *testing.T) {
-	calendarSkill := SkillInstruction{Name: "calendar", ToolReferences: []string{"calendar_add", "calendar_update"}}
-	request := AgentTurnRequest{
-		AvailableSkills: []SkillInstruction{calendarSkill},
-		SkillDecisions:  []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
-	}
-	observation := newContentObservation("obs-001", "continue", toolcontract.EquipToolName, "")
-	observation.Output = toolcontract.ToolOutput{Data: json.RawMessage(`{"selectedTools":[{"name":"calendar_update"}]}`)}
-
-	amendedRequest := requestWithStepWorkingSetTools(request, agentTaskState{Observations: []turnObservation{observation}})
-
-	hasCalendarDecision := false
-	for _, decision := range amendedRequest.SkillDecisions {
-		if decision.Name == "calendar" && decision.Status == "selected" {
-			hasCalendarDecision = true
-		}
-	}
-	if !hasCalendarDecision {
-		t.Fatalf("expected the owning skill to be selected for its requested tool, got %+v", amendedRequest.SkillDecisions)
-	}
-	if len(request.SkillDecisions) != 1 {
-		t.Fatalf("expected the caller's decisions to stay untouched, got %+v", request.SkillDecisions)
-	}
-}
-
 func TestCapabilityFailureRecoveryHintExposesAskInput(t *testing.T) {
 	toolSet := testToolSet(append(testBuiltInToolNames(), "task_add", toolcontract.AskInputToolName))
 	instructionBundle := InstructionBundle{
@@ -337,16 +168,7 @@ func TestCapabilityFailureRecoveryHintExposesAskInput(t *testing.T) {
 		ToolNames: []string{toolcontract.AskInputToolName},
 	}}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundle,
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-		[]turnObservation{observation},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{}, OutcomeContract{}, nil, []turnObservation{observation})
 
 	if !filteredToolSet.IsAllowed(toolcontract.AskInputToolName) {
 		t.Fatalf("expected the recovery hint to expose ask_input, got %+v", filteredToolSet.ListToolNames())
@@ -367,7 +189,7 @@ func TestRegisteredToolNameCeilingSurvivesSkillReexposure(t *testing.T) {
 		},
 	}
 
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(ceilingToolSet, instructionBundle, AgentRequest{}, ExecutionPlan{}, false, OutcomeContract{}, ToolExposureEvent{})
+	filteredToolSet, event := toolSetForAgentTurn(ceilingToolSet, instructionBundle, AgentRequest{}, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"message_send", toolcontract.BashToolName, toolcontract.WriteToolName} {
 		if filteredToolSet.IsAllowed(toolName) {
@@ -396,32 +218,4 @@ func TestRegisteredToolNameCeilingBlocksToolAcquisition(t *testing.T) {
 	if widenedToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected pinning to be unable to widen past the ceiling")
 	}
-}
-
-func TestThePinnedGroupLeavesOneSlotForEveryGroupRankedAfterIt(t *testing.T) {
-	groupsRankedAfterPinned := []toolExposureGroup{
-		{Name: "required next tools", ToolIDs: []string{"required_next_tool"}},
-		{Name: "selected skills", ToolIDs: []string{"selected_skill_tool"}},
-		{Name: "evidence alternatives", ToolIDs: []string{"evidence_alternative_tool"}},
-	}
-	pinnedGroup := toolExposureGroup{Name: "pinned tools", ToolIDs: numberedToolNames(toolexposure.MaxExtensionCallableToolCount - len(groupsRankedAfterPinned))}
-
-	exposedToolIDs, droppedGroups := selectToolGroups(append([]toolExposureGroup{pinnedGroup}, groupsRankedAfterPinned...), toolexposure.MaxExtensionCallableToolCount)
-
-	if len(droppedGroups) != 0 {
-		t.Fatalf("expected a pinned group of this size to starve nothing, got %+v", droppedGroups)
-	}
-	for _, group := range groupsRankedAfterPinned {
-		if !stringSliceContains(exposedToolIDs, group.ToolIDs[0]) {
-			t.Fatalf("expected %s to survive a full pinned group, got %v", group.ToolIDs[0], exposedToolIDs)
-		}
-	}
-}
-
-func numberedToolNames(count int) []string {
-	toolNames := make([]string, 0, count)
-	for index := range count {
-		toolNames = append(toolNames, "pinned_tool_"+strconv.Itoa(index))
-	}
-	return toolNames
 }

@@ -29,6 +29,26 @@ func connectCatalogServer(t *testing.T, server *mcp.Server) (mcp.Transport, *mcp
 	return clientTransport, session
 }
 
+func TestACatalogThatArrivesInPagesIsReadToItsLastPage(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, &mcp.ServerOptions{PageSize: 2})
+	for _, toolName := range []string{"account_read", "deal_move", "event_add", "message_send", "task_add"} {
+		server.AddTool(&mcp.Tool{Name: toolName, InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{}, nil
+		})
+	}
+	transport, _ := connectCatalogServer(t, server)
+
+	opened, errorValue := openCatalog(t.Context(), []acp.McpServer{{}}, func(acp.McpServer) (mcp.Transport, error) { return transport, nil })
+	if errorValue != nil {
+		t.Fatal(errorValue)
+	}
+	defer opened.Close()
+
+	if len(opened.toolNames) != 5 || !opened.toolSet.IsRegistered("task_add") {
+		t.Fatalf("a tool past the first page is one nobody can find or say is missing, got %v", opened.toolNames)
+	}
+}
+
 func TestCatalogPreservesStructuredResultsOnSuccessAndFailure(t *testing.T) {
 	for _, isError := range []bool{false, true} {
 		for _, hasStructuredContent := range []bool{false, true} {

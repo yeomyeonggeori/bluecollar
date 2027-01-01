@@ -6,7 +6,6 @@ import (
 	"github.com/yeomyeonggeori/bluecollar/intake/intaketest"
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
-	"github.com/yeomyeonggeori/blueprotocol/model"
 )
 
 func TestTheOutputFormatQuestionsAreTheFormatsTheRuntimeAccepts(t *testing.T) {
@@ -35,10 +34,10 @@ func strippedQuestionPrefix(value string, prefix string) (string, bool) {
 func TestTheScriptedDecisionModelKnowsEveryQuestionIntakeAsks(t *testing.T) {
 	for requestName, request := range requestsAskingEveryOptionalQuestion() {
 		questions := questionsFor(request)
-		for questionName, question := range newQuestionBuilder(request).toolQuestions([]string{decisionMessageKey(0)}, []string{"task_add"}) {
-			questions[questionName] = question
+		for _, subject := range []catalogSubject{toolCatalog, skillCatalog} {
+			questions[subject.entryQuestionName(decisionMessageKey(0), "task_add")] = subject.entryQuestion("", "task_add")
+			questions[shelfQuestionName(decisionMessageKey(0), "shelf-1")] = subject.shelfQuestion("", "shelf-1")
 		}
-		questions[singleToolChoiceQuestionName(decisionMessageKey(0))] = model.DecisionQuestion{Type: model.DecisionQuestionTypeChoice}
 		_, unknownQuestionNames := intaketest.AnswersAndUnknownQuestions(questions, func(string) intaketest.Outcome { return intaketest.Outcome{} })
 		if len(unknownQuestionNames) > 0 {
 			t.Fatalf("%s: intake asks %v, which intaketest answers only with an empty default", requestName, unknownQuestionNames)

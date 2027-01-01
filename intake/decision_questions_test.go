@@ -11,12 +11,7 @@ import (
 )
 
 func questionsFor(request turnclassification.IntakeDecisionRequest) map[string]model.DecisionQuestion {
-	builder := newQuestionBuilder(request)
-	questions := builder.questionsWithoutTools()
-	for questionName, question := range toolQuestionsFor(request, resolveCallableToolNames(request)) {
-		questions[questionName] = question
-	}
-	return questions
+	return newQuestionBuilder(request).questionsWithoutTools()
 }
 
 func criteriaText(t *testing.T, question model.DecisionQuestion) string {
@@ -165,7 +160,7 @@ func TestTheStateNamesEachMessageTheQuestionsAskAbout(t *testing.T) {
 	request := addressedDecisionRequest("보고서 정리해줘")
 	request.Messages = append(request.Messages, turnclassification.IntakeDecisionMessage{MessageID: "message-2", Prompt: "표도 넣어줘"})
 
-	state := buildDecisionState(request, nil)
+	state := buildDecisionState(request)
 
 	if len(state.Messages) != 2 || state.Messages[0].ID != "m1" || state.Messages[1].ID != "m2" {
 		t.Fatalf("expected the messages to be named m1 and m2, got %+v", state.Messages)
@@ -183,7 +178,6 @@ func TestTheJointCallAsksOnlyWhatPlanningATurnNeeds(t *testing.T) {
 	planning := map[string]bool{
 		agentcontract.IntakeQuestionWork:               true,
 		agentcontract.IntakeQuestionRelation:           true,
-		agentcontract.IntakeQuestionExpectedToolCount:  true,
 		agentcontract.IntakeQuestionTaskShape:          true,
 		agentcontract.IntakeQuestionDeliverableKind:    true,
 		agentcontract.IntakeQuestionPriorTaskReference: true,
@@ -193,12 +187,11 @@ func TestTheJointCallAsksOnlyWhatPlanningATurnNeeds(t *testing.T) {
 	for questionName := range questionsFor(request) {
 		_, shortName, _ := strings.Cut(questionName, ".")
 		isFormat := strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixFormat)
-		isTool := strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixTool)
-		if !planning[shortName] && !isFormat && !isTool {
+		if !planning[shortName] && !isFormat {
 			t.Fatalf("%s is not a question about planning the turn; whether to answer, react or interrupt a running task is the host's to ask", questionName)
 		}
 	}
-	document, errorValue := json.Marshal(buildDecisionState(request, nil))
+	document, errorValue := json.Marshal(buildDecisionState(request))
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}

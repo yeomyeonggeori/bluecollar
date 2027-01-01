@@ -24,6 +24,7 @@ func listedToolsFor(state agentTaskState) listedTools {
 		changes: strings.Join(nonEmptyStrings([]string{
 			addedToolsText(toolDefinitionsNotIn(callable, starting)),
 			model.ToolsNotCallableText(toolDefinitionNames(toolDefinitionsNotIn(starting, callable))),
+			undescribedToolsText(state.Request.ToolExposure.UndescribedToolIDs),
 		}), "\n\n"),
 	}
 }
@@ -52,6 +53,13 @@ func addedToolsText(added []toolcontract.ToolDefinition) string {
 		return ""
 	}
 	return "Added to the tools listed ahead of the task. " + toolsCalledThroughCallText(added)
+}
+
+func undescribedToolsText(toolNames []string) string {
+	if len(toolNames) == 0 {
+		return ""
+	}
+	return "Also callable through call, with their input schemas left out for length: " + itemsWithin(capabilityTextByteLimit, toolNames, ", ") + ". When your input does not fit one, the answer is its schema."
 }
 
 func listedToolNames(toolSet *toolcontract.ToolSet) []string {

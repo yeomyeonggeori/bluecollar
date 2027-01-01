@@ -31,7 +31,7 @@ The documentation is [DOCS.md](DOCS.md), published at [bluecollar.intern.kim](ht
 | `iterationcost/` | what one iteration costs, the patience a model call is given and the budget profile of each task level |
 | `turnclock/` | the turn's clock, which stops while an approval waits on the requester |
 | `llmcalls/` | the schema names of the model calls bluecollar makes |
-| `toolexposure/` | how many tools a plan step is expected to expose |
+| `toolexposure/` | the tool names the loop compares and treats specially |
 | `messageimages/` | the image parts of a message |
 | `contextdescription/` | the prompt text that describes the active goal and the prior task |
 | `decisionconfig/` | the decision model, configured from `BLUECOLLAR_DECISION_ENDPOINT`, `BLUECOLLAR_DECISION_API_KEY` and `BLUECOLLAR_DECISION_MODEL` |

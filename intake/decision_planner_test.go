@@ -68,17 +68,15 @@ func TestDecisionPlannerDecidesRoutingInOneCallThatNamesNoTool(t *testing.T) {
 	decision := decideOnce(t, planner, request)
 
 	intakeRequest := decisionModel.Requests()[0]
-	for questionName := range intakeRequest.Questions {
-		if _, isToolQuestion := toolNameOfQuestion(questionName); isToolQuestion {
-			t.Fatalf("expected routing to be decided without a tool question, got %s", questionName)
-		}
+	if asksAbout(intakeRequest, toolCatalog) || asksAbout(intakeRequest, skillCatalog) {
+		t.Fatalf("expected routing to be decided without a question about the catalog, got %v", intakeRequest.Questions)
 	}
 	intakeState, isDecisionState := intakeRequest.State.(decisionState)
 	if !isDecisionState {
 		t.Fatalf("expected a decision state, got %T", intakeRequest.State)
 	}
-	if len(intakeState.AvailableTools) != 0 || intakeState.ToolGuidance != "" {
-		t.Fatalf("expected no tool description in the routing call, got %+v", intakeState.AvailableTools)
+	if len(intakeState.Catalog) != 0 || intakeState.LikelihoodGuidance != "" {
+		t.Fatalf("expected no catalog in the routing call, got %+v", intakeState.Catalog)
 	}
 	if decision.MessageID != "message-1" {
 		t.Fatalf("expected the decision to carry the message identifier, got %q", decision.MessageID)

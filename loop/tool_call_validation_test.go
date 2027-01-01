@@ -21,6 +21,7 @@ func TestAgentTurnRunnerRecordsDeniedToolAsObservation(t *testing.T) {
 	registerTestTool(toolRegistry, toolcontract.ToolDefinition{Name: "forbidden"}, func(context.Context, toolcontract.ToolInvocation) (toolcontract.ToolResult, error) {
 		return testToolSuccess("should not run"), nil
 	})
+	toolRegistry = toolRegistry.WithRegisteredToolNamesLimitedTo([]string{"allowed"})
 
 	result, errorValue := services.runner.RunTurn(context.Background(), AgentTurnRequest{
 		RequesterIdentity: RequesterIdentity{
@@ -38,10 +39,10 @@ func TestAgentTurnRunnerRecordsDeniedToolAsObservation(t *testing.T) {
 		t.Fatalf("expected recovered reply, got %q", result.FinishMessage)
 	}
 	if taskEventsContain(services.taskEventService.ListTaskEvent(result.TaskRun.TaskRunID), "tool.forbidden.result", "") {
-		t.Fatal("a call to a tool the model was not offered must not run")
+		t.Fatal("a call to a tool this turn may not reach must not run")
 	}
 	if len(languageModel.requests) != 2 {
-		t.Fatalf("the model has to be asked again after naming a tool it was not offered, got %d action requests", len(languageModel.requests))
+		t.Fatalf("the model has to be asked again after naming a tool it may not reach, got %d action requests", len(languageModel.requests))
 	}
 }
 

@@ -64,15 +64,20 @@ func skillsInstructionBody(request AgentTurnRequest) string {
 	return body + missingCapabilityClaimInstruction()
 }
 
+const capabilityTextByteLimit = 8000
+
 func capabilitiesInstructionBody(request AgentTurnRequest) string {
-	lines := namespaceSummaryLines(request.ToolSet)
-	if skillNames := sortedSkillNames(request.AvailableSkills); len(skillNames) > 0 {
-		lines = append(lines, "- skills: "+strings.Join(skillNames, ", "))
+	parts := []string{}
+	if lines := namespaceSummaryLines(request.ToolSet); len(lines) > 0 {
+		parts = append(parts, itemsWithin(capabilityTextByteLimit, lines, "\n"))
 	}
-	if len(lines) == 0 {
+	if skillNames := sortedSkillNames(request.AvailableSkills); len(skillNames) > 0 {
+		parts = append(parts, "- skills: "+itemsWithin(capabilityTextByteLimit, skillNames, ", "))
+	}
+	if len(parts) == 0 {
 		return ""
 	}
-	return "Capabilities: what this workspace can do, beyond the tools in hand. equip reaches the tools behind any of these.\n" + strings.Join(lines, "\n")
+	return "Capabilities: what this workspace can do, beyond the tools in hand. equip reaches the tools and skills behind any of these.\n" + strings.Join(parts, "\n")
 }
 
 func namespaceSummaryLines(toolSet *toolcontract.ToolSet) []string {

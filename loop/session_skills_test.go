@@ -7,14 +7,15 @@ import (
 	"time"
 
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
-	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 )
 
 func TestTheSkillsATurnSelectsJoinTheTurnAndLeaveTheSessionAlone(t *testing.T) {
 	now := time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC)
-	plainTurn := weatherSkillTurnMessages(t, sessionTurnRequest("고마워", now), immediateReplyRouting(agentcontract.ExpectedToolCountNone))
-	skilledTurn := weatherSkillTurnMessages(t, sessionTurnRequest("내일 서울 날씨 어때?", now), immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"))
+	plainTurn := weatherSkillTurnMessages(t, sessionTurnRequest("고마워", now), immediateReplyRouting())
+	weatherRouting := immediateReplyRouting("weather_get")
+	weatherRouting.Decision.InitialSkillNames = []string{"weather"}
+	skilledTurn := weatherSkillTurnMessages(t, sessionTurnRequest("내일 서울 날씨 어때?", now), weatherRouting)
 
 	if plainTurn[0].Content != skilledTurn[0].Content {
 		t.Fatalf("a skill one turn selected rewrote the session's system message, and nothing after it is served from cache; plain:\n%s\n\nskilled:\n%s", plainTurn[0].Content, skilledTurn[0].Content)
@@ -27,8 +28,8 @@ func TestTheSkillsATurnSelectsJoinTheTurnAndLeaveTheSessionAlone(t *testing.T) {
 
 func TestEveryTurnOfASessionOffersTheSameToolsWhateverItsWorkNeeds(t *testing.T) {
 	now := time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC)
-	plainTurn := weatherSkillActionRequest(t, sessionTurnRequest("고마워", now), immediateReplyRouting(agentcontract.ExpectedToolCountNone))
-	skilledTurn := weatherSkillActionRequest(t, sessionTurnRequest("내일 서울 날씨 어때?", now), immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"))
+	plainTurn := weatherSkillActionRequest(t, sessionTurnRequest("고마워", now), immediateReplyRouting())
+	skilledTurn := weatherSkillActionRequest(t, sessionTurnRequest("내일 서울 날씨 어때?", now), immediateReplyRouting("weather_get"))
 
 	if plainTurn.StructuredOutputSchema.Document != skilledTurn.StructuredOutputSchema.Document {
 		t.Fatalf("the tools sit ahead of every message, so a turn that offers different ones is served nothing from cache; plain:\n%s\n\nskilled:\n%s", plainTurn.StructuredOutputSchema.Document, skilledTurn.StructuredOutputSchema.Document)

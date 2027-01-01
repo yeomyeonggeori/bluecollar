@@ -28,11 +28,12 @@ func (openSession *session) handedOverInstructionBundle() (agentcontract.Instruc
 	return openSession.instructionBundle, openSession.hasInstructionBundle
 }
 
-func (openSession *session) adoptInstructionBundle(promptMeta map[string]any) {
+func (openSession *session) adoptInstructionBundle(promptMeta map[string]any, availableSkills []agentcontract.SkillInstruction) {
 	bundle, isHandedOver := instructionBundleOfMeta(promptMeta)
 	if !isHandedOver {
 		return
 	}
+	bundle.Skills = append(bundle.Skills, availableSkills...)
 	openSession.instructionBundleMutex.Lock()
 	defer openSession.instructionBundleMutex.Unlock()
 	openSession.instructionBundle = bundle

@@ -1,9 +1,7 @@
 package loop
 
 import (
-	"context"
 	"encoding/json"
-	"strings"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -28,7 +26,7 @@ func planFromObservation(observation turnObservation) (planDocument, bool) {
 	return document, true
 }
 
-func (agentTurnRunner *AgentTurnRunner) applyPlanObservation(ctx context.Context, taskRunID string, state *agentTaskState, observation turnObservation) {
+func (agentTurnRunner *AgentTurnRunner) applyPlanObservation(taskRunID string, state *agentTaskState, observation turnObservation) {
 	document, isPlan := planFromObservation(observation)
 	if !isPlan {
 		return
@@ -40,80 +38,6 @@ func (agentTurnRunner *AgentTurnRunner) applyPlanObservation(ctx context.Context
 	agentTurnRunner.widenPaceForPlannedLevel(taskRunID, state, document.Level)
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentPlanUpdated, marshalEventBody(planDocument{Goal: state.ExecutionState.Goal, Level: document.Level, Steps: state.ExecutionState.Steps}))
 	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentExecutionState, marshalEventBody(normalizeExecutionState(state.ExecutionState)))
-	agentTurnRunner.selectToolsForActivePlanStep(ctx, taskRunID, state)
-}
-
-func activePlanStepTitle(steps []PlanStep) string {
-	for _, step := range steps {
-		if step.Status == toolcontract.PlanStepStatusInProgress {
-			return step.Title
-		}
-	}
-	return ""
-}
-
-func (agentTurnRunner *AgentTurnRunner) selectToolsForActivePlanStep(ctx context.Context, taskRunID string, state *agentTaskState) {
-	stepTitle := activePlanStepTitle(state.ExecutionState.Steps)
-	if stepTitle == "" || stepTitle == state.ActivePlanStepTitle {
-		return
-	}
-	if agentTurnRunner.toolSelector == nil {
-		state.ActivePlanStepTitle = stepTitle
-		return
-	}
-	callLedger := &intakeCallLedger{}
-	selectedTools, errorValue := agentTurnRunner.toolSelector.SelectToolNames(ctx, agentcontract.ToolSelectionNeed{
-		Need:              stepTitle,
-		ToolSet:           state.Request.ToolSet,
-		CallableToolNames: planStepCandidateToolNames(state),
-		CountLimit:        toolexposure.MaxLikelyToolCountForOnePlanStep,
-		CallObserver:      callLedger.Observe,
-	})
-	agentTurnRunner.appendCallRecords(taskRunID, callLedger.Records)
-	if errorValue != nil {
-		state.PlanStepToolNames = nil
-		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentStepToolsSelected, marshalEventBody(planStepSelection{Step: stepTitle, Error: errorValue.Error()}))
-		return
-	}
-	state.ActivePlanStepTitle = stepTitle
-	state.PlanStepToolNames = selectedToolNamesOf(selectedTools)
-	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentStepToolsSelected, marshalEventBody(planStepSelection{
-		Step:       stepTitle,
-		ToolNames:  state.PlanStepToolNames,
-		CountLimit: toolexposure.MaxLikelyToolCountForOnePlanStep,
-	}))
-}
-
-type planStepSelection struct {
-	Step       string   `json:"step"`
-	ToolNames  []string `json:"toolNames,omitempty"`
-	CountLimit int      `json:"countLimit,omitempty"`
-	Error      string   `json:"error,omitempty"`
-}
-
-func planStepSelectionFromTaskEvents(events []agentcontract.TaskEvent) planStepSelection {
-	selection := planStepSelection{}
-	for _, event := range events {
-		if event.Name != agentcontract.TaskEventAgentStepToolsSelected {
-			continue
-		}
-		var recorded planStepSelection
-		if json.Unmarshal([]byte(event.Body), &recorded) != nil || len(recorded.ToolNames) == 0 {
-			continue
-		}
-		selection = recorded
-	}
-	return selection
-}
-
-func selectedToolNamesOf(selectedTools []agentcontract.SelectedTool) []string {
-	toolNames := []string{}
-	for _, selectedTool := range selectedTools {
-		if toolName := strings.TrimSpace(selectedTool.Name); toolName != "" {
-			toolNames = appendUniqueStrings(toolNames, toolName)
-		}
-	}
-	return toolNames
 }
 
 func (agentTurnRunner *AgentTurnRunner) notePlanMissingBeforeStateChange(taskRunID string, request AgentTurnRequest, state *agentTaskState, actionDocument turnActionDocument) {
@@ -158,9 +82,4 @@ func (agentTurnRunner *AgentTurnRunner) widenPaceForPlannedLevel(taskRunID strin
 		"maxIterationCount": agentTurnRunner.options.MaxIterationCount,
 		"maxElapsedSecond":  agentTurnRunner.options.MaxElapsedSecond,
 	}))
-}
-
-func planStepCandidateToolNames(state *agentTaskState) []string {
-	candidates := appendUniqueStrings(nil, state.Request.LikelyToolNames...)
-	return appendUniqueStrings(candidates, foundToolNamesFromObservations(state.Observations)...)
 }

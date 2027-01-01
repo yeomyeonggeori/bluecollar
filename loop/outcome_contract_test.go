@@ -137,10 +137,10 @@ func TestAgentTurnToolSetExposesPinnedNonKernelTools(t *testing.T) {
 		SkillDecisions: []SkillSelectionDecision{{Name: "presentation", Status: "selected"}},
 	}
 
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, AgentRequest{
 		Prompt:          "https://example.com use it to make the deck",
 		PinnedToolNames: []string{"web_search", "web_fetch", "bash", "write"},
-	}, ExecutionPlan{}, false, OutcomeContract{})
+	}, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"bash", "write", "web_search", "web_fetch"} {
 		if !filteredToolSet.IsAllowed(toolName) {
@@ -203,7 +203,7 @@ func TestAgentTurnToolSetExposesSendToolForActiveSendContinuation(t *testing.T) 
 		ActiveGoal:      ActiveGoal{OriginalInstruction: "send Dana a DM saying test"},
 	}
 
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, OutcomeContract{})
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, request, OutcomeContract{}, nil, nil)
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected pinned send tool to remain available for continuation, got %+v", filteredToolSet.ListToolNames())
@@ -231,7 +231,7 @@ func TestAgentTurnToolSetHidesUnrequestedSendToolForAttachmentFollowUp(t *testin
 		},
 	}
 
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, OutcomeContract{})
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, request, OutcomeContract{}, nil, nil)
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected selected direct send tool to remain available, got %+v", filteredToolSet.ListToolNames())

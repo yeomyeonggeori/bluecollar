@@ -109,12 +109,11 @@ func main() {
 	})
 
 	startTask := turnclassification.TurnDecision{
-		Route:             agentcontract.TurnRouteStartTask,
-		Classification:    agentcontract.IntakeClassificationBoundedTask,
-		TaskShape:         agentcontract.TaskShapeMaintenanceTask,
-		TaskLevel:         agentcontract.TaskLevelLow,
-		InitialToolNames:  []string{"time_get"},
-		ExpectedToolCount: agentcontract.ExpectedToolCountOne,
+		Route:            agentcontract.TurnRouteStartTask,
+		Classification:   agentcontract.IntakeClassificationBoundedTask,
+		TaskShape:        agentcontract.TaskShapeMaintenanceTask,
+		TaskLevel:        agentcontract.TaskLevelLow,
+		InitialToolNames: []string{"time_get"},
 	}
 	result, errorValue := kernel.RunPlannedTurn(ctx, agentcontract.AgentTurnRequest{
 		RequesterPersonID: "person-1",
@@ -197,7 +196,7 @@ The port used to be nine methods. Routing and one-shot replies came off it, and 
 | host | connectors and messengers, tool execution and its isolation boundary, the task store, approvals, the agent's identity, the workspace layout, company context |
 | blueprotocol: `agentcontract`, `toolcontract`, `model`, `taskstate`, `holdrecord` | the vocabulary both sides speak: requests and results, tool descriptors and results, model ports, task runs and ledger events, approval holds |
 | `loop` | the turn: action schema, plan, tool exposure, completion gate and change check, recovery, budgets, context building and compaction |
-| `intake` | what a turn asks for: work, relation, clarification, task shape, expected tool count, likely tools |
+| `intake` | what a turn asks for: work, relation, clarification, task shape, likely tools and skills |
 
 A harness that executes its own tools defeats the host's isolation boundary and is not a valid implementation of this contract. With no identity supplied the agent calls itself "the assistant" and knows nothing about where it runs.
 
@@ -214,7 +213,7 @@ The contract packages come from the blueprotocol module, pinned as the `.depende
 | `iterationcost/` | what one iteration costs, the patience a model call is given and the budget profile of each task level |
 | `turnclock/` | the turn's clock, which stops while an approval waits on the requester |
 | `llmcalls/` | the schema names of the model calls bluecollar makes |
-| `toolexposure/` | how many tools a plan step is expected to expose |
+| `toolexposure/` | the tool names the loop compares and treats specially |
 | `messageimages/` | the image parts of a message |
 | `contextdescription/` | the prompt text that describes the active goal and the prior task |
 | `decisionconfig/` | the decision model, configured from `BLUECOLLAR_DECISION_ENDPOINT`, `BLUECOLLAR_DECISION_API_KEY` and `BLUECOLLAR_DECISION_MODEL` |
@@ -263,21 +262,23 @@ A request for slides or another visual deliverable is raised to `xhigh`. When th
 
 ## Plan
 
-Records the goal, its steps and the task's level, and settles which tools the model sees for each step.
+Records the goal, its steps and the task's level.
 
 `plan` is a kernel tool whose input is a goal, a list of steps with statuses, and a `level`. A level above the current one widens the budget to that level's profile; a plan never narrows it. Tasks at `medium` and above are expected to plan, and a state-changing call made before any plan exists gets one nudge to record one.
 
-When the step marked `in_progress` changes, the loop asks the tool selector for the tools that step needs, capped at `toolexposure.ToolNamesOnePlanStepIsExpectedToNeed` (five). Every iteration inside one step then sends a byte-identical system instruction, tool catalog and unchanging context, which `loop/step_tool_selection_test.go` asserts.
+A plan narrows no tools. From one ordinary iteration to the next the request only grows at its end, so the part before it is served from cache, which `TestNativeActionRequestFollowsStandardAppendOnlyCacheablePrefix` asserts.
 
 ## Tools and the kernel
 
 The fixed tool names every host is expected to provide, plus whatever else the host registers.
 
-The model's kernel is `read`, `write`, `edit`, `bash`, `plan` and `equip`. The first four are the work. `plan` sizes and steps the task. `equip` takes a sentence describing a need and answers with the tools that serve it, through the same `agentcontract.ToolSelector` used by intake, which `intake.DecisionPlanner` implements; the tools it names are pinned for the next turn.
+The model's kernel is `read`, `write`, `edit`, `bash`, `plan` and `equip`. The first four are the work. `plan` sizes and steps the task. `equip` takes a sentence describing a need and answers with the tools that serve it and the skills that guide it, through `agentcontract.ToolSelector`, which `intake.DecisionPlanner` implements. The tools are callable on the next step and the skills' text is read into the conversation.
 
 The names are constants in blueprotocol's `toolcontract/kernel_tools.go`. The descriptors behind them belong to the host, which marks a tool as kernel by setting its `ProviderID` to `kernel`. Kernel tools stay callable, and stay valid as required evidence, even when the host marks their availability denied; a command the actor may not run fails at execution. `toolcontract` also names tools the runtime calls on the model's behalf: `ask_input` and `file_deliver` run behind a reply, and `file_read`, `file_preview`, `file_delete`, `image_read`, `skill_search` and `conversation_history` are available to hosts that register them. Records written under the retired names `shell`, `file_write`, `file_edit` and `find_tools` are read as `bash`, `write`, `edit` and `equip`.
 
-Beyond the kernel, each turn exposes at most `MaxExtensionCallableToolCount` (15) host tools, filled in order from recovery tools, the pending required tool, required evidence, pinned tools, selected skills and evidence alternatives.
+Beyond the kernel, a turn may call any tool the host registered for it and has available; the host narrows that with `ToolSet.WithRegisteredToolNamesLimitedTo`. Which of them are written out in the prompt is a separate matter. The tools a turn starts with, the ones it has called, recovery tools and a file the contract asks for are always written out. Chosen tools follow, likeliest first, and then the tools the chosen skills name, up to `toolResultContextLimit` bytes of text. Past that a tool is listed by name, and a call whose input does not fit is answered with its schema.
+
+Intake and `equip` choose from tools and skills the same way (`intake/catalog_choice.go`). The decision model is asked about every entry while that takes at most four requests. A larger catalog is laid out on shelves of up to 2,000 bytes, each entry as its name and the start of its description. Entries from one source, a plugin or a tool server, stand together, and a source that fits on one shelf is never split. The model first says which shelves hold something the work needs, and only the entries on those are asked about with their whole description. A request that fails loses what it asked about and nothing else. Each choice leaves a `catalogChoice` on the ledger with what was asked, what failed and every probability above 0.05.
 
 ## Actions
 

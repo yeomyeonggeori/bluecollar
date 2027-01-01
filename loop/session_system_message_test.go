@@ -17,7 +17,7 @@ func TestEveryTurnOfASessionOpensWithTheSameSystemMessage(t *testing.T) {
 	secondTurn.MemoryFacts = []MemoryFact{{Content: "회의록은 ~/documents에 둔다"}}
 	secondTurn.VisibleContext = VisibleContext{Messages: []agentcontract.VisibleContextMessage{{Speaker: "이샘플", Text: "안녕"}, {Speaker: "김인턴", Text: "안녕하십니까."}}}
 
-	firstMessages := actionMessagesOfTurn(t, firstTurn, immediateReplyRouting(agentcontract.ExpectedToolCountNone))
+	firstMessages := actionMessagesOfTurn(t, firstTurn, immediateReplyRouting())
 	secondMessages := actionMessagesOfTurn(t, secondTurn, plannedWorkRouting())
 
 	if firstMessages[0].Role != "system" || firstMessages[0].Content != secondMessages[0].Content {
@@ -43,7 +43,7 @@ func sessionTurnRequest(prompt string, now time.Time) AgentTurnRequest {
 }
 
 func plannedWorkRouting() turnclassification.Routing {
-	routing := immediateReplyRouting(agentcontract.ExpectedToolCountSeveral)
+	routing := immediateReplyRouting()
 	routing.Decision.TaskShape = TaskShapeMaintenanceTask
 	routing.Decision.TaskLevel = TaskLevelHigh
 	return routing

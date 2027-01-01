@@ -18,7 +18,7 @@ func TestTheHostInstructionReachesTheSystemMessageAndNotTheRequest(t *testing.T)
 		Prompt:            "테스트 중이야",
 		HostInstruction:   "Call them 샘플 님.",
 		ToolSet:           newTestToolSet(testBuiltInToolNames()),
-	}, immediateReplyRouting(agentcontract.ExpectedToolCountNone))
+	}, immediateReplyRouting())
 	if errorValue != nil || result.TaskRun.Status != agentcontract.TaskStatusCompleted {
 		t.Fatalf("expected the turn answered, got %v %+v", errorValue, result.TaskRun)
 	}

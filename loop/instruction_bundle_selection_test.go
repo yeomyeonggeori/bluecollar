@@ -60,26 +60,6 @@ func TestAJudgedSkillWhoseToolsNobodyCanReachIsNotRead(t *testing.T) {
 	}
 }
 
-func TestInstructionBundleWithToolOwningSkillsSelectsMissedOwner(t *testing.T) {
-	instructionBundle := InstructionBundle{
-		Skills: []SkillInstruction{
-			{Name: "web-search", ToolReferences: []string{"web_search"}},
-			{Name: "direct-message", ToolReferences: []string{"message_send", "message_send"}},
-		},
-		SkillDecisions: []SkillSelectionDecision{{Name: "web-search", Status: "selected", Reason: judgedSkillReason}},
-	}
-
-	amendedBundle := instructionBundleWithToolOwningSkills(instructionBundle, AgentRequest{}, []string{"message_send", "edit"})
-
-	if !selectedSkillNames(amendedBundle.SkillDecisions)["direct-message"] {
-		t.Fatalf("expected the skill owning a suggested tool to be selected, got %+v", amendedBundle.SkillDecisions)
-	}
-	unchangedBundle := instructionBundleWithToolOwningSkills(instructionBundle, AgentRequest{}, []string{"web_search"})
-	if selectedSkillNames(unchangedBundle.SkillDecisions)["direct-message"] {
-		t.Fatalf("expected no owner selection without a suggested tool match, got %+v", unchangedBundle.SkillDecisions)
-	}
-}
-
 func TestSkillsWithNothingToSayCarryNoGuidance(t *testing.T) {
 	prompt := buildSelectedSkillInstructionPrompt([]SkillInstruction{{Name: "presentation"}, {Name: "paperwork"}})
 
@@ -134,7 +114,7 @@ func TestToolSetForAgentTurnExposesSelectedSkillToolsAlongsideKernel(t *testing.
 		SkillDecisions: []SkillSelectionDecision{{Name: "task-manager", Status: "selected"}},
 	}
 
-	filteredToolSet := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "업무 만들어줘"}, ExecutionPlan{}, false, OutcomeContract{})
+	filteredToolSet, _ := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "업무 만들어줘"}, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"bash", "conversation_history"} {
 		if !filteredToolSet.IsAllowed(toolName) {
@@ -174,7 +154,7 @@ func TestSelectedFlowSkillExposesRegisteredDirectToolsFromKernelPalette(t *testi
 		Skills:         []SkillInstruction{flowSkill},
 		SkillDecisions: []SkillSelectionDecision{{Name: flowSkill.Name, Status: "selected"}},
 	}
-	filteredToolSet := toolSetForAgentTurn(toolSet, instructionBundle, request, ExecutionPlan{}, false, OutcomeContract{})
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundle, request, OutcomeContract{}, nil, nil)
 	for _, toolName := range flowSkill.ToolReferences {
 		if !filteredToolSet.IsAllowed(toolName) {
 			t.Fatalf("expected selected flow tool %s to be directly exposed, got %+v", toolName, filteredToolSet.ListToolNames())
@@ -200,10 +180,10 @@ func TestToolSetForAgentTurnExposesOnlyPinnedNonKernelTools(t *testing.T) {
 		SkillDecisions: []SkillSelectionDecision{{Name: "scheduled-task", Status: "selected"}},
 	}
 
-	filteredToolSet := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{
+	filteredToolSet, _ := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{
 		Prompt:          "내일 알려줘",
 		PinnedToolNames: []string{"schedule_create"},
-	}, ExecutionPlan{}, false, OutcomeContract{})
+	}, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"bash", "write", "schedule_create", "conversation_history"} {
 		if !filteredToolSet.IsAllowed(toolName) {
@@ -226,7 +206,7 @@ func TestToolSetForAgentTurnHidesSendToolButKeepsKernelToolForNonSendOutcome(t *
 		}},
 		SkillDecisions: []SkillSelectionDecision{{Name: "direct-message", Status: "selected"}},
 	}
-	filteredToolSet := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "사업계획서 작성해줘"}, ExecutionPlan{}, false, OutcomeContract{})
+	filteredToolSet, _ := toolSetForAgentTurn(fullToolSet, instructionBundle, AgentRequest{Prompt: "사업계획서 작성해줘"}, OutcomeContract{}, nil, nil)
 
 	if !filteredToolSet.IsAllowed("message_send") {
 		t.Fatalf("expected selected send tool to be directly callable, got %+v", filteredToolSet.ListToolNames())

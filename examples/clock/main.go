@@ -52,12 +52,11 @@ func main() {
 	})
 
 	startTask := turnclassification.TurnDecision{
-		Route:             agentcontract.TurnRouteStartTask,
-		Classification:    agentcontract.IntakeClassificationBoundedTask,
-		TaskShape:         agentcontract.TaskShapeMaintenanceTask,
-		TaskLevel:         agentcontract.TaskLevelLow,
-		InitialToolNames:  []string{"time_get"},
-		ExpectedToolCount: agentcontract.ExpectedToolCountOne,
+		Route:            agentcontract.TurnRouteStartTask,
+		Classification:   agentcontract.IntakeClassificationBoundedTask,
+		TaskShape:        agentcontract.TaskShapeMaintenanceTask,
+		TaskLevel:        agentcontract.TaskLevelLow,
+		InitialToolNames: []string{"time_get"},
 	}
 	result, errorValue := kernel.RunPlannedTurn(ctx, agentcontract.AgentTurnRequest{
 		RequesterIdentity: agentcontract.RequesterIdentity{

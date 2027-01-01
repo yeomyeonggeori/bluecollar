@@ -1627,26 +1627,3 @@ func TestRestoreBringsBackTheRepliesAlreadySent(t *testing.T) {
 		t.Fatalf("expected the delivered attachment path to survive, got %+v", state.DeliveredAttachmentPaths)
 	}
 }
-
-func TestRestoreBringsBackTheStepShortlist(t *testing.T) {
-	events := []agentcontract.TaskEvent{
-		{Name: agentcontract.TaskEventAgentStepToolsSelected, Body: marshalEventBody(planStepSelection{Step: "read the deal", ToolNames: []string{"deal_list"}, CountLimit: 5})},
-		{Name: agentcontract.TaskEventAgentStepToolsSelected, Body: marshalEventBody(planStepSelection{Step: "move the deal", ToolNames: []string{"deal_update"}, CountLimit: 5})},
-		{Name: agentcontract.TaskEventAgentStepToolsSelected, Body: marshalEventBody(planStepSelection{Step: "close the deal", Error: "the selector was unreachable"})},
-	}
-
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "continue"}, TurnOptions{}, agentcontract.TaskRun{
-		TaskRunID: "task-1",
-		Status:    agentcontract.TaskStatusWaitingUserInput,
-	}, events)
-
-	if errorValue != nil {
-		t.Fatalf("expected restore to succeed: %v", errorValue)
-	}
-	if state.ActivePlanStepTitle != "move the deal" {
-		t.Fatalf("expected the step the palette belongs to, got %q", state.ActivePlanStepTitle)
-	}
-	if len(state.PlanStepToolNames) != 1 || state.PlanStepToolNames[0] != "deal_update" {
-		t.Fatalf("expected the step shortlist to survive the pause, got %+v", state.PlanStepToolNames)
-	}
-}

@@ -17,8 +17,8 @@ func TestATurnInAThreadContinuesTheThreadAsItsConversation(t *testing.T) {
 	thirdTurn := sessionTurnRequest("왜 또 인사해?", now.Add(time.Minute))
 	thirdTurn.VisibleContext = threadSoFar("hello", "안녕하십니까, 샘플 님.", "테스트 중이야", "확인했습니다.")
 
-	secondMessages := actionMessagesOfTurn(t, secondTurn, immediateReplyRouting(agentcontract.ExpectedToolCountNone))
-	thirdMessages := actionMessagesOfTurn(t, thirdTurn, immediateReplyRouting(agentcontract.ExpectedToolCountNone))
+	secondMessages := actionMessagesOfTurn(t, secondTurn, immediateReplyRouting())
+	thirdMessages := actionMessagesOfTurn(t, thirdTurn, immediateReplyRouting())
 
 	if roles := rolesOf(thirdMessages); strings.Join(roles[:5], ",") != "system,user,assistant,user,assistant" {
 		t.Fatalf("the thread so far is the conversation, each message a turn by whoever wrote it, got %v", roles)

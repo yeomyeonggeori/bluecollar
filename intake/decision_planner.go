@@ -2,9 +2,7 @@ package intake
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -41,8 +39,8 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 		return turnclassification.IntakeDecisions{}, errors.New("intake decision request carries no message")
 	}
 	describedRequest, hasDescribedAttachments := planner.describeAttachmentsOnlyMessages(ctx, request)
-	toolsAhead := planner.beginToolSelectionBesideTheIntake(ctx, describedRequest)
-	skillsAhead := planner.beginSkillSelection(ctx, describedRequest)
+	toolsFor := planner.beginChoosingToolsForWork(ctx, describedRequest)
+	skillsAhead := planner.beginChoosing(ctx, describedRequest, skillCatalog, skillEntriesOf(describedRequest.AvailableSkills))
 	calls := planner.decideEveryRequest(ctx, requestsWithQuestions(buildIntakeDecisionRequest(describedRequest)))
 	callError := firstCallError(calls)
 	answers := mergedDecisionAnswers(calls)
@@ -60,8 +58,45 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 	if readError != nil {
 		return turnclassification.IntakeDecisions{}, readError
 	}
-	decisions = planner.withLikelyTools(ctx, describedRequest, decisions, callLedger, toolsAhead)
-	return withLikelySkills(describedRequest, decisions, callLedger, skillsAhead), nil
+	workMessageKeys := messageKeysThatStartWork(decisions)
+	tools, skills := toolsFor(workMessageKeys), <-skillsAhead
+	tools.record(observerOf(callLedger), workMessageKeys)
+	skills.record(observerOf(callLedger), everyMessageKey(describedRequest))
+	return withLikelyEntries(decisions, tools, skills), nil
+}
+
+func (planner DecisionPlanner) beginChoosingToolsForWork(ctx context.Context, request turnclassification.IntakeDecisionRequest) func(workMessageKeys []string) catalogChoice {
+	if request.DecidedWork.IsDoable() {
+		toolsAhead := planner.beginChoosing(ctx, request, toolCatalog, toolEntriesOf(request))
+		return func([]string) catalogChoice { return <-toolsAhead }
+	}
+	return func(workMessageKeys []string) catalogChoice {
+		if len(workMessageKeys) == 0 {
+			return catalogChoice{subject: toolCatalog}
+		}
+		return planner.choose(ctx, request, toolCatalog, toolEntriesOf(request))
+	}
+}
+
+func withLikelyEntries(decisions turnclassification.IntakeDecisions, tools catalogChoice, skills catalogChoice) turnclassification.IntakeDecisions {
+	for index := range decisions.Messages {
+		messageKey, turnFields := decisionMessageKey(index), &decisions.Messages[index].TurnFields
+		turnFields.InitialSkillNames = skills.likelyNames(messageKey)
+		if turnRouteStartsWork(canonicalizeTurnDecision(*turnFields)) {
+			turnFields.InitialToolNames = tools.likelyNames(messageKey)
+		}
+	}
+	return decisions
+}
+
+func messageKeysThatStartWork(decisions turnclassification.IntakeDecisions) []string {
+	messageKeys := []string{}
+	for index, decision := range decisions.Messages {
+		if turnRouteStartsWork(canonicalizeTurnDecision(decision.TurnFields)) {
+			messageKeys = append(messageKeys, decisionMessageKey(index))
+		}
+	}
+	return messageKeys
 }
 
 type decisionCall struct {
@@ -76,8 +111,6 @@ type decisionCall struct {
 const maxConcurrentDecisionRequestCount = 4
 
 func (planner DecisionPlanner) decideEveryRequest(ctx context.Context, requests []model.DecisionRequest) []decisionCall {
-	callContext, cancelRemainingCalls := context.WithCancel(ctx)
-	defer cancelRemainingCalls()
 	calls := make([]decisionCall, len(requests))
 	requestSlots := make(chan struct{}, maxConcurrentDecisionRequestCount)
 	waitGroup := sync.WaitGroup{}
@@ -87,17 +120,14 @@ func (planner DecisionPlanner) decideEveryRequest(ctx context.Context, requests 
 			defer waitGroup.Done()
 			requestSlots <- struct{}{}
 			defer func() { <-requestSlots }()
-			if callContext.Err() != nil {
-				calls[index] = decisionCall{request: request, errorValue: callContext.Err()}
+			if ctx.Err() != nil {
+				calls[index] = decisionCall{request: request, errorValue: ctx.Err()}
 				return
 			}
 			startedAt := time.Now()
-			wireContext, wireCapture := model.WithWireCapture(callContext)
+			wireContext, wireCapture := model.WithWireCapture(ctx)
 			response, wasCut, errorValue := planner.decidePatiently(wireContext, request)
 			calls[index] = decisionCall{request: request, response: response, wireExchange: wireCapture.Exchange(), latency: time.Since(startedAt), wasCut: wasCut, errorValue: errorValue}
-			if errorValue != nil {
-				cancelRemainingCalls()
-			}
 		}()
 	}
 	waitGroup.Wait()
@@ -148,17 +178,9 @@ const largestDecisionRequestByteCountTheModelAccepted = 198185
 const decisionRequestByteBudgetTenthsOfThatCount = 9
 const decisionRequestByteBudget = largestDecisionRequestByteCountTheModelAccepted * decisionRequestByteBudgetTenthsOfThatCount / 10
 
-func decisionRequestByteCount(request model.DecisionRequest) int {
-	document, errorValue := json.Marshal(request)
-	if errorValue != nil {
-		return math.MaxInt
-	}
-	return len(document)
-}
-
 func buildIntakeDecisionRequest(request turnclassification.IntakeDecisionRequest) model.DecisionRequest {
 	return model.DecisionRequest{
-		State:     buildDecisionState(request, nil),
+		State:     buildRouterState(request),
 		Questions: newQuestionBuilder(request).questionsWithoutTools(),
 	}
 }
@@ -171,16 +193,6 @@ func requestsWithQuestions(requests ...model.DecisionRequest) []model.DecisionRe
 		}
 	}
 	return asking
-}
-
-func largestDecisionRequestByteCount(requests []model.DecisionRequest) int {
-	largestByteCount := 0
-	for _, request := range requests {
-		if byteCount := decisionRequestByteCount(request); byteCount > largestByteCount {
-			largestByteCount = byteCount
-		}
-	}
-	return largestByteCount
 }
 
 func resolveCallableToolNames(request turnclassification.IntakeDecisionRequest) []string {
@@ -329,7 +341,6 @@ func wordsTurn(route agentcontract.TurnRoute, classification agentcontract.Intak
 	return turnclassification.TurnDecision{
 		Route:              route,
 		Classification:     classification,
-		ExpectedToolCount:  agentcontract.ExpectedToolCountNone,
 		TaskShape:          agentcontract.TaskShapeImmediateReply,
 		TaskLevel:          agentcontract.TaskLevelLow,
 		DeliverableKind:    agentcontract.DeliverableKindNone,
@@ -345,7 +356,7 @@ func clarificationTurn(responseLanguage string) turnclassification.TurnDecision 
 }
 
 func readWorkTurn(request turnclassification.IntakeDecisionRequest, reader answerReader, work agentcontract.Work) (turnclassification.TurnDecision, error) {
-	choiceNames := []string{agentcontract.IntakeQuestionExpectedToolCount, agentcontract.IntakeQuestionTaskShape, agentcontract.IntakeQuestionDeliverableKind}
+	choiceNames := []string{agentcontract.IntakeQuestionTaskShape, agentcontract.IntakeQuestionDeliverableKind}
 	if hasActiveGoal(request) {
 		choiceNames = append(choiceNames, agentcontract.IntakeQuestionRelation)
 	}
@@ -360,7 +371,6 @@ func readWorkTurn(request turnclassification.IntakeDecisionRequest, reader answe
 		Route:              workRoute(choices),
 		Classification:     agentcontract.IntakeClassificationBoundedTask,
 		HasIndependentWork: true,
-		ExpectedToolCount:  agentcontract.ExpectedToolCount(choices[agentcontract.IntakeQuestionExpectedToolCount]),
 		TaskShape:          agentcontract.TaskShape(choices[agentcontract.IntakeQuestionTaskShape]),
 		TaskLevel:          work.TaskLevel(),
 		DeliverableKind:    agentcontract.DeliverableKind(choices[agentcontract.IntakeQuestionDeliverableKind]),
@@ -430,23 +440,6 @@ func (reader answerReader) noul(questionName string) (bool, error) {
 		return false, errors.New("intake decision is missing an answer for " + reader.questionKey(questionName))
 	}
 	return answer.IsYes(), nil
-}
-
-func (reader answerReader) toolProbabilities(toolNames []string) (map[string]float64, error) {
-	return reader.probabilities(agentcontract.IntakeQuestionPrefixTool, toolNames)
-}
-
-func (reader answerReader) probabilities(questionPrefix string, names []string) (map[string]float64, error) {
-	probabilityByName := map[string]float64{}
-	for _, name := range names {
-		questionName := questionPrefix + name
-		answer, isAnswered := reader.answers[reader.questionKey(questionName)]
-		if !isAnswered {
-			return nil, errors.New("intake decision is missing an answer for " + reader.questionKey(questionName))
-		}
-		probabilityByName[name] = answer.Noul
-	}
-	return probabilityByName, nil
 }
 
 func (reader answerReader) yesMembers(questionPrefix string, memberNames []string) ([]string, error) {

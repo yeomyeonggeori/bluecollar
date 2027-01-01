@@ -27,6 +27,7 @@ type Options struct {
 	LLMCallRepository   taskstate.LLMCallRepository
 	TurnOptions         turnoptions.TurnOptions
 	RouterLanguageModel model.LanguageModelProvider
+	AvailableSkills     []agentcontract.SkillInstruction
 }
 
 func (options Options) validate() error {

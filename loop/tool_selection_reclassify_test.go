@@ -35,7 +35,7 @@ func TestExternalSendReachesPinnedSendOperationsDirectlyOnceRequested(t *testing
 		ToolSet:         toolSet,
 	}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(toolSet, InstructionBundle{}, request, ExecutionPlan{}, false, OutcomeContract{}, ToolExposureEvent{})
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, InstructionBundle{}, request, OutcomeContract{}, nil, nil)
 
 	for _, toolName := range []string{"message_send", "mail_message_send"} {
 		if !filteredToolSet.IsAllowed(toolName) {

@@ -36,9 +36,21 @@ var equipOutputSchema = json.RawMessage(`{
         },
         "required": ["name", "description"]
       }
+    },
+    "selectedSkills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "description": {"type": "string"}
+        },
+        "required": ["name", "description"]
+      }
     }
   },
-  "required": ["selectedTools"]
+  "required": ["selectedTools", "selectedSkills"]
 }`)
 
 type equipInput struct {
@@ -79,15 +91,15 @@ func equip(toolContext context.Context, input equipInput, toolSelector agentcont
 	if strings.TrimSpace(input.Need) == "" {
 		return toolcontract.ToolFailureResult(toolcontract.FailureInvalidInput, toolcontract.FailureCodes.InvalidInput, toolcontract.EquipToolName, "need must say what the tool has to do"), nil
 	}
-	selectedTools, errorValue := toolSelector.SelectToolNames(toolContext, agentcontract.ToolSelectionNeed{Need: input.Need, ToolSet: availableToolSet})
+	equipped, errorValue := toolSelector.Equip(toolContext, agentcontract.ToolSelectionNeed{Need: input.Need, ToolSet: availableToolSet})
 	if errorValue != nil {
 		return toolcontract.ToolFailureResult(toolcontract.FailureDependencyUnavailable, toolcontract.FailureCodes.Unavailable, toolcontract.EquipToolName, "tool selection failed: "+errorValue.Error()), nil
 	}
-	document, marshalError := json.Marshal(agentcontract.EquippedTools{SelectedTools: selectedTools})
+	document, marshalError := json.Marshal(equipped)
 	if marshalError != nil {
 		return toolcontract.ToolFailureResult(toolcontract.FailureUnknown, toolcontract.FailureCodes.OperationFailed, toolcontract.EquipToolName, marshalError.Error()), nil
 	}
-	return toolcontract.ToolSuccessData(equippedToolsSummary(selectedTools), document), nil
+	return toolcontract.ToolSuccessData(equippedToolsSummary(equipped.SelectedTools), document), nil
 }
 
 func equippedToolsSummary(selectedTools []agentcontract.SelectedTool) string {

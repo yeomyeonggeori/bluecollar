@@ -3,41 +3,67 @@ package loop
 import (
 	"strings"
 
-	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
 
-type toolExposureGroup struct {
-	Name    string
-	ToolIDs []string
+func toolSetForAgentTurn(toolSet *toolcontract.ToolSet, instructionBundle InstructionBundle, request AgentRequest, outcomeContract OutcomeContract, startingToolNames []string, observations []turnObservation) (*toolcontract.ToolSet, ToolExposureEvent) {
+	if toolSet == nil {
+		return nil, ToolExposureEvent{}
+	}
+	alwaysDescribed := exposableToolNames(toolSet,
+		toolSet.BuiltInToolNames(),
+		activeRecoveryToolNames(observations),
+		fileDeliveryToolNamesFor(outcomeContract),
+		startingToolNames,
+		calledToolNames(observations),
+	)
+	pinnedToolNames := exposableToolNames(toolSet, request.PinnedToolNames)
+	skillToolNames := exposableToolNames(toolSet, selectedSkillToolNames(instructionBundle))
+	chosenToolNames := toolNamesExcept(appendUniqueStrings(pinnedToolNames, skillToolNames...), alwaysDescribed)
+	fittingToolNames, undescribedToolNames := toolNamesDescribedWithin(toolResultContextLimit, toolSet, chosenToolNames)
+	describedToolNames := append(alwaysDescribed, fittingToolNames...)
+	return toolSet.WithAllowedToolNames(exposedToolIDsForFiltering(describedToolNames)), ToolExposureEvent{
+		ExposedToolIDs:       describedToolNames,
+		SelectedSkillToolIDs: toolNamesExcept(skillToolNames, undescribedToolNames),
+		PinnedGroupToolIDs:   toolNamesExcept(pinnedToolNames, undescribedToolNames),
+		UndescribedToolIDs:   undescribedToolNames,
+	}
 }
 
-func toolSetForAgentTurnWithExposure(toolSet *toolcontract.ToolSet, instructionBundle InstructionBundle, request AgentRequest, executionPlan ExecutionPlan, hasExecutionPlan bool, outcomeContract OutcomeContract, selectionEvent ToolExposureEvent, observations ...[]turnObservation) (*toolcontract.ToolSet, ToolExposureEvent) {
-	if toolSet == nil {
-		return nil, selectionEvent
+func calledToolNames(observations []turnObservation) []string {
+	toolNames := []string{}
+	for _, observation := range observations {
+		if observation.Tool != "" {
+			toolNames = appendUniqueStrings(toolNames, observation.Tool)
+		}
 	}
-	recentObservations := []turnObservation{}
-	if len(observations) > 0 {
-		recentObservations = observations[0]
+	return toolNames
+}
+
+func toolNamesDescribedWithin(byteLimit int, toolSet *toolcontract.ToolSet, toolNames []string) (fitting []string, undescribed []string) {
+	byteCount := 0
+	for _, toolName := range toolNames {
+		definition, _ := toolSet.ToolDefinition(toolName)
+		byteCount += len(definition.ModelFacingDescription()) + len(definition.InputSchema)
+		if byteCount > byteLimit {
+			undescribed = append(undescribed, toolName)
+			continue
+		}
+		fitting = append(fitting, toolName)
 	}
-	recoveryToolNames := activeRecoveryToolNames(recentObservations)
-	recoveryGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "recovery tools", ToolIDs: recoveryToolNames})
-	fileDeliveryGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "file delivery", ToolIDs: fileDeliveryToolNamesFor(outcomeContract)})
-	selectedSkillGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "selected skills", ToolIDs: selectedSkillToolNames(instructionBundle)})
-	pinnedGroup := filterGroupTools(toolSet, toolExposureGroup{Name: "pinned tools", ToolIDs: request.PinnedToolNames})
-	groups := []toolExposureGroup{recoveryGroup, fileDeliveryGroup, pinnedGroup, selectedSkillGroup}
-	extensionToolIDs, droppedGroups := selectToolGroups(extensionToolGroups(toolSet, groups), toolexposure.MaxExtensionCallableToolCount)
-	kernelToolIDs := filterGroupTools(toolSet, toolExposureGroup{ToolIDs: toolSet.BuiltInToolNames()}).ToolIDs
-	exposedToolIDs := appendUniqueStrings(kernelToolIDs, extensionToolIDs...)
-	selectionEvent.SelectionSource = firstNonEmptyString(selectionEvent.SelectionSource, toolSelectionSource(selectedSkillGroup))
-	selectionEvent.SelectionReason = firstNonEmptyString(selectionEvent.SelectionReason, toolSelectionReason(selectedSkillGroup))
-	selectionEvent.ValidSelectedToolIDs = nil
-	selectionEvent.ExposedToolIDs = append([]string{}, exposedToolIDs...)
-	selectionEvent.SelectedSkillToolIDs = exposedGroupToolIDs(selectedSkillGroup, exposedToolIDs)
-	selectionEvent.PinnedGroupToolIDs = append([]string{}, pinnedGroup.ToolIDs...)
-	selectionEvent.DroppedGroups = droppedGroups
-	selectionEvent.UsedFallbackGroups = false
-	return toolSet.WithAllowedToolNames(exposedToolIDsForFiltering(exposedToolIDs)), selectionEvent
+	return fitting, undescribed
+}
+
+func exposableToolNames(toolSet *toolcontract.ToolSet, toolNameLists ...[]string) []string {
+	exposable := []string{}
+	for _, toolNames := range toolNameLists {
+		for _, toolName := range toolNames {
+			if toolSet.CanExpose(toolName) {
+				exposable = appendUniqueStrings(exposable, strings.TrimSpace(toolName))
+			}
+		}
+	}
+	return exposable
 }
 
 func fileDeliveryToolNamesFor(outcomeContract OutcomeContract) []string {
@@ -45,16 +71,6 @@ func fileDeliveryToolNamesFor(outcomeContract OutcomeContract) []string {
 		return nil
 	}
 	return []string{toolcontract.FileDeliverToolName}
-}
-
-func exposedGroupToolIDs(group toolExposureGroup, exposedToolIDs []string) []string {
-	toolIDs := []string{}
-	for _, toolID := range group.ToolIDs {
-		if stringSliceContains(exposedToolIDs, toolID) {
-			toolIDs = append(toolIDs, toolID)
-		}
-	}
-	return toolIDs
 }
 
 func selectedSkillToolNames(instructionBundle InstructionBundle) []string {
@@ -82,88 +98,11 @@ func interleaveToolNameLists(toolNameLists [][]string) []string {
 	}
 }
 
-func selectToolGroups(groups []toolExposureGroup, limit int) ([]string, []droppedToolGroup) {
-	toolIDs := []string{}
-	droppedGroups := []droppedToolGroup{}
-	for _, group := range groups {
-		droppedToolIDs := []string{}
-		hasSelectedTool := false
-		for _, toolID := range group.ToolIDs {
-			if stringSliceContains(toolIDs, toolID) {
-				hasSelectedTool = true
-				continue
-			}
-			if len(toolIDs) >= limit {
-				droppedToolIDs = append(droppedToolIDs, toolID)
-				continue
-			}
-			toolIDs = append(toolIDs, toolID)
-			hasSelectedTool = true
-		}
-		if len(droppedToolIDs) > 0 {
-			droppedGroups = append(droppedGroups, droppedToolGroup{Name: group.Name, ToolIDs: droppedToolIDs, IsPartial: hasSelectedTool})
-		}
-	}
-	return toolIDs, droppedGroups
-}
-
-func droppedExposureToolNames(exposure ToolExposureEvent) []string {
-	toolNames := []string{}
-	for _, droppedGroup := range exposure.DroppedGroups {
-		toolNames = appendUniqueStrings(toolNames, droppedGroup.ToolIDs...)
-	}
-	return toolNames
-}
-
-func toolSelectionSource(selectedSkillGroup toolExposureGroup) string {
-	if len(selectedSkillGroup.ToolIDs) > 0 {
-		return "selected_skills"
-	}
-	return "fixed_kernel"
-}
-
-func toolSelectionReason(selectedSkillGroup toolExposureGroup) string {
-	if len(selectedSkillGroup.ToolIDs) > 0 {
-		return "the runtime exposes direct tools declared by the selected skills"
-	}
-	return "the runtime exposes the compact kernel tools"
-}
-
-func extensionToolGroups(toolSet *toolcontract.ToolSet, groups []toolExposureGroup) []toolExposureGroup {
-	extensionGroups := make([]toolExposureGroup, 0, len(groups))
-	for _, group := range groups {
-		toolIDs := []string{}
-		for _, toolID := range group.ToolIDs {
-			if !toolSet.IsBuiltInTool(toolID) {
-				toolIDs = appendUniqueStrings(toolIDs, toolID)
-			}
-		}
-		extensionGroups = append(extensionGroups, toolExposureGroup{Name: group.Name, ToolIDs: toolIDs})
-	}
-	return extensionGroups
-}
-
 func exposedToolIDsForFiltering(exposedToolIDs []string) []string {
 	if len(exposedToolIDs) > 0 {
 		return exposedToolIDs
 	}
 	return []string{"__bluecollar_no_callable_tools__"}
-}
-
-func toolSetForAgentTurn(toolSet *toolcontract.ToolSet, instructionBundle InstructionBundle, request AgentRequest, executionPlan ExecutionPlan, hasExecutionPlan bool, outcomeContract OutcomeContract) *toolcontract.ToolSet {
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(toolSet, instructionBundle, request, executionPlan, hasExecutionPlan, outcomeContract, ToolExposureEvent{})
-	return filteredToolSet
-}
-
-func filterGroupTools(toolSet *toolcontract.ToolSet, group toolExposureGroup) toolExposureGroup {
-	filteredToolIDs := []string{}
-	for _, toolID := range group.ToolIDs {
-		trimmedToolID := strings.TrimSpace(toolID)
-		if trimmedToolID != "" && toolcontract.ToolIsModelCallable(trimmedToolID) && toolSet != nil && toolSet.CanExpose(trimmedToolID) {
-			filteredToolIDs = appendUniqueStrings(filteredToolIDs, trimmedToolID)
-		}
-	}
-	return toolExposureGroup{Name: group.Name, ToolIDs: filteredToolIDs}
 }
 
 func activeRecoveryToolNames(observations []turnObservation) []string {

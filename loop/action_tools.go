@@ -271,18 +271,18 @@ func calledToolAction(callArguments map[string]json.RawMessage, reasoning string
 
 type nativeMenu struct {
 	tools           []model.ChatCompletionTool
-	listedToolNames []string
+	callableToolSet *toolcontract.ToolSet
 }
 
 func (menu nativeMenu) offers(toolName string) bool {
-	return containsNativeAgentTool(menu.tools, toolName) || stringSliceContains(menu.listedToolNames, toolName)
+	return menu.toolThatCalls(toolName) != ""
 }
 
 func (menu nativeMenu) toolThatCalls(toolName string) string {
 	if containsNativeAgentTool(menu.tools, toolName) {
 		return toolName
 	}
-	if stringSliceContains(menu.listedToolNames, toolName) {
+	if menu.callableToolSet != nil && menu.callableToolSet.CanExpose(toolName) {
 		return model.CallToolName
 	}
 	return ""
