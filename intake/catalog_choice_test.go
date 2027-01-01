@@ -54,12 +54,10 @@ func (decisionModel *catalogAnsweringModel) Decide(_ context.Context, request mo
 }
 
 func describesEntry(state decisionState, name string) bool {
-	for _, entry := range append(entriesOn(state.Shelves), state.Catalog...) {
-		if entry.Name == name {
-			return true
-		}
+	isIn := func(entries []catalogEntry) bool {
+		return slices.ContainsFunc(entries, func(entry catalogEntry) bool { return entry.Name == name })
 	}
-	return false
+	return isIn(state.Catalog) || slices.ContainsFunc(state.Shelves, func(shelf catalogShelf) bool { return isIn(shelf.entries) })
 }
 
 func (decisionModel *catalogAnsweringModel) probabilityOf(questionName string, state decisionState) float64 {
@@ -99,15 +97,15 @@ func syntheticEntries(sourceCount int, entriesPerSource int) []catalogEntry {
 }
 
 func TestACatalogOfThousandsIsChosenFromInAHandfulOfRequests(t *testing.T) {
-	entries := syntheticEntries(50, 100)
-	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_0_entry_0": 0.91, "source_49_entry_99": 0.77}}
+	entries := syntheticEntries(250, 20)
+	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_0_entry_0": 0.91, "source_249_entry_19": 0.77}}
 
 	choice := chosenFrom(decisionModel, skillCatalog, entries)
 
-	if names := strings.Join(choice.likelyNames("m1"), ","); names != "source_0_entry_0,source_49_entry_99" {
+	if names := strings.Join(choice.likelyNames("m1"), ","); names != "source_0_entry_0,source_249_entry_19" {
 		t.Fatalf("expected what fits from both ends of the catalog, got %s", names)
 	}
-	if choice.shelfCount == 0 || choice.openShelfCount != 2 {
+	if choice.shelfCount != 250 || choice.openShelfCount != 2 {
 		t.Fatalf("expected the two shelves that hold something to be opened, got %d of %d", choice.openShelfCount, choice.shelfCount)
 	}
 	if wholeCatalogRequests := len(catalogQuestionnaire{request: addressedDecisionRequest("무엇이든"), messageKeys: []string{"m1"}, subject: skillCatalog}.entryRequests(entries)); len(decisionModel.requests)*3 > wholeCatalogRequests {
@@ -121,7 +119,7 @@ func TestACatalogOfThousandsIsChosenFromInAHandfulOfRequests(t *testing.T) {
 func TestEveryRequestFitsTheBudgetAndAsksOnlyAboutWhatItDescribes(t *testing.T) {
 	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_3_entry_7": 0.9}}
 
-	chosenFrom(decisionModel, toolCatalog, syntheticEntries(40, 60))
+	chosenFrom(decisionModel, toolCatalog, append(syntheticEntries(120, 20), entriesOfOneSource("everything", 400)...))
 
 	for _, request := range decisionModel.requests {
 		if byteCount := decisionRequestByteCount(request); byteCount > decisionRequestByteBudget {
@@ -148,48 +146,61 @@ func TestASmallCatalogIsAskedAboutEntryByEntry(t *testing.T) {
 	}
 }
 
-func TestNothingIsLostAndNothingRepeatsAcrossShelves(t *testing.T) {
-	entries := syntheticEntries(9, 130)
+func entriesOfOneSource(sourceName string, count int) []catalogEntry {
+	entries := []catalogEntry{}
+	for index := range count {
+		entries = append(entries, newCatalogEntry(fmt.Sprintf("%s_entry_%d", sourceName, index), strings.Repeat("what this does. ", 12), sourceName))
+	}
+	return entries
+}
 
-	shelvedCount := map[string]int{}
-	for _, shelf := range shelvesOf(entries) {
-		for _, entry := range shelf.entries {
-			shelvedCount[entry.Name]++
+func TestASourceIsOneShelfWholeOrOnNoShelfAtAll(t *testing.T) {
+	entries := append(syntheticEntries(30, 12), entriesOfOneSource("everything", 400)...)
+
+	shelves, unshelved := shelvesOf(entries)
+
+	placedCount := len(unshelved)
+	for _, shelf := range shelves {
+		placedCount += len(shelf.entries)
+		if len(shelf.entries) != 12 || slices.ContainsFunc(shelf.entries, func(entry catalogEntry) bool { return entry.sourceName != shelf.entries[0].sourceName }) {
+			t.Fatalf("a shelf is passed over as one thing, so it has to be one: %s holds %v", shelf.Name, shelf.Contents)
 		}
 	}
-
-	if len(shelvedCount) != len(entries) {
-		t.Fatalf("an entry on no shelf can never be chosen: %d of %d are shelved", len(shelvedCount), len(entries))
+	if len(shelves) != 30 || placedCount != len(entries) {
+		t.Fatalf("expected a shelf for each of 30 sources and every entry somewhere, got %d shelves and %d of %d entries", len(shelves), placedCount, len(entries))
 	}
-	for name, count := range shelvedCount {
-		if count != 1 {
-			t.Fatalf("expected %s on one shelf, found it on %d", name, count)
-		}
+	if slices.ContainsFunc(unshelved, func(entry catalogEntry) bool { return entry.sourceName != "everything" }) {
+		t.Fatal("expected only the source too large to take in at a glance to be left off the shelves")
 	}
 }
 
-func TestASourceThatFitsOnOneShelfIsNeverSplit(t *testing.T) {
-	entries := syntheticEntries(30, 12)
+func TestEverythingInASourceTooLargeForAShelfIsAskedAboutByItself(t *testing.T) {
+	entries := append(syntheticEntries(60, 20), entriesOfOneSource("everything", 2000)...)
+	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"everything_entry_1234": 0.9, "source_3_entry_7": 0.8}}
 
-	shelfBySource := map[string]string{}
-	for _, shelf := range shelvesOf(entries) {
-		for _, entry := range shelf.entries {
-			if earlierShelf, isPlaced := shelfBySource[entry.sourceName]; isPlaced && earlierShelf != shelf.Name {
-				t.Fatalf("one plugin's skills are read for what they are beside each other, and %s was split over %s and %s", entry.sourceName, earlierShelf, shelf.Name)
-			}
-			shelfBySource[entry.sourceName] = shelf.Name
-		}
+	choice := chosenFrom(decisionModel, skillCatalog, entries)
+
+	if names := strings.Join(choice.likelyNames("m1"), ","); names != "everything_entry_1234,source_3_entry_7" {
+		t.Fatalf("expected what fits from the large source and from a shelf, got %q", names)
+	}
+	askedCount := 0
+	for _, request := range decisionModel.requests {
+		askedCount += len(request.State.(decisionState).Catalog)
+	}
+	if askedCount != 2000+20 {
+		t.Fatalf("expected every entry of the large source and of the one open shelf to be asked about once, got %d", askedCount)
 	}
 }
 
 func TestShelvesDoNotDependOnTheOrderEntriesArriveIn(t *testing.T) {
-	entries := syntheticEntries(6, 40)
-	reversed := make([]catalogEntry, 0, len(entries))
-	for index := len(entries) - 1; index >= 0; index-- {
-		reversed = append(reversed, entries[index])
-	}
+	entries := append(syntheticEntries(6, 20), entriesOfOneSource("everything", 200)...)
+	reversed := slices.Clone(entries)
+	slices.Reverse(reversed)
 
-	if documentOf(t, shelvesOf(entries)) != documentOf(t, shelvesOf(reversed)) {
+	shelves, unshelved := shelvesOf(entries)
+	reversedShelves, reversedUnshelved := shelvesOf(reversed)
+
+	if documentOf(t, shelves) != documentOf(t, reversedShelves) || documentOf(t, unshelved) != documentOf(t, reversedUnshelved) {
 		t.Fatal("expected the same shelves whatever order the catalog was registered in")
 	}
 }
@@ -228,15 +239,15 @@ func containsEntryNamed(entries []catalogEntry, name string) bool {
 }
 
 func TestEverythingOnAShelfNobodyCouldAskAboutCountsAsNotLookedAt(t *testing.T) {
-	entries := syntheticEntries(50, 100)
-	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_0_entry_0": 0.9}, failsWhenAsked: "source_49_entry_99"}
+	entries := syntheticEntries(250, 20)
+	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_0_entry_0": 0.9}, failsWhenAsked: "source_249_entry_19"}
 
 	choice := chosenFrom(decisionModel, skillCatalog, entries)
 
 	if names := strings.Join(choice.likelyNames("m1"), ","); names != "source_0_entry_0" {
 		t.Fatalf("expected the shelves that answered to keep their choice, got %q", names)
 	}
-	if !containsEntryNamed(choice.unexamined, "source_49_entry_99") || len(choice.unexamined) >= len(entries) {
+	if !containsEntryNamed(choice.unexamined, "source_249_entry_19") || len(choice.unexamined) >= len(entries) {
 		t.Fatalf("a closed shelf and a shelf nobody could ask about are different answers, got %d entries not looked at", len(choice.unexamined))
 	}
 }
@@ -284,7 +295,7 @@ func TestALongDescriptionIsClippedOnARuneBoundaryAndCounted(t *testing.T) {
 
 func TestEveryEntryQuestionNamesTheLookalikeItMustRefuse(t *testing.T) {
 	for _, subject := range []catalogSubject{toolCatalog, skillCatalog} {
-		question := subject.entryQuestion("the message", "anything")
+		question := subject.decisionQuestion("anything")
 		criteria, isPair := question.Criteria.(map[string]string)
 		if !isPair || strings.TrimSpace(criteria["true"]) == "" || strings.TrimSpace(criteria["false"]) == "" {
 			t.Fatalf("expected the %s question to say what true and false mean, got %#v", subject.catalogName, question.Criteria)
@@ -392,7 +403,7 @@ func (decisionModel *intakeWaitingOnToolsModel) Decide(ctx context.Context, requ
 
 func asksAbout(request model.DecisionRequest, subject catalogSubject) bool {
 	for questionName := range request.Questions {
-		if strings.Contains(questionName, "."+subject.questionPrefix) {
+		if strings.Contains(questionName, "."+subject.ofEntry.prefix) {
 			return true
 		}
 	}

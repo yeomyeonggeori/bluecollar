@@ -35,8 +35,8 @@ func TestTheScriptedDecisionModelKnowsEveryQuestionIntakeAsks(t *testing.T) {
 	for requestName, request := range requestsAskingEveryOptionalQuestion() {
 		questions := questionsFor(request)
 		for _, subject := range []catalogSubject{toolCatalog, skillCatalog} {
-			questions[subject.entryQuestionName(decisionMessageKey(0), "task_add")] = subject.entryQuestion("", "task_add")
-			questions[shelfQuestionName(decisionMessageKey(0), "shelf-1")] = subject.shelfQuestion("", "shelf-1")
+			questions[subject.ofEntry.key(decisionMessageKey(0), "task_add")] = subject.decisionQuestion("")
+			questions[subject.ofShelf.key(decisionMessageKey(0), "shelf-1")] = subject.decisionQuestion("")
 		}
 		_, unknownQuestionNames := intaketest.AnswersAndUnknownQuestions(questions, func(string) intaketest.Outcome { return intaketest.Outcome{} })
 		if len(unknownQuestionNames) > 0 {

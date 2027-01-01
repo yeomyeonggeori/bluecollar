@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 
@@ -43,109 +43,85 @@ func (planner DecisionPlanner) beginChoosing(ctx context.Context, request turncl
 func (planner DecisionPlanner) choose(ctx context.Context, request turnclassification.IntakeDecisionRequest, subject catalogSubject, entries []catalogEntry) catalogChoice {
 	questionnaire := catalogQuestionnaire{request: request, messageKeys: everyMessageKey(request), subject: subject}
 	choice := catalogChoice{subject: subject, entries: entries}
-	candidates, entryRequests := entries, questionnaire.entryRequests(entries)
-	if len(entryRequests) > maxConcurrentDecisionRequestCount {
-		shelves := shelvesOf(entries)
-		choice.calls = planner.decideEveryRequest(ctx, questionnaire.shelfRequests(shelves))
-		shelfAnswers := mergedDecisionAnswers(choice.calls)
-		openShelves := questionnaire.openShelves(shelves, shelfAnswers)
-		choice.shelfCount, choice.openShelfCount = len(shelves), len(openShelves)
-		choice.unexamined = entriesOn(questionnaire.unansweredShelves(shelves, shelfAnswers))
-		candidates = entriesOn(openShelves)
-		entryRequests = questionnaire.entryRequests(candidates)
+	candidates := entries
+	if len(questionnaire.entryRequests(entries)) > maxConcurrentDecisionRequestCount {
+		candidates = planner.candidatesPastTheShelves(ctx, questionnaire, &choice)
 	}
-	choice.calls = append(choice.calls, planner.decideEveryRequest(ctx, entryRequests)...)
-	choice.answers = mergedDecisionAnswers(choice.calls)
-	choice.unexamined = append(choice.unexamined, questionnaire.unansweredEntries(candidates, choice.answers)...)
+	choice.answers = planner.ask(ctx, questionnaire.entryRequests(candidates), &choice)
+	for _, entry := range candidates {
+		if _, isAnswered := questionnaire.likelihood(subject.ofEntry, entry.Name, choice.answers); !isAnswered {
+			choice.unexamined = append(choice.unexamined, entry)
+		}
+	}
 	return choice
 }
 
-func (questionnaire catalogQuestionnaire) entryRequests(entries []catalogEntry) []model.DecisionRequest {
-	return requestsFilledWith(entries, questionnaire.entryRequest)
-}
-
-func (questionnaire catalogQuestionnaire) entryRequest(entries []catalogEntry) model.DecisionRequest {
-	state := buildDecisionState(questionnaire.request)
-	state.Catalog, state.LikelihoodGuidance = entries, questionnaire.subject.entryGuidance
-	questions := map[string]model.DecisionQuestion{}
-	for _, messageKey := range questionnaire.messageKeys {
-		for _, entry := range entries {
-			questions[questionnaire.subject.entryQuestionName(messageKey, entry.Name)] = questionnaire.subject.entryQuestion(questionnaire.about(messageKey), entry.Name)
+func (planner DecisionPlanner) candidatesPastTheShelves(ctx context.Context, questionnaire catalogQuestionnaire, choice *catalogChoice) []catalogEntry {
+	shelves, candidates := shelvesOf(choice.entries)
+	answers := planner.ask(ctx, questionnaire.shelfRequests(shelves), choice)
+	choice.shelfCount = len(shelves)
+	for _, shelf := range shelves {
+		likelihood, isAnswered := questionnaire.likelihood(choice.subject.ofShelf, shelf.Name, answers)
+		if !isAnswered {
+			choice.unexamined = append(choice.unexamined, shelf.entries...)
+		}
+		if likelihood >= openShelfProbabilityThreshold {
+			choice.openShelfCount++
+			candidates = append(candidates, shelf.entries...)
 		}
 	}
-	return model.DecisionRequest{State: state, Questions: questions}
+	return candidates
+}
+
+func (planner DecisionPlanner) ask(ctx context.Context, requests []model.DecisionRequest, choice *catalogChoice) map[string]model.DecisionAnswer {
+	calls := planner.decideEveryRequest(ctx, requests)
+	choice.calls = append(choice.calls, calls...)
+	return mergedDecisionAnswers(calls)
+}
+
+func (questionnaire catalogQuestionnaire) entryRequests(entries []catalogEntry) []model.DecisionRequest {
+	return requestsFilledWith(entries, func(asked []catalogEntry) model.DecisionRequest {
+		state := buildDecisionState(questionnaire.request)
+		state.Catalog = asked
+		return questionnaire.requestAbout(questionnaire.subject.ofEntry, state, namesOf(asked, func(entry catalogEntry) string { return entry.Name }))
+	})
 }
 
 func (questionnaire catalogQuestionnaire) shelfRequests(shelves []catalogShelf) []model.DecisionRequest {
-	return requestsFilledWith(shelves, questionnaire.shelfRequest)
+	return requestsFilledWith(shelves, func(asked []catalogShelf) model.DecisionRequest {
+		state := buildDecisionState(questionnaire.request)
+		state.Shelves = asked
+		return questionnaire.requestAbout(questionnaire.subject.ofShelf, state, namesOf(asked, func(shelf catalogShelf) string { return shelf.Name }))
+	})
 }
 
-func (questionnaire catalogQuestionnaire) shelfRequest(shelves []catalogShelf) model.DecisionRequest {
-	state := buildDecisionState(questionnaire.request)
-	state.Shelves, state.LikelihoodGuidance = shelves, questionnaire.subject.shelfGuidance
+func (questionnaire catalogQuestionnaire) requestAbout(question catalogQuestion, state decisionState, names []string) model.DecisionRequest {
+	state.LikelihoodGuidance = question.guidance
 	questions := map[string]model.DecisionQuestion{}
 	for _, messageKey := range questionnaire.messageKeys {
-		for _, shelf := range shelves {
-			questions[shelfQuestionName(messageKey, shelf.Name)] = questionnaire.subject.shelfQuestion(questionnaire.about(messageKey), shelf.Name)
+		about := newQuestionBuilder(questionnaire.request).about(messageKey)
+		for _, name := range names {
+			questions[question.key(messageKey, name)] = questionnaire.subject.decisionQuestion(about + fmt.Sprintf(question.inquiry, name))
 		}
 	}
 	return model.DecisionRequest{State: state, Questions: questions}
 }
 
-func (questionnaire catalogQuestionnaire) about(messageKey string) string {
-	return newQuestionBuilder(questionnaire.request).about(messageKey)
-}
-
-func (questionnaire catalogQuestionnaire) openShelves(shelves []catalogShelf, answers map[string]model.DecisionAnswer) []catalogShelf {
-	openShelves := []catalogShelf{}
-	for _, shelf := range shelves {
-		for _, messageKey := range questionnaire.messageKeys {
-			if answers[shelfQuestionName(messageKey, shelf.Name)].Noul >= openShelfProbabilityThreshold {
-				openShelves = append(openShelves, shelf)
-				break
-			}
-		}
-	}
-	return openShelves
-}
-
-func (questionnaire catalogQuestionnaire) unansweredShelves(shelves []catalogShelf, answers map[string]model.DecisionAnswer) []catalogShelf {
-	return slices.DeleteFunc(slices.Clone(shelves), func(shelf catalogShelf) bool {
-		return questionnaire.isAnswered(answers, func(messageKey string) string { return shelfQuestionName(messageKey, shelf.Name) })
-	})
-}
-
-func (questionnaire catalogQuestionnaire) unansweredEntries(entries []catalogEntry, answers map[string]model.DecisionAnswer) []catalogEntry {
-	return slices.DeleteFunc(slices.Clone(entries), func(entry catalogEntry) bool {
-		return questionnaire.isAnswered(answers, func(messageKey string) string {
-			return questionnaire.subject.entryQuestionName(messageKey, entry.Name)
-		})
-	})
-}
-
-func (questionnaire catalogQuestionnaire) isAnswered(answers map[string]model.DecisionAnswer, questionNameFor func(messageKey string) string) bool {
+func (questionnaire catalogQuestionnaire) likelihood(question catalogQuestion, name string, answers map[string]model.DecisionAnswer) (likelihood float64, isAnswered bool) {
+	isAnswered = true
 	for _, messageKey := range questionnaire.messageKeys {
-		if _, hasAnswer := answers[questionNameFor(messageKey)]; !hasAnswer {
-			return false
-		}
+		answer, hasAnswer := answers[question.key(messageKey, name)]
+		likelihood, isAnswered = max(likelihood, answer.Noul), isAnswered && hasAnswer
 	}
-	return true
+	return likelihood, isAnswered
 }
 
-func entriesOn(shelves []catalogShelf) []catalogEntry {
-	entries := []catalogEntry{}
-	for _, shelf := range shelves {
-		entries = append(entries, shelf.entries...)
+func namesOf[Item any](items []Item, nameOf func(Item) string) []string {
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		names = append(names, nameOf(item))
 	}
-	return entries
-}
-
-func (subject catalogSubject) entryQuestionName(messageKey string, entryName string) string {
-	return messageKey + "." + subject.questionPrefix + entryName
-}
-
-func shelfQuestionName(messageKey string, shelfName string) string {
-	return messageKey + "." + agentcontract.IntakeQuestionPrefixShelf + shelfName
+	return names
 }
 
 func requestsFilledWith[Item any](items []Item, requestOf func([]Item) model.DecisionRequest) []model.DecisionRequest {
@@ -168,7 +144,7 @@ func requestsFilledWith[Item any](items []Item, requestOf func([]Item) model.Dec
 func (choice catalogChoice) probabilities(messageKey string) map[string]float64 {
 	probabilityByName := map[string]float64{}
 	for _, entry := range choice.entries {
-		if answer, isAnswered := choice.answers[choice.subject.entryQuestionName(messageKey, entry.Name)]; isAnswered {
+		if answer, isAnswered := choice.answers[choice.subject.ofEntry.key(messageKey, entry.Name)]; isAnswered {
 			probabilityByName[entry.Name] = answer.Noul
 		}
 	}
