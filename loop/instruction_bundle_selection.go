@@ -43,16 +43,21 @@ func instructionBundleWithJudgedSkills(instructionBundle InstructionBundle, requ
 	defaultSkillInstructions := DefaultSkillInstructions()
 	unreachableSkillDecisions := unreachableSkillDecisions(instructionBundle.Skills, request, profileName)
 	isUnreachable := skillNamesDecided(unreachableSkillDecisions)
-	readSkillInstructions := []SkillInstruction{}
+	reachableSkillInstructions := []SkillInstruction{}
+	for _, skillInstruction := range skillInstructionsNamed(instructionBundle.Skills, judgedSkillNames) {
+		if !isUnreachable[skillInstruction.Name] {
+			reachableSkillInstructions = append(reachableSkillInstructions, skillInstruction)
+		}
+	}
+	readSkillInstructions, unreadSkillInstructions := skillsReadWithin(toolResultContextLimit, reachableSkillInstructions)
 	skillDecisions := []SkillSelectionDecision{}
 	sources := append([]InstructionSource{}, instructionBundle.Sources...)
-	for _, skillInstruction := range skillInstructionsNamed(instructionBundle.Skills, judgedSkillNames) {
-		if isUnreachable[skillInstruction.Name] {
-			continue
-		}
-		readSkillInstructions = append(readSkillInstructions, skillInstruction)
+	for _, skillInstruction := range readSkillInstructions {
 		skillDecisions = append(skillDecisions, selectedSkillDecision(skillInstruction, profileName, judgedSkillReason))
 		sources = append(sources, skillInstruction.Source)
+	}
+	for _, skillInstruction := range unreadSkillInstructions {
+		skillDecisions = append(skillDecisions, unreadSkillDecision(skillInstruction, profileName))
 	}
 	return InstructionBundle{
 		Prompt: strings.TrimSpace(instructionBundle.Prompt),
@@ -60,11 +65,36 @@ func instructionBundleWithJudgedSkills(instructionBundle InstructionBundle, requ
 			instructionBundle.SkillPrompt,
 			buildSelectedSkillInstructionPrompt(skillInstructionsWhoseToolsAreCallable(request.ToolSet, defaultSkillInstructions)),
 			buildSelectedSkillInstructionPrompt(readSkillInstructions),
+			unreadSkillsPrompt(unreadSkillInstructions),
 		}), "\n\n"),
 		Sources:        sources,
 		Skills:         appendSkillInstructions(instructionBundle.Skills, defaultSkillInstructions...),
 		SkillDecisions: append(skillDecisions, unreachableSkillDecisions...),
 	}
+}
+
+func skillsReadWithin(byteLimit int, skillInstructions []SkillInstruction) (read []SkillInstruction, unread []SkillInstruction) {
+	byteCount := 0
+	for _, skillInstruction := range skillInstructions {
+		byteCount += len(skillInstruction.Prompt)
+		if byteCount > byteLimit {
+			unread = append(unread, skillInstruction)
+			continue
+		}
+		read = append(read, skillInstruction)
+	}
+	return read, unread
+}
+
+func unreadSkillsPrompt(skillInstructions []SkillInstruction) string {
+	if len(skillInstructions) == 0 {
+		return ""
+	}
+	lines := []string{"These skills fit the request too and are not written out here. Read one by its exact name with " + toolcontract.SkillSearchToolName + " when the work turns to it:"}
+	for _, skillInstruction := range skillInstructions {
+		lines = append(lines, "- "+strings.TrimSpace(skillInstruction.Name)+": "+strings.TrimSpace(skillInstruction.Description))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func unreachableSkillDecisions(skillInstructions []SkillInstruction, request AgentRequest, profileName string) []SkillSelectionDecision {
@@ -127,44 +157,6 @@ func instructionBundleWithPinnedSkills(instructionBundle InstructionBundle, requ
 		buildSelectedSkillInstructionPrompt(pinnedSkillInstructions),
 	}), "\n\n")
 	return instructionBundle
-}
-
-func instructionBundleWithToolOwningSkills(instructionBundle InstructionBundle, request AgentRequest, suggestedToolNames []string) InstructionBundle {
-	if len(suggestedToolNames) == 0 {
-		return instructionBundle
-	}
-	selectedSkillName := selectedSkillNames(instructionBundle.SkillDecisions)
-	owningSkillInstructions := []SkillInstruction{}
-	for _, skillInstruction := range instructionBundle.Skills {
-		if selectedSkillName[skillInstruction.Name] {
-			continue
-		}
-		owningToolName := firstOwnedSuggestedToolName(skillInstruction, suggestedToolNames)
-		if owningToolName == "" {
-			continue
-		}
-		owningSkillInstructions = append(owningSkillInstructions, skillInstruction)
-		instructionBundle.SkillDecisions = append(instructionBundle.SkillDecisions, selectedSkillDecision(skillInstruction, normalizedAgentProfileName(request.ProfileName), "owns_suggested_tool "+owningToolName))
-		instructionBundle.Sources = append(instructionBundle.Sources, skillInstruction.Source)
-		selectedSkillName[skillInstruction.Name] = true
-	}
-	if len(owningSkillInstructions) == 0 {
-		return instructionBundle
-	}
-	instructionBundle.SkillPrompt = strings.Join(nonEmptyStrings([]string{
-		instructionBundle.SkillPrompt,
-		buildSelectedSkillInstructionPrompt(owningSkillInstructions),
-	}), "\n\n")
-	return instructionBundle
-}
-
-func firstOwnedSuggestedToolName(skillInstruction SkillInstruction, suggestedToolNames []string) string {
-	for _, toolName := range SkillToolNames(skillInstruction) {
-		if stringSliceContains(suggestedToolNames, toolName) {
-			return toolName
-		}
-	}
-	return ""
 }
 
 func appendSkillInstructions(left []SkillInstruction, right ...SkillInstruction) []SkillInstruction {

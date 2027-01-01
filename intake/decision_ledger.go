@@ -6,7 +6,6 @@ import (
 	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
-	"github.com/yeomyeonggeori/blueprotocol/model"
 )
 
 type decisionCallContext struct {
@@ -15,7 +14,7 @@ type decisionCallContext struct {
 	messageIDs           []string
 	input                json.RawMessage
 	attachmentsDescribed bool
-	toolSelection        *agentcontract.ToolSelectionRecord
+	catalogChoice        *agentcontract.CatalogChoiceRecord
 }
 
 func observerOf(callLedger *llmcalls.IntakeCallLedger) agentcontract.LLMCallObserver {
@@ -42,8 +41,8 @@ func decidedCallContext(callContext decisionCallContext, index int) decisionCall
 }
 
 func decisionLLMCallRecord(call decisionCall, callContext decisionCallContext) agentcontract.LLMCallRecord {
-	record := agentcontract.DecisionCallRecord(call.request, call.response, call.latency, callContext.errorValue)
-	record.ToolSelection = callContext.toolSelection
+	record := agentcontract.DecisionCallRecord(call.request, call.response, call.latency, firstError(call.errorValue, callContext.errorValue))
+	record.CatalogChoice = callContext.catalogChoice
 	record.DecidedMessageIDs = callContext.messageIDs
 	record.AttachmentsDescribed = callContext.attachmentsDescribed
 	record.AttachmentDescriptions = attachmentDescriptionsOf(callContext.decisions)
@@ -55,29 +54,38 @@ func decisionLLMCallRecord(call decisionCall, callContext decisionCallContext) a
 	return record.WithWireExchange(call.wireExchange)
 }
 
-func toolSelectionRecord(messageKeys []string, plan toolSelectionPlan, answers map[string]model.DecisionAnswer, selectionError error, countLimit int) *agentcontract.ToolSelectionRecord {
-	if selectionError != nil {
-		return nil
+func (choice catalogChoice) record(observe agentcontract.LLMCallObserver, messageKeys []string) {
+	recordDecisionCalls(observe, choice.calls, decisionCallContext{catalogChoice: choice.summary(messageKeys)})
+}
+
+func (choice catalogChoice) summary(messageKeys []string) *agentcontract.CatalogChoiceRecord {
+	record := agentcontract.CatalogChoiceRecord{
+		Catalog:              choice.subject.catalogName,
+		ProbabilityThreshold: likelyEntryProbabilityThreshold,
+		CandidateCount:       len(choice.entries),
+		ShelfCount:           choice.shelfCount,
+		OpenShelfCount:       choice.openShelfCount,
+		Probabilities:        map[string]float64{},
 	}
-	record := agentcontract.ToolSelectionRecord{
-		ProbabilityThreshold:    likelyToolProbabilityThreshold,
-		CountLimit:              countLimit,
-		CandidateCount:          len(plan.candidateToolNames),
-		BatchByteCounts:         batchByteCounts(plan.requests),
-		ClippedDescriptionCount: plan.clippedDescriptionCount,
-		Probabilities:           map[string]float64{},
+	for _, call := range choice.calls {
+		record.BatchByteCounts = append(record.BatchByteCounts, decisionRequestByteCount(call.request))
+		if call.errorValue != nil {
+			record.FailedRequestCount++
+		}
+	}
+	for _, entry := range choice.entries {
+		if entry.isClipped {
+			record.ClippedDescriptionCount++
+		}
 	}
 	for _, messageKey := range messageKeys {
-		reader := answerReader{answers: answers, messageKey: messageKey}
-		probabilityByToolName, errorValue := reader.toolProbabilities(plan.candidateToolNames)
-		if errorValue != nil {
-			continue
+		for name, probability := range choice.probabilities(messageKey) {
+			if probability >= recordedProbabilityFloor {
+				record.Probabilities[messageKey+"."+name] = probability
+			}
 		}
-		for toolName, probability := range recordedToolProbabilities(probabilityByToolName) {
-			record.Probabilities[messageKey+"."+toolName] = probability
-		}
-		for _, toolName := range selectLikelyToolNames(probabilityByToolName, plan.candidateToolNames, countLimit) {
-			record.SelectedToolNames = append(record.SelectedToolNames, messageKey+"."+toolName)
+		for _, name := range choice.likelyNames(messageKey) {
+			record.SelectedNames = append(record.SelectedNames, messageKey+"."+name)
 		}
 	}
 	return &record
@@ -103,9 +111,18 @@ func decidedMessageIDs(messages []turnclassification.IntakeDecisionMessage) []st
 }
 
 func decisionInput(request turnclassification.IntakeDecisionRequest) json.RawMessage {
+	request.AvailableSkills = skillsWithoutTheirText(request.AvailableSkills)
 	document, errorValue := json.Marshal(request)
 	if errorValue != nil {
 		return nil
 	}
 	return document
+}
+
+func skillsWithoutTheirText(skills []agentcontract.SkillInstruction) []agentcontract.SkillInstruction {
+	named := make([]agentcontract.SkillInstruction, 0, len(skills))
+	for _, skill := range skills {
+		named = append(named, agentcontract.SkillInstruction{Name: skill.Name})
+	}
+	return named
 }

@@ -47,11 +47,10 @@ func openCatalog(ctx context.Context, mcpServers []acp.McpServer, resolveTranspo
 			return nil, errorValue
 		}
 		openedSessions = append(openedSessions, session)
-		toolList, errorValue := session.ListTools(ctx, nil)
-		if errorValue != nil {
-			return nil, errorValue
-		}
-		for _, tool := range toolList.Tools {
+		for tool, errorValue := range session.Tools(ctx, nil) {
+			if errorValue != nil {
+				return nil, errorValue
+			}
 			descriptor := descriptorForTool(tool)
 			if descriptor.Visibility != toolcontract.ToolVisibilityInternal && !descriptor.IsOfferedOnRequest {
 				toolNames = append(toolNames, tool.Name)

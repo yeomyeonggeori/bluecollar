@@ -42,8 +42,6 @@ type agentTaskState struct {
 	ShouldRestrictNextActionToTerminal bool
 	DidNudgePlan                       bool
 	SystemInstruction                  SystemInstruction
-	ActivePlanStepTitle                string
-	PlanStepToolNames                  []string
 	DeliveredAttachmentPaths           []string
 	StepExposure                       stepToolExposure
 	StartingToolNames                  []string
@@ -122,12 +120,9 @@ func restoreAgentTaskState(request AgentTurnRequest, options TurnOptions, taskRu
 	}
 	state.Observations = withCallsLeftBehind(state.Observations, events)
 	state.Observations = withApprovedCallsNotYetRun(state.Observations, events)
-	state.readSkillsOfFoundTools()
+	state.readEquippedSkills(state.Observations)
 	state.Attachments = attachmentsFromObservations(state.Observations)
 	state.DeliveredAttachmentPaths = deliveredAttachmentPathsFromTaskEvents(events)
-	planStepSelection := planStepSelectionFromTaskEvents(events)
-	state.ActivePlanStepTitle = planStepSelection.Step
-	state.PlanStepToolNames = planStepSelection.ToolNames
 	state.ExecutionState = executionStateFromTaskEvents(events)
 	state.ToolCallCount = state.ContextSummary.CompactedToolCallCount + successfulToolCallCount(state.Observations)
 	state.IterationCount = state.ContextSummary.CompactedObservationCount + len(state.Observations)
@@ -481,18 +476,18 @@ func DecideAgentAction(ctx context.Context, languageModel model.LanguageModelPro
 
 func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatCompleter, request model.ChatCompletionRequest, state agentTaskState) (agentAction, error) {
 	currentRequest := request
-	listedToolNames := toolDefinitionNames(agentActionMenu(state).toolDefinitions)
+	callableToolSet := modelCallableToolSet(state.Request.ToolSet, state.Request.RestrictActionToTerminalOnly)
 	for correctionCount := 0; ; correctionCount++ {
 		response, errorValue := chatCompleter.GenerateChatCompletion(ctx, currentRequest)
 		if errorValue == nil {
 			errorValue = providerFailureOf(response)
 		}
 		if errorValue == nil {
-			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, listedToolNames: listedToolNames})
+			action, parseError := parseNativeAgentActionResponse(response, nativeMenu{tools: currentRequest.Tools, callableToolSet: callableToolSet})
 			if parseError == nil {
 				return action, nil
 			}
-			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), correctionCount, listedToolNames)
+			retryRequest, canRetry := correctedAgentActionRequest(currentRequest, nativeActionParseCorrection(parseError), correctionCount, callableToolSet)
 			if !canRetry {
 				return turnActionDocument{}, parseError
 			}
@@ -506,7 +501,7 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 		if !isCorrectable {
 			return turnActionDocument{}, errorValue
 		}
-		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, correctionCount, listedToolNames)
+		retryRequest, canRetry := correctedAgentActionRequest(currentRequest, correction, correctionCount, callableToolSet)
 		if !canRetry {
 			return turnActionDocument{}, errorValue
 		}
@@ -514,14 +509,14 @@ func decideAgentActionWithChat(ctx context.Context, chatCompleter model.ChatComp
 	}
 }
 
-func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, correctionCount int, listedToolNames []string) (model.ChatCompletionRequest, bool) {
+func correctedAgentActionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, correctionCount int, callableToolSet *toolcontract.ToolSet) (model.ChatCompletionRequest, bool) {
 	if correctionCount >= maximumAgentActionCorrectionCount {
 		return model.ChatCompletionRequest{}, false
 	}
-	return retryAgentActionChatCompletionRequest(request, correction, listedToolNames)
+	return retryAgentActionChatCompletionRequest(request, correction, callableToolSet)
 }
 
-func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, listedToolNames []string) (model.ChatCompletionRequest, bool) {
+func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, correction model.StructuredOutputCorrection, callableToolSet *toolcontract.ToolSet) (model.ChatCompletionRequest, bool) {
 	retryRequest := request
 	retryRequest.Messages = append([]model.ChatCompletionMessage{}, request.Messages...)
 	retryRequest.Messages = append(retryRequest.Messages, runtimeTurn("correction", agentActionCorrectionMessage(correction)))
@@ -533,7 +528,7 @@ func retryAgentActionChatCompletionRequest(request model.ChatCompletionRequest, 
 		}
 		return requireAnyAgentActionCall(retryRequest), true
 	}
-	return restrictAgentActionChatCompletionRequest(retryRequest, nativeMenu{tools: retryRequest.Tools, listedToolNames: listedToolNames}.toolThatCalls(toolName))
+	return restrictAgentActionChatCompletionRequest(retryRequest, nativeMenu{tools: retryRequest.Tools, callableToolSet: callableToolSet}.toolThatCalls(toolName))
 }
 
 func requireAnyAgentActionCall(request model.ChatCompletionRequest) model.ChatCompletionRequest {

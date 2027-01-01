@@ -29,37 +29,6 @@ func (builder questionBuilder) questionsWithoutTools() map[string]model.Decision
 	return questions
 }
 
-func (builder questionBuilder) toolQuestions(messageKeys []string, toolNames []string) map[string]model.DecisionQuestion {
-	questions := map[string]model.DecisionQuestion{}
-	for _, messageKey := range messageKeys {
-		for _, toolName := range toolNames {
-			questions[toolQuestionName(messageKey, toolName)] = builder.likelyToolQuestion(messageKey, toolName)
-		}
-	}
-	return questions
-}
-
-func (builder questionBuilder) singleToolChoiceQuestion(messageKey string, tools []decisionTool) model.DecisionQuestion {
-	optionDescriptions := map[string]string{
-		agentcontract.IntakeChoiceOptionNone: "no tool in the catalog does what the work needs",
-	}
-	for _, tool := range tools {
-		optionDescriptions[tool.Name] = tool.Description
-	}
-	return model.ChoiceQuestion{
-		Instructions:       builder.about(messageKey) + "Which one tool will the work call?",
-		OptionDescriptions: optionDescriptions,
-	}.Question()
-}
-
-func singleToolChoiceQuestionName(messageKey string) string {
-	return messageKey + "." + agentcontract.IntakeQuestionSingleToolChoice
-}
-
-func toolQuestionName(messageKey string, toolName string) string {
-	return messageKey + "." + agentcontract.IntakeQuestionPrefixTool + toolName
-}
-
 const plainMessagePreambleEnding = " in the state. "
 
 const firingMessagePreambleEnding = " in the state, which is the schedule in scheduledRun firing now: " + agentcontract.ScheduledRunReading + " "
@@ -111,9 +80,8 @@ func (builder questionBuilder) routerQuestions(messageKey string) map[string]mod
 
 func (builder questionBuilder) workQuestions(messageKey string) map[string]model.DecisionQuestion {
 	questions := map[string]model.DecisionQuestion{
-		agentcontract.IntakeQuestionExpectedToolCount: builder.expectedToolCountQuestion(messageKey),
-		agentcontract.IntakeQuestionTaskShape:         builder.taskShapeQuestion(messageKey),
-		agentcontract.IntakeQuestionDeliverableKind:   builder.deliverableKindQuestion(messageKey),
+		agentcontract.IntakeQuestionTaskShape:       builder.taskShapeQuestion(messageKey),
+		agentcontract.IntakeQuestionDeliverableKind: builder.deliverableKindQuestion(messageKey),
 	}
 	if hasActiveGoal(builder.request) {
 		questions[agentcontract.IntakeQuestionRelation] = builder.relationQuestion(messageKey)
@@ -137,16 +105,6 @@ func (builder questionBuilder) relationQuestion(messageKey string) model.Decisio
 			string(agentcontract.TurnRouteReviseTask):   "it redirects that goal toward a changed target or scope",
 			string(agentcontract.TurnRouteStartTask):    "it plainly starts something unrelated to that goal",
 		}),
-	}.Question()
-}
-
-func (builder questionBuilder) expectedToolCountQuestion(messageKey string) model.DecisionQuestion {
-	return model.ChoiceQuestion{
-		Instructions: builder.about(messageKey) + "How many tools will doing what it asks call before the work is done?",
-		OptionDescriptions: map[string]string{
-			string(agentcontract.ExpectedToolCountOne):     "one: a single lookup, a single record, or a single change answers it",
-			string(agentcontract.ExpectedToolCountSeveral): "several: the work reads or records one thing and then sends, records or changes another, so more than one tool is called",
-		},
 	}.Question()
 }
 
@@ -192,14 +150,6 @@ func (builder questionBuilder) outputFormatQuestion(messageKey string, formatNam
 		Instructions:     builder.about(messageKey) + "Does it explicitly ask for a deliverable file in " + formatName + " format?",
 		TrueDescription:  "the message names that file format for something it asks to create, edit, convert, generate, or deliver. Words like presentation, slides, deck, 피피티, and 발표자료 name the kind of artifact, not a pptx file",
 		FalseDescription: "anything else, including reading, summarizing, searching, or analyzing an input attachment, and anything whose final form is a message in the conversation",
-	}.Question()
-}
-
-func (builder questionBuilder) likelyToolQuestion(messageKey string, toolName string) model.DecisionQuestion {
-	return model.NoulQuestion{
-		Instructions:     builder.about(messageKey) + "Will the work call " + toolName + "? " + toolLikelihoodGuidanceReference,
-		TrueDescription:  "the work plainly needs what that tool does",
-		FalseDescription: "its name merely shares a word with the message, or it might conceivably help",
 	}.Question()
 }
 

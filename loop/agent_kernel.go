@@ -31,7 +31,6 @@ type AgentKernel struct {
 	instructionPrompt       string
 	instructionSources      []InstructionSource
 	instructionLoader       func() InstructionBundle
-	toolSelector            ToolSelector
 	toolResultSpillStore    ToolResultSpillStore
 	toolResultImageSource   ToolResultImageSource
 	decisionModel           model.DecisionModel
@@ -103,10 +102,6 @@ func (agentKernel *AgentKernel) UseInstructionBundleLoader(instructionLoader fun
 	if instructionLoader != nil {
 		agentKernel.UseInstructionBundle(instructionLoader())
 	}
-}
-
-func (agentKernel *AgentKernel) UseToolSelector(toolSelector ToolSelector) {
-	agentKernel.toolSelector = toolSelector
 }
 
 func (agentKernel *AgentKernel) RunTurn(responseContext context.Context, request AgentTurnRequest) (AgentTurnResult, error) {
@@ -335,7 +330,6 @@ func (agentKernel *AgentKernel) RunAgentRequest(responseContext context.Context,
 		turnOptions,
 	)
 	agentTurnRunner.UseIterationCostObserver(agentKernel.iterationCostObserver)
-	agentTurnRunner.UseToolSelector(agentKernel.toolSelector)
 	agentTurnRunner.UseToolResultSpillStore(agentKernel.toolResultSpillStore)
 	agentTurnRunner.UseToolResultImageSource(agentKernel.toolResultImageSource)
 	agentTurnRunner.UseDecisionModel(agentKernel.decisionModel)
@@ -431,8 +425,7 @@ func (agentKernel *AgentKernel) completeTurnRouterFailure(responseContext contex
 
 func instructionBundleForTurn(baseInstructionBundle InstructionBundle, request AgentRequest, intakeDecision IntakeDecision) InstructionBundle {
 	instructionBundle := instructionBundleWithJudgedSkills(baseInstructionBundle, request, intakeDecision.InitialSkillNames)
-	instructionBundle = instructionBundleWithPinnedSkills(instructionBundle, request)
-	return instructionBundleWithToolOwningSkills(instructionBundle, request, intakeDecision.InitialToolNames)
+	return instructionBundleWithPinnedSkills(instructionBundle, request)
 }
 
 type confirmationGatePlan struct {

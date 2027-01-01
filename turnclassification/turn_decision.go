@@ -23,7 +23,6 @@ type TurnDecision struct {
 	ClarificationQuestion  string                              `json:"clarificationQuestion,omitempty"`
 	ClarificationOptions   []agentcontract.ClarificationOption `json:"clarificationOptions,omitempty"`
 	HasIndependentWork     bool                                `json:"hasIndependentWork"`
-	ExpectedToolCount      agentcontract.ExpectedToolCount     `json:"expectedToolCount,omitempty"`
 	RoutingFallbackReason  string                              `json:"routingFallbackReason,omitempty"`
 }
 
@@ -56,7 +55,6 @@ func (turnDecision TurnDecision) IntakeDecision() agentcontract.IntakeDecision {
 		Reason:                 turnDecision.Reason,
 		UserFacingReply:        turnDecision.UserFacingReply,
 		HasIndependentWork:     turnDecision.HasIndependentWork,
-		ExpectedToolCount:      turnDecision.ExpectedToolCount,
 		InitialToolNames:       append([]string{}, turnDecision.InitialToolNames...),
 		InitialSkillNames:      append([]string{}, turnDecision.InitialSkillNames...),
 		PriorTaskReference:     NormalizePriorTaskReference(turnDecision.PriorTaskReference),
@@ -75,7 +73,6 @@ func (turnDecision TurnDecision) WithRestoredIntakeState(intakeDecision agentcon
 	turnDecision.RequestedOutputFormats = append([]string{}, intakeDecision.RequestedOutputFormats...)
 	turnDecision.ExpectedResults = NormalizeExpectedResults(intakeDecision.ExpectedResults)
 	turnDecision.HasIndependentWork = intakeDecision.HasIndependentWork
-	turnDecision.ExpectedToolCount = intakeDecision.ExpectedToolCount
 	turnDecision.InitialToolNames = append([]string{}, intakeDecision.InitialToolNames...)
 	turnDecision.InitialSkillNames = append([]string{}, intakeDecision.InitialSkillNames...)
 	return turnDecision

@@ -92,6 +92,9 @@ func answerFor(shortName string, question model.DecisionQuestion, outcome Outcom
 	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixSkill) {
 		return noulAnswer(containsValue(outcome.TurnDecision.InitialSkillNames, strings.TrimPrefix(shortName, agentcontract.IntakeQuestionPrefixSkill))), true
 	}
+	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixShelf) {
+		return noulAnswer(true), true
+	}
 	if strings.HasPrefix(shortName, agentcontract.IntakeQuestionPrefixFormat) {
 		return noulAnswer(containsValue(outcome.TurnDecision.RequestedOutputFormats, strings.TrimPrefix(shortName, agentcontract.IntakeQuestionPrefixFormat))), true
 	}
@@ -108,10 +111,6 @@ func namedAnswer(shortName string, outcome Outcome) (model.DecisionAnswer, bool)
 		return workAnswer(outcome), true
 	case agentcontract.IntakeQuestionRelation:
 		return choiceAnswer(scriptedRelation(decision)), true
-	case agentcontract.IntakeQuestionExpectedToolCount:
-		return choiceAnswer(string(scriptedWorkToolCount(decision))), true
-	case agentcontract.IntakeQuestionSingleToolChoice:
-		return choiceAnswer(firstScriptedToolName(decision)), true
 	case agentcontract.IntakeQuestionTaskShape:
 		return choiceAnswer(string(scriptedWorkTaskShape(decision))), true
 	case agentcontract.IntakeQuestionDeliverableKind:
@@ -160,13 +159,9 @@ func scriptedClassification(decision turnclassification.TurnDecision) agentcontr
 		return agentcontract.IntakeClassificationNeedsConfirmation
 	case agentcontract.TurnRouteGiveUp:
 		return agentcontract.IntakeClassificationUnsupported
-	case agentcontract.TurnRouteAnswerQuestion, agentcontract.TurnRouteAnswerMeta, "":
+	default:
 		return agentcontract.IntakeClassificationQuickReply
 	}
-	if scriptedExpectedToolCount(decision) == agentcontract.ExpectedToolCountNone {
-		return agentcontract.IntakeClassificationQuickReply
-	}
-	return agentcontract.IntakeClassificationBoundedTask
 }
 
 func scriptedRelation(decision turnclassification.TurnDecision) string {
@@ -176,13 +171,6 @@ func scriptedRelation(decision turnclassification.TurnDecision) string {
 	default:
 		return string(agentcontract.TurnRouteStartTask)
 	}
-}
-
-func scriptedWorkToolCount(decision turnclassification.TurnDecision) agentcontract.ExpectedToolCount {
-	if toolCount := scriptedExpectedToolCount(decision); toolCount != agentcontract.ExpectedToolCountNone {
-		return toolCount
-	}
-	return agentcontract.ExpectedToolCountOne
 }
 
 func scriptedWorkTaskShape(decision turnclassification.TurnDecision) agentcontract.TaskShape {
@@ -238,21 +226,4 @@ func containsValue(values []string, value string) bool {
 		}
 	}
 	return false
-}
-
-func firstScriptedToolName(decision turnclassification.TurnDecision) string {
-	if len(decision.InitialToolNames) == 0 {
-		return agentcontract.IntakeChoiceOptionNone
-	}
-	return decision.InitialToolNames[0]
-}
-
-func scriptedExpectedToolCount(decision turnclassification.TurnDecision) agentcontract.ExpectedToolCount {
-	if decision.ExpectedToolCount != "" {
-		return decision.ExpectedToolCount
-	}
-	if decision.Classification == agentcontract.IntakeClassificationBoundedTask {
-		return agentcontract.ExpectedToolCountSeveral
-	}
-	return agentcontract.ExpectedToolCountNone
 }

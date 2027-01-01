@@ -79,9 +79,6 @@ func newConversationSession(ctx context.Context, options runOptions) (*conversat
 	}
 	kernel.UseDecisionModel(decisionconfig.ConfiguredDecisionModel(diagnosticOutput))
 	toolSelector := configuredToolSelector(diagnosticOutput)
-	if toolSelector != nil {
-		kernel.UseToolSelector(toolSelector)
-	}
 	if options.modelName != "" {
 		kernel.UseTurnOptions(turnoptions.TurnOptions{ContextWindowTokens: contextWindowTokens(ctx, options, endpointModel)})
 	}

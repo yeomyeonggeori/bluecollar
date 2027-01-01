@@ -11,15 +11,7 @@ func TestToolExposureUsesKernelWithoutSelectedSkills(t *testing.T) {
 		"message_send",
 	))
 
-	filteredToolSet, event := toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		AgentRequest{Prompt: "create and share a document"},
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, event := toolSetForAgentTurn(toolSet, InstructionBundle{}, AgentRequest{Prompt: "create and share a document"}, OutcomeContract{}, nil, nil)
 
 	if got := filteredToolSet.ListToolNames(); !sameStringSet(got, testBuiltInToolNames()) {
 		t.Fatalf("expected fixed kernel tools, got %+v", got)
@@ -34,8 +26,8 @@ func TestToolExposureUsesKernelWithoutSelectedSkills(t *testing.T) {
 			t.Fatalf("expected coding kernel tool %s to be exposed, got %+v", kernelToolName, filteredToolSet.ListToolNames())
 		}
 	}
-	if event.SelectionSource != "fixed_kernel" || event.UsedFallbackGroups {
-		t.Fatalf("expected fixed kernel exposure event, got %+v", event)
+	if len(event.PinnedGroupToolIDs) != 0 || len(event.SelectedSkillToolIDs) != 0 || len(event.UndescribedToolIDs) != 0 {
+		t.Fatalf("expected nothing beyond the kernel tools on the record, got %+v", event)
 	}
 }
 
@@ -43,29 +35,13 @@ func TestToolExposureRequiresExplicitPinForImmediateReply(t *testing.T) {
 	toolSet := testToolSet(append(testBuiltInToolNames(), "task_add"))
 	request := AgentRequest{TaskShape: TaskShapeImmediateReply}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		request,
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, InstructionBundle{}, request, OutcomeContract{}, nil, nil)
 	if filteredToolSet.IsAllowed("task_add") {
 		t.Fatalf("expected immediate reply to hide unpinned tools, got %+v", filteredToolSet.ListToolNames())
 	}
 
 	request.PinnedToolNames = []string{"task_add"}
-	filteredToolSet, _ = toolSetForAgentTurnWithExposure(
-		toolSet,
-		InstructionBundle{},
-		request,
-		ExecutionPlan{},
-		false,
-		OutcomeContract{},
-		ToolExposureEvent{},
-	)
+	filteredToolSet, _ = toolSetForAgentTurn(toolSet, InstructionBundle{}, request, OutcomeContract{}, nil, nil)
 	if !filteredToolSet.IsAllowed("task_add") {
 		t.Fatalf("expected the pinned tool to be exposed, got %+v", filteredToolSet.ListToolNames())
 	}
@@ -83,15 +59,7 @@ func TestReconstructedInstructionBundleExposesSelectedSkillTools(t *testing.T) {
 		SkillDecisions: []SkillSelectionDecision{{Name: "internkim-flow", Status: "selected"}},
 	}
 
-	filteredToolSet, _ := toolSetForAgentTurnWithExposure(
-		toolSet,
-		instructionBundleFromTurnRequest(request),
-		AgentRequest{},
-		ExecutionPlan{},
-		false,
-		request.OutcomeContract,
-		ToolExposureEvent{},
-	)
+	filteredToolSet, _ := toolSetForAgentTurn(toolSet, instructionBundleFromTurnRequest(request), AgentRequest{}, request.OutcomeContract, nil, nil)
 
 	expectedToolNames := append(testBuiltInToolNames(), flowToolNames...)
 	if !sameStringSet(filteredToolSet.ListToolNames(), expectedToolNames) {

@@ -18,7 +18,6 @@ import (
 
 type AgentTurnRunner struct {
 	iterationCostObserver  *IterationCostObserver
-	toolSelector           ToolSelector
 	modelInUse             string
 	promptTokensInUse      int64
 	taskRunService         taskstate.TaskRunStore
@@ -68,10 +67,6 @@ func NewAgentTurnRunnerWithRecoveryModel(taskRunService taskstate.TaskRunStore, 
 	}
 }
 
-func (agentTurnRunner *AgentTurnRunner) UseToolSelector(toolSelector ToolSelector) {
-	agentTurnRunner.toolSelector = toolSelector
-}
-
 func (agentTurnRunner *AgentTurnRunner) UseToolResultSpillStore(toolResultSpillStore ToolResultSpillStore) {
 	agentTurnRunner.toolResultSpillStore = toolResultSpillStore
 }
@@ -91,12 +86,6 @@ func (agentTurnRunner *AgentTurnRunner) llmCallObserverForTaskRun(taskRunID stri
 		if record.SchemaName == agentActionSchemaName {
 			agentTurnRunner.noteContextInUse(record.PromptTokens)
 		}
-	}
-}
-
-func (agentTurnRunner *AgentTurnRunner) appendCallRecords(taskRunID string, records []llmCallRecord) {
-	for _, record := range records {
-		agentTurnRunner.taskRunService.AppendLLMCall(taskRunID, record)
 	}
 }
 
@@ -509,6 +498,13 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 }
 
 func (agentTurnRunner *AgentTurnRunner) handleToolCallAction(ctx context.Context, taskContext context.Context, taskRunID string, stepID string, iteration int, request AgentTurnRequest, state *agentTaskState, actionDocument turnActionDocument, successfulToolCalls map[string]turnObservation, stopForNoProgress func(string) (AgentTurnResult, bool)) toolCallActionOutcome {
+	isDescribed := toolAvailableForAction(request.ToolSet, actionDocument.ToolName)
+	request.ToolSet = request.ToolSet.WithAdditionalAllowedToolNames([]string{actionDocument.ToolName})
+	if !isDescribed {
+		if outcome := agentTurnRunner.describeToolCalledUnseen(taskRunID, stepID, request, state, actionDocument, stopForNoProgress); outcome.WasHandled {
+			return outcome
+		}
+	}
 	effortContext, cancelEffort := agentTurnRunner.currentEffortContext(ctx, request.EffortStartedAt)
 	defer cancelEffort()
 	invocationContext, cancelInvocation := agentTurnRunner.toolInvocationContext(taskContext, effortContext, request, actionDocument.ToolName)
@@ -545,7 +541,7 @@ func (agentTurnRunner *AgentTurnRunner) handleToolCallAction(ctx context.Context
 		}
 	}
 	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, recoveryStep)
-	agentTurnRunner.applyPlanObservation(effortContext, taskRunID, state, observation)
+	agentTurnRunner.applyPlanObservation(taskRunID, state, observation)
 	updateCompletionIntent(state, actionDocument, observation)
 	if pausedResult, isPaused := agentTurnRunner.pausedTaskResult(taskRunID, observation, state.Attachments); isPaused {
 		agentTurnRunner.saveStep(taskRunID, stepID, pausedResult.TaskRun.Status, "continue "+actionDocument.ToolName, observation.ContentText())

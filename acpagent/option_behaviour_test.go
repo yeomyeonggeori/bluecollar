@@ -401,6 +401,22 @@ func TestASkillLoaderTheHostGivesReplacesTheWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestSkillsGivenToTheAgentDirectlyJoinTheBundleTheTurnCarries(t *testing.T) {
+	hostCalls := []hostToolCall{}
+	languageModel := noteWriteTurnScript()
+	options := testOptions(languageModel)
+	options.AvailableSkills = []agentcontract.SkillInstruction{{Name: "host-skill", Description: "회의록 정리", Prompt: "Host prompt body."}}
+
+	host := openPipedHost(t, options, publishedCatalogTransport(t, &hostCalls), &recordingHost{directory: t.TempDir()})
+	if _, errorValue := host.prompt(t, map[string]any{InstructionBundleMetaKey: agentcontract.InstructionBundle{Prompt: "the company's rules"}}, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
+		t.Fatalf("session/prompt: %v", errorValue)
+	}
+
+	if !containsSubstring(languageModel.actionPrompts, "host-skill") || !containsSubstring(languageModel.actionPrompts, "the company's rules") {
+		t.Fatal("an agent in the host's own process is given its skills there, and the bundle carries the rest")
+	}
+}
+
 func TestAPinnedSkillIsLoadedWithoutBeingRetrieved(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	workingDirectory := t.TempDir()

@@ -3,7 +3,6 @@ package intake
 import (
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -11,23 +10,23 @@ import (
 )
 
 const visibleContextMessageBudget = 8
+const callableToolNamesByteLimit = 15000
 
 type decisionState struct {
-	Agent            decisionAgent            `json:"agent"`
-	Company          decisionCompany          `json:"company"`
-	ConversationType string                   `json:"conversationType,omitempty"`
-	Now              string                   `json:"now,omitempty"`
-	Context          []decisionContextMessage `json:"context,omitempty"`
-	Messages         []decisionMessage        `json:"messages"`
-	CallableTools    []string                 `json:"callableTools,omitempty"`
-	AvailableTools   []decisionTool           `json:"availableTools,omitempty"`
-	ToolGuidance     string                   `json:"toolLikelihoodGuidance,omitempty"`
-	AvailableSkills  []decisionSkill          `json:"availableSkills,omitempty"`
-	SkillGuidance    string                   `json:"skillLikelihoodGuidance,omitempty"`
-	PriorTask        *decisionPriorTask       `json:"priorTask,omitempty"`
-	ScheduledRun     *decisionScheduledRun    `json:"scheduledRun,omitempty"`
-	ActiveGoal       *decisionActiveGoal      `json:"activeGoal,omitempty"`
-	ResponseLanguage string                   `json:"runtimeResponseLanguage,omitempty"`
+	Agent              decisionAgent            `json:"agent"`
+	Company            decisionCompany          `json:"company"`
+	ConversationType   string                   `json:"conversationType,omitempty"`
+	Now                string                   `json:"now,omitempty"`
+	Context            []decisionContextMessage `json:"context,omitempty"`
+	Messages           []decisionMessage        `json:"messages"`
+	CallableTools      []string                 `json:"callableTools,omitempty"`
+	Catalog            []catalogEntry           `json:"catalog,omitempty"`
+	Shelves            []catalogShelf           `json:"shelves,omitempty"`
+	LikelihoodGuidance string                   `json:"likelihoodGuidance,omitempty"`
+	PriorTask          *decisionPriorTask       `json:"priorTask,omitempty"`
+	ScheduledRun       *decisionScheduledRun    `json:"scheduledRun,omitempty"`
+	ActiveGoal         *decisionActiveGoal      `json:"activeGoal,omitempty"`
+	ResponseLanguage   string                   `json:"runtimeResponseLanguage,omitempty"`
 }
 
 type decisionAgent struct {
@@ -56,13 +55,6 @@ type decisionMessage struct {
 	IsAttachmentsOnly bool                                 `json:"isAttachmentsOnly,omitempty"`
 }
 
-type decisionTool struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-
-	providerID string
-}
-
 type decisionPriorTask struct {
 	Prompt string `json:"prompt,omitempty"`
 	Result string `json:"result,omitempty"`
@@ -82,7 +74,31 @@ type decisionActiveGoal struct {
 	MissingInformation  []string `json:"missingInformation,omitempty"`
 }
 
-func buildDecisionState(request turnclassification.IntakeDecisionRequest, toolDescriptions []decisionTool) decisionState {
+func buildRouterState(request turnclassification.IntakeDecisionRequest) decisionState {
+	state := buildDecisionState(request)
+	state.CallableTools = callableToolsInBrief(request)
+	return state
+}
+
+func callableToolsInBrief(request turnclassification.IntakeDecisionRequest) []string {
+	toolNames := resolveCallableToolNames(request)
+	if request.ToolSet == nil || len(strings.Join(toolNames, ",")) <= callableToolNamesByteLimit {
+		return toolNames
+	}
+	isCallable := map[string]bool{}
+	for _, toolName := range toolNames {
+		isCallable[toolName] = true
+	}
+	groupNames := []string{}
+	for _, definition := range request.ToolSet.ListRegisteredToolDefinitions() {
+		if isCallable[strings.TrimSpace(definition.Name)] {
+			groupNames = append(groupNames, firstNonEmptyText(definition.Namespace, definition.ProviderID, definition.Name))
+		}
+	}
+	return sortedToolNames(toolcontract.AppendUniqueStrings(nil, groupNames...))
+}
+
+func buildDecisionState(request turnclassification.IntakeDecisionRequest) decisionState {
 	state := decisionState{
 		Agent:            decisionAgent{Name: request.AgentIdentity.DisplayName(), Mention: request.AgentIdentity.MentionExample()},
 		Company:          decisionCompany{Name: request.Company.Name, TimeZone: request.Company.TimeZone},
@@ -90,9 +106,6 @@ func buildDecisionState(request turnclassification.IntakeDecisionRequest, toolDe
 		Now:              agentcontract.FormatContextTimestamp(request.EnvironmentNow, request.Company.TimeZone),
 		Context:          decisionContextMessages(request),
 		Messages:         decisionMessages(request),
-		CallableTools:    resolveCallableToolNames(request),
-		AvailableTools:   toolDescriptions,
-		ToolGuidance:     toolLikelihoodGuidanceFor(toolDescriptions),
 		ResponseLanguage: strings.TrimSpace(request.ResponseLanguage),
 	}
 	if hasPriorTask(request) {
@@ -152,46 +165,6 @@ func decisionMessages(request turnclassification.IntakeDecisionRequest) []decisi
 		})
 	}
 	return messages
-}
-
-const selectionToolDescriptionByteLimit = 1000
-
-type describedDecisionTools struct {
-	tools                   []decisionTool
-	clippedDescriptionCount int
-}
-
-func decisionToolDescriptions(toolSet *toolcontract.ToolSet, callableToolNames []string) describedDecisionTools {
-	descriptionByName := map[string]string{}
-	providerByName := map[string]string{}
-	if toolSet != nil {
-		for _, toolDefinition := range toolSet.ListRegisteredToolDefinitions() {
-			toolName := strings.TrimSpace(toolDefinition.Name)
-			descriptionByName[toolName] = strings.TrimSpace(toolDefinition.Description)
-			providerByName[toolName] = strings.TrimSpace(toolDefinition.ProviderID)
-		}
-	}
-	described := describedDecisionTools{tools: make([]decisionTool, 0, len(callableToolNames))}
-	for _, toolName := range callableToolNames {
-		description := descriptionByName[toolName]
-		clippedDescription := clipToolDescription(description)
-		if clippedDescription != description {
-			described.clippedDescriptionCount++
-		}
-		described.tools = append(described.tools, decisionTool{Name: toolName, Description: clippedDescription, providerID: providerByName[toolName]})
-	}
-	return described
-}
-
-func clipToolDescription(description string) string {
-	if len(description) <= selectionToolDescriptionByteLimit {
-		return description
-	}
-	clippedDescription := description[:selectionToolDescriptionByteLimit]
-	for len(clippedDescription) > 0 && !utf8.ValidString(clippedDescription) {
-		clippedDescription = clippedDescription[:len(clippedDescription)-1]
-	}
-	return clippedDescription
 }
 
 func decisionMessageKey(index int) string {

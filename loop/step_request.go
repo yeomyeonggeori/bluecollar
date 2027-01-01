@@ -2,14 +2,12 @@ package loop
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
-	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 	"github.com/yeomyeonggeori/blueprotocol/toolcontract"
 )
@@ -28,8 +26,8 @@ func (agentTurnRunner *AgentTurnRunner) requestForStep(ctx context.Context, requ
 	if len(state.PendingBatchedActions) > 0 {
 		iterationRequest.ToolSet, iterationRequest.ToolExposure = pendingBatchedToolExposure(plannedRequest.ToolSet, *state)
 	}
-	if pressureStage == limitPressureStageNarrowPalette && len(state.PendingBatchedActions) == 0 {
-		iterationRequest.ToolSet = iterationRequest.ToolSet.WithAllowedToolNames(wrapUpDeliveryToolNames(plannedRequest))
+	if deliveryToolNames := wrapUpDeliveryToolNames(plannedRequest); pressureStage == limitPressureStageNarrowPalette && len(state.PendingBatchedActions) == 0 && len(deliveryToolNames) > 0 {
+		iterationRequest.ToolSet = iterationRequest.ToolSet.WithRegisteredToolNamesLimitedTo(deliveryToolNames)
 	}
 	iterationRequest.StepBudgetContext = agentTurnRunner.stepBudgetContextWithMeter(*state, elapsed)
 	iterationRequest.RestrictActionToTerminalOnly = state.ShouldRestrictNextActionToTerminal
@@ -56,24 +54,23 @@ func pendingBatchedToolExposure(toolSet *toolcontract.ToolSet, state agentTaskSt
 
 func stepToolExposureKey(plannedRequest AgentTurnRequest, state agentTaskState) string {
 	return strings.Join([]string{
-		state.ActivePlanStepTitle,
 		strings.Join(sortedStrings(plannedRequest.PinnedToolNames), ","),
+		strings.Join(selectedSkillNameList(plannedRequest.SkillDecisions), ","),
 		strings.Join(sortedStrings(activeRecoveryToolNames(state.Observations)), ","),
+		strings.Join(sortedStrings(calledToolNames(state.Observations)), ","),
 	}, "\x00")
 }
 
 func stepToolExposureFor(plannedRequest AgentTurnRequest, state agentTaskState, stepKey string) stepToolExposure {
-	filteredToolSet, exposureEvent := toolSetForAgentTurnWithExposure(
+	describedToolSet, exposureEvent := toolSetForAgentTurn(
 		plannedRequest.ToolSet,
 		instructionBundleFromTurnRequest(plannedRequest),
 		agentRequestFromTurnRequest(plannedRequest),
-		ExecutionPlan{},
-		false,
 		plannedRequest.OutcomeContract,
-		ToolExposureEvent{},
+		state.StartingToolNames,
 		state.Observations,
 	)
-	return stepToolExposure{Key: stepKey, ToolSet: filteredToolSet, Exposure: exposureEvent}
+	return stepToolExposure{Key: stepKey, ToolSet: describedToolSet, Exposure: exposureEvent}
 }
 
 func sortedStrings(values []string) []string {
@@ -157,20 +154,10 @@ func formatMeterTokenCount(tokens int) string {
 
 func requestWithStepWorkingSetTools(request AgentTurnRequest, state agentTaskState) AgentTurnRequest {
 	observations := state.Observations
-	request.PinnedToolNames = planStepPinnedToolNames(request, state)
 	request.PinnedToolNames = appendUniqueStrings(request.PinnedToolNames, pendingFileDeliveryToolNames(request, observations)...)
 	request.PinnedToolNames = appendUniqueStrings(request.PinnedToolNames, observedSuggestedNextToolNames(observations)...)
-	foundToolNames := foundToolNamesFromObservations(observations)
-	request.PinnedToolNames = appendUniqueStrings(request.PinnedToolNames, foundToolNames...)
-	request.SkillDecisions = withOwningSkillDecisions(request.SkillDecisions, request.AvailableSkills, foundToolNames)
+	request.PinnedToolNames = appendUniqueStrings(request.PinnedToolNames, equippedToolNames(observations)...)
 	return request
-}
-
-func planStepPinnedToolNames(request AgentTurnRequest, state agentTaskState) []string {
-	if len(state.PlanStepToolNames) == 0 {
-		return appendUniqueStrings(request.PinnedToolNames)
-	}
-	return appendUniqueStrings(toolNamesExcept(request.PinnedToolNames, request.LikelyToolNames), state.PlanStepToolNames...)
 }
 
 func toolNamesExcept(toolNames []string, excludedToolNames []string) []string {
@@ -182,54 +169,6 @@ func toolNamesExcept(toolNames []string, excludedToolNames []string) []string {
 		remaining = append(remaining, toolName)
 	}
 	return remaining
-}
-
-func withOwningSkillDecisions(decisions []SkillSelectionDecision, availableSkills []SkillInstruction, requestedToolNames []string) []SkillSelectionDecision {
-	if len(requestedToolNames) == 0 {
-		return decisions
-	}
-	selectedSkillNames := map[string]bool{}
-	for _, decision := range decisions {
-		if decision.Status == "selected" {
-			selectedSkillNames[decision.Name] = true
-		}
-	}
-	amendedDecisions := append([]SkillSelectionDecision{}, decisions...)
-	for _, skillInstruction := range availableSkills {
-		if selectedSkillNames[skillInstruction.Name] {
-			continue
-		}
-		for _, toolName := range SkillToolNames(skillInstruction) {
-			if !stringSliceContains(requestedToolNames, toolName) {
-				continue
-			}
-			amendedDecisions = append(amendedDecisions, SkillSelectionDecision{
-				Name:   skillInstruction.Name,
-				Status: "selected",
-				Reason: "owns requested tool " + toolName,
-			})
-			selectedSkillNames[skillInstruction.Name] = true
-			break
-		}
-	}
-	return amendedDecisions
-}
-
-func foundToolNamesFromObservations(observations []turnObservation) []string {
-	toolNames := []string{}
-	for _, observation := range observations {
-		if observation.Action != "continue" || observation.Failed() || !toolexposure.ToolNamesMatch(observation.Tool, toolcontract.EquipToolName) {
-			continue
-		}
-		var foundTools agentcontract.EquippedTools
-		if json.Unmarshal(observation.Output.Data, &foundTools) != nil {
-			continue
-		}
-		for _, selectedTool := range foundTools.SelectedTools {
-			toolNames = appendUniqueStrings(toolNames, selectedTool.Name)
-		}
-	}
-	return toolNames
 }
 
 func pendingFileDeliveryToolNames(request AgentTurnRequest, observations []turnObservation) []string {

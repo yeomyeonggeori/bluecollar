@@ -21,8 +21,8 @@ func TestEveryToolTheRunnerBringsSaysWhenNotToUseIt(t *testing.T) {
 
 type stubToolSelector struct{}
 
-func (stubToolSelector) SelectToolNames(context.Context, agentcontract.ToolSelectionNeed) ([]agentcontract.SelectedTool, error) {
-	return nil, nil
+func (stubToolSelector) Equip(context.Context, agentcontract.ToolSelectionNeed) (agentcontract.EquippedTools, error) {
+	return agentcontract.EquippedTools{}, nil
 }
 
 func TestTheHostOffersEquipOnlyWhenItCanAnswerIt(t *testing.T) {
@@ -46,7 +46,7 @@ func TestEveryToolTheRunnerBringsIsAKernelTool(t *testing.T) {
 
 	for _, toolName := range toolSet.ListRegisteredToolNames() {
 		if !toolSet.IsBuiltInTool(toolName) {
-			t.Fatalf("%s is registered as an extension tool, so a plan step's shortlist can hide it and a step that hides plan can never end", toolName)
+			t.Fatalf("%s is registered as an extension tool, so a turn that did not choose it starts without it", toolName)
 		}
 	}
 }

@@ -37,6 +37,21 @@ func (agentTurnRunner *AgentTurnRunner) rejectMalformedToolCall(taskRunID string
 	return noProgressToolCallActionOutcome(result, shouldStop)
 }
 
+func (agentTurnRunner *AgentTurnRunner) describeToolCalledUnseen(taskRunID string, stepID string, request AgentTurnRequest, state *agentTaskState, actionDocument turnActionDocument, stopForNoProgress func(string) (AgentTurnResult, bool)) toolCallActionOutcome {
+	validationError, _ := malformedToolInputError(actionDocument, request.ToolSet)
+	if validationError == nil || !toolAvailableForAction(request.ToolSet, actionDocument.ToolName) {
+		return toolCallActionOutcome{}
+	}
+	definition, _ := request.ToolSet.ToolDefinition(actionDocument.ToolName)
+	description := "This call did not run, because its input does not fit the tool: " + validationError.Error() + "\n" + toolsCalledThroughCallText([]toolcontract.ToolDefinition{definition})
+	observation := newContentObservation(nextObservationIDForObservations(state.Observations), "policy", actionDocument.ToolName, description)
+	state.Observations = append(state.Observations, observation)
+	agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentToolDescribed, marshalEventBody(observation))
+	agentTurnRunner.saveStep(taskRunID, stepID, agentcontract.TaskStatusCompleted, "tool_described "+actionDocument.ToolName, observation.ContentText())
+	result, shouldStop := stopForNoProgress(stepID)
+	return noProgressToolCallActionOutcome(result, shouldStop)
+}
+
 func malformedToolInputError(actionDocument turnActionDocument, toolSet *toolcontract.ToolSet) (error, toolcontract.FailureCode) {
 	if validationError := validateDescriptorToolInput(toolSet, actionDocument.ToolName, actionDocument.ToolInput); validationError != nil {
 		return validationError, toolcontract.FailureCodes.InvalidInput

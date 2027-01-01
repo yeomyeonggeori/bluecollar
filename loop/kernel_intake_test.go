@@ -721,16 +721,15 @@ func weatherSkillKernel(t *testing.T) (kernelIntakeTestServices, *toolcontract.T
 	return services, newTestToolSet(append(testBuiltInToolNames(), "weather_get"))
 }
 
-func immediateReplyRouting(expectedToolCount agentcontract.ExpectedToolCount, initialToolNames ...string) turnclassification.Routing {
+func immediateReplyRouting(initialToolNames ...string) turnclassification.Routing {
 	return turnclassification.Routing{Decision: &TurnDecision{
-		Route:             TurnRouteStartTask,
-		Classification:    IntakeClassificationQuickReply,
-		TaskShape:         TaskShapeImmediateReply,
-		TaskLevel:         TaskLevelLow,
-		ResponseLanguage:  "ko",
-		Reason:            "answered in the reply",
-		ExpectedToolCount: expectedToolCount,
-		InitialToolNames:  initialToolNames,
+		Route:            TurnRouteStartTask,
+		Classification:   IntakeClassificationQuickReply,
+		TaskShape:        TaskShapeImmediateReply,
+		TaskLevel:        TaskLevelLow,
+		ResponseLanguage: "ko",
+		Reason:           "answered in the reply",
+		InitialToolNames: initialToolNames,
 	}}
 }
 
@@ -750,15 +749,15 @@ func repliedWeatherTurn(t *testing.T, routing turnclassification.Routing, prompt
 }
 
 func TestAGreetingJudgedToNeedNoSkillHoldsOnlyTheKernelTools(t *testing.T) {
-	events := repliedWeatherTurn(t, immediateReplyRouting(agentcontract.ExpectedToolCountNone), "hello")
+	events := repliedWeatherTurn(t, immediateReplyRouting(), "hello")
 
-	if !taskEventsContain(events, "agent.step_working_set", `"selectionSource":"fixed_kernel"`) || taskEventsContain(events, "agent.step_working_set", "weather_get") {
+	if !taskEventsContain(events, "agent.step_working_set", `"exposedToolIDs"`) || taskEventsContain(events, "agent.step_working_set", "weather_get") {
 		t.Fatalf("expected the reply step to hold the kernel tools and no skill's tool, got %+v", events)
 	}
 }
 
 func TestAQuestionAnsweredWithoutAToolStillReadsTheSkillItWasJudgedToNeed(t *testing.T) {
-	routing := immediateReplyRouting(agentcontract.ExpectedToolCountNone)
+	routing := immediateReplyRouting()
 	routing.Decision.InitialSkillNames = []string{"weather"}
 
 	events := repliedWeatherTurn(t, routing, "날씨는 어디서 가져와?")
@@ -768,8 +767,8 @@ func TestAQuestionAnsweredWithoutAToolStillReadsTheSkillItWasJudgedToNeed(t *tes
 	}
 }
 
-func TestAnImmediateReplyTheRouterGaveAToolStillSelectsItsSkill(t *testing.T) {
-	events := repliedWeatherTurn(t, immediateReplyRouting(agentcontract.ExpectedToolCountOne, "weather_get"), "오늘 날씨 어때?")
+func TestAnImmediateReplyTheRouterGaveAToolHoldsIt(t *testing.T) {
+	events := repliedWeatherTurn(t, immediateReplyRouting("weather_get"), "오늘 날씨 어때?")
 
 	if !taskEventsContain(events, "agent.step_working_set", "weather_get") {
 		t.Fatal("expected the routed tool to be exposed")
