@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -377,43 +378,87 @@ func TestSkillsInTheWorkingDirectoryAreOfferedWhenTheHostGivesNone(t *testing.T)
 	}
 }
 
-func TestASkillLoaderTheHostGivesReplacesTheWorkingDirectory(t *testing.T) {
-	hostCalls := []hostToolCall{}
-	workingDirectory := t.TempDir()
-	writeSkill(t, workingDirectory, "meeting-minutes", "정리해줘 회의록 meeting minutes", "Always list decisions first.")
-	languageModel := noteWriteTurnScript()
-	options := testOptions(languageModel)
-	handedOverBundle := agentcontract.InstructionBundle{Skills: []agentcontract.SkillInstruction{{
-		Name: "host-skill", Description: "정리해줘 회의록 from the host", Prompt: "Host prompt body.",
-		Source: agentcontract.InstructionSource{Path: "host:host-skill", SkillName: "host-skill"},
-	}}}
+type offeredSkills struct {
+	skills    []agentcontract.SkillInstruction
+	failsWith error
 
-	host := openPipedHost(t, options, publishedCatalogTransport(t, &hostCalls), &recordingHost{directory: workingDirectory})
-	if _, errorValue := host.prompt(t, map[string]any{InstructionBundleMetaKey: handedOverBundle}, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
-		t.Fatalf("session/prompt: %v", errorValue)
-	}
+	mutex     sync.Mutex
+	readNames []string
+}
 
-	if !containsSubstring(languageModel.actionPrompts, "host-skill") {
-		t.Fatal("the host's own skill has to be offered")
+func (offered *offeredSkills) transport(t *testing.T, hostCalls *[]hostToolCall) mcp.Transport {
+	t.Helper()
+	server := publishedCatalog(t, hostCalls)
+	for _, skillInstruction := range offered.skills {
+		server.AddResource(&mcp.Resource{
+			URI:         agentcontract.SkillResourceURI(skillInstruction.Name),
+			Name:        skillInstruction.Name,
+			Description: skillInstruction.Description,
+			Meta:        agentcontract.SkillMeta(skillInstruction),
+		}, func(_ context.Context, request *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			offered.mutex.Lock()
+			defer offered.mutex.Unlock()
+			offered.readNames = append(offered.readNames, skillInstruction.Name)
+			if offered.failsWith != nil {
+				return nil, offered.failsWith
+			}
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: request.Params.URI, Text: skillInstruction.Prompt}}}, nil
+		})
 	}
-	if containsSubstring(languageModel.actionPrompts, "meeting-minutes") {
-		t.Fatal("once the host names its skills, the working directory is not a second source")
+	clientTransport, serverTransport := mcp.NewInMemoryTransports()
+	go server.Run(t.Context(), serverTransport)
+	return clientTransport
+}
+
+func meetingSkills() []agentcontract.SkillInstruction {
+	return []agentcontract.SkillInstruction{
+		{Name: "minutes/회의록", Description: "회의록 정리", Prompt: "Always list decisions first.", Source: agentcontract.InstructionSource{Path: "/skills/minutes/SKILL.md"}},
+		{Name: "tax-rules", Description: "세금 계산", Prompt: "Round down to ten won."},
 	}
 }
 
-func TestSkillsGivenToTheAgentDirectlyJoinTheBundleTheTurnCarries(t *testing.T) {
+func TestSkillsArriveOnTheCatalogAndOnlyTheOneTheTurnNeedsIsRead(t *testing.T) {
 	hostCalls := []hostToolCall{}
+	offered := &offeredSkills{skills: meetingSkills()}
+	workingDirectory := t.TempDir()
+	writeSkill(t, workingDirectory, "stray-skill", "정리해줘 회의록 meeting minutes", "Never read me.")
 	languageModel := noteWriteTurnScript()
-	options := testOptions(languageModel)
-	options.AvailableSkills = []agentcontract.SkillInstruction{{Name: "host-skill", Description: "회의록 정리", Prompt: "Host prompt body."}}
+	pinnedRequest := agentcontract.AgentTurnRequest{PinnedSkillNames: []string{"minutes/회의록"}}
 
-	host := openPipedHost(t, options, publishedCatalogTransport(t, &hostCalls), &recordingHost{directory: t.TempDir()})
-	if _, errorValue := host.prompt(t, map[string]any{InstructionBundleMetaKey: agentcontract.InstructionBundle{Prompt: "the company's rules"}}, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
+	host := openPipedHost(t, testOptions(languageModel), offered.transport(t, &hostCalls), &recordingHost{directory: workingDirectory})
+	if _, errorValue := host.prompt(t, map[string]any{
+		TurnRequestMetaKey:       pinnedRequest,
+		InstructionBundleMetaKey: agentcontract.InstructionBundle{Prompt: "the company's rules"},
+	}, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
 		t.Fatalf("session/prompt: %v", errorValue)
 	}
 
-	if !containsSubstring(languageModel.actionPrompts, "host-skill") || !containsSubstring(languageModel.actionPrompts, "the company's rules") {
-		t.Fatal("an agent in the host's own process is given its skills there, and the bundle carries the rest")
+	for _, expected := range []string{"Always list decisions first.", "tax-rules", "the company's rules"} {
+		if !containsSubstring(languageModel.actionPrompts, expected) {
+			t.Errorf("expected %q to reach the model", expected)
+		}
+	}
+	if containsSubstring(languageModel.actionPrompts, "stray-skill") {
+		t.Error("once the host offers skills, the working directory is not a second source")
+	}
+	if strings.Join(offered.readNames, ",") != "minutes/회의록" {
+		t.Errorf("expected the text of one skill to be fetched, got %v", offered.readNames)
+	}
+}
+
+func TestATurnGoesOnWithoutASkillTheHostCannotRead(t *testing.T) {
+	hostCalls := []hostToolCall{}
+	offered := &offeredSkills{skills: meetingSkills(), failsWith: errors.New("the file is gone")}
+	languageModel := noteWriteTurnScript()
+	pinnedRequest := agentcontract.AgentTurnRequest{PinnedSkillNames: []string{"tax-rules"}}
+
+	host := openPipedHost(t, testOptions(languageModel), offered.transport(t, &hostCalls), &recordingHost{directory: t.TempDir()})
+	if _, errorValue := host.prompt(t, map[string]any{TurnRequestMetaKey: pinnedRequest}, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
+		t.Fatalf("session/prompt: %v", errorValue)
+	}
+
+	if len(hostCalls) != 1 || !containsSubstring(languageModel.actionPrompts, "- tax-rules: 세금 계산") {
+		t.Fatalf("expected the work to be done and the skill to be named as not written out, got %d calls", len(hostCalls))
 	}
 }
 

@@ -42,13 +42,13 @@ func requestToolSetCanReachTool(toolSet *toolcontract.ToolSet, toolName string) 
 	return toolSet.IsAllowed(toolName) || toolSet.CanExpose(toolName)
 }
 
-func unreadSkillDecision(skillInstruction SkillInstruction, profileName string) SkillSelectionDecision {
+func unwrittenSkillDecision(unwritten unwrittenSkill, profileName string) SkillSelectionDecision {
 	return SkillSelectionDecision{
-		Name:        skillInstruction.Name,
+		Name:        unwritten.Name,
 		Status:      "skipped",
-		Reason:      "over_text_limit",
+		Reason:      unwritten.reason,
 		ProfileName: profileName,
-		Source:      skillInstruction.Source,
+		Source:      unwritten.Source,
 	}
 }
 

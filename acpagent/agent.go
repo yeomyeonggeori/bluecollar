@@ -128,7 +128,7 @@ func (runningAgent *Agent) runPrompt(ctx context.Context, openSession *session, 
 		openSession.adoptNamedTaskRun(request.Meta, turnRequest.Prompt)
 	}
 	turnRequest.ExistingTaskRunID = openSession.currentTaskRunID()
-	openSession.adoptInstructionBundle(request.Meta, runningAgent.options.AvailableSkills)
+	openSession.adoptInstructionBundle(request.Meta)
 	stopObserving := openSession.taskEvents.RegisterTurnObserver(ledgerObserver(ctx, runningAgent.sessionUpdates, request.SessionId, openSession.rememberTaskRun, openSession.catalog.ledger))
 	defer stopObserving()
 

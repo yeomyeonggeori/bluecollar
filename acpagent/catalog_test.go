@@ -36,6 +36,13 @@ func TestACatalogThatArrivesInPagesIsReadToItsLastPage(t *testing.T) {
 			return &mcp.CallToolResult{}, nil
 		})
 	}
+	readNothing := func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return nil, errors.New("listing skills reads none of them")
+	}
+	for _, skillName := range []string{"crm", "mail", "office", "people", "weather"} {
+		server.AddResource(&mcp.Resource{URI: agentcontract.SkillResourceURI(skillName), Name: skillName, Meta: agentcontract.SkillMeta(agentcontract.SkillInstruction{Name: skillName})}, readNothing)
+	}
+	server.AddResource(&mcp.Resource{URI: "file:///notes.md", Name: "notes"}, readNothing)
 	transport, _ := connectCatalogServer(t, server)
 
 	opened, errorValue := openCatalog(t.Context(), []acp.McpServer{{}}, func(acp.McpServer) (mcp.Transport, error) { return transport, nil })
@@ -46,6 +53,9 @@ func TestACatalogThatArrivesInPagesIsReadToItsLastPage(t *testing.T) {
 
 	if len(opened.toolNames) != 5 || !opened.toolSet.IsRegistered("task_add") {
 		t.Fatalf("a tool past the first page is one nobody can find or say is missing, got %v", opened.toolNames)
+	}
+	if len(opened.skills) != 5 {
+		t.Fatalf("expected the skills of every page and nothing that is no skill, got %d", len(opened.skills))
 	}
 }
 

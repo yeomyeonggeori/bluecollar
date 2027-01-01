@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +54,7 @@ func (decisionModel *catalogAnsweringModel) Decide(_ context.Context, request mo
 }
 
 func describesEntry(state decisionState, name string) bool {
-	for _, entry := range state.Catalog {
+	for _, entry := range append(entriesOn(state.Shelves), state.Catalog...) {
 		if entry.Name == name {
 			return true
 		}
@@ -217,6 +218,55 @@ func TestOneFailedRequestCostsOnlyWhatItAskedAbout(t *testing.T) {
 	if record := choice.summary([]string{"m1"}); record.FailedRequestCount != 1 {
 		t.Fatalf("expected the failure to be on the record, got %+v", record)
 	}
+	if !containsEntryNamed(choice.unexamined, "source_2_entry_199") || containsEntryNamed(choice.unexamined, "source_0_entry_0") {
+		t.Fatalf("expected only what the failed request asked about to count as not looked at, got %d entries", len(choice.unexamined))
+	}
+}
+
+func containsEntryNamed(entries []catalogEntry, name string) bool {
+	return slices.ContainsFunc(entries, func(entry catalogEntry) bool { return entry.Name == name })
+}
+
+func TestEverythingOnAShelfNobodyCouldAskAboutCountsAsNotLookedAt(t *testing.T) {
+	entries := syntheticEntries(50, 100)
+	decisionModel := &catalogAnsweringModel{probabilityByName: map[string]float64{"source_0_entry_0": 0.9}, failsWhenAsked: "source_49_entry_99"}
+
+	choice := chosenFrom(decisionModel, skillCatalog, entries)
+
+	if names := strings.Join(choice.likelyNames("m1"), ","); names != "source_0_entry_0" {
+		t.Fatalf("expected the shelves that answered to keep their choice, got %q", names)
+	}
+	if !containsEntryNamed(choice.unexamined, "source_49_entry_99") || len(choice.unexamined) >= len(entries) {
+		t.Fatalf("a closed shelf and a shelf nobody could ask about are different answers, got %d entries not looked at", len(choice.unexamined))
+	}
+}
+
+func TestEquipSaysHowMuchItCouldNotLookAt(t *testing.T) {
+	outcome := startTaskOutcome()
+	outcome.ToolProbabilities = map[string]float64{"event_list": 0.94}
+	request := catalogTurnRequest("")
+
+	equipped, errorValue := NewDecisionPlanner(&skillFailingModel{DecisionModel: intaketest.NewDecisionModel(outcome)}, nil).Equip(context.Background(), agentcontract.ToolSelectionNeed{
+		Need:            "이번 주 회의 일정을 읽는다",
+		ToolSet:         request.ToolSet,
+		AvailableSkills: request.AvailableSkills,
+	})
+
+	if errorValue != nil || len(equipped.SelectedTools) != 1 {
+		t.Fatalf("expected the tools that were found, got %+v, %v", equipped, errorValue)
+	}
+	if equipped.UnexaminedCount != len(request.AvailableSkills) {
+		t.Fatalf("finding a tool must not hide that the skills were never looked at, got %d", equipped.UnexaminedCount)
+	}
+}
+
+type skillFailingModel struct{ *intaketest.DecisionModel }
+
+func (decisionModel *skillFailingModel) Decide(ctx context.Context, request model.DecisionRequest) (model.DecisionResponse, error) {
+	if asksAbout(request, skillCatalog) {
+		return model.DecisionResponse{}, context.DeadlineExceeded
+	}
+	return decisionModel.DecisionModel.Decide(ctx, request)
 }
 
 func TestALongDescriptionIsClippedOnARuneBoundaryAndCounted(t *testing.T) {
@@ -421,7 +471,7 @@ func TestEquipFindsToolsAndSkillsForOneNeed(t *testing.T) {
 	if errorValue != nil {
 		t.Fatal(errorValue)
 	}
-	if len(equipped.SelectedTools) != 2 || equipped.SelectedTools[0].Name != "event_list" || len(equipped.SelectedSkills) != 1 || equipped.SelectedSkills[0].Name != "weather" {
+	if equipped.UnexaminedCount != 0 || len(equipped.SelectedTools) != 2 || equipped.SelectedTools[0].Name != "event_list" || len(equipped.SelectedSkills) != 1 || equipped.SelectedSkills[0].Name != "weather" {
 		t.Fatalf("expected both likely tools, likeliest first, and the likely skill, got %+v", equipped)
 	}
 	if recordedChoice(callLedger, toolCatalog) == nil || recordedChoice(callLedger, skillCatalog) == nil {

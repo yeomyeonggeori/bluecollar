@@ -241,7 +241,7 @@ func TestContextSelectionCheckpointPreservesToolAndIterationCounts(t *testing.T)
 	state := agentTaskState{Request: request, Options: services.runner.options, Observations: observations}
 	selected := services.runner.promptStateForAction(t.Context(), taskRun.TaskRunID, state)
 	events := services.taskRunService.ListTaskEvent(taskRun.TaskRunID)
-	restored, errorValue := restoreAgentTaskState(request, state.Options, taskRun, events)
+	restored, errorValue := restoreAgentTaskState(t.Context(), request, state.Options, taskRun, events)
 	if errorValue != nil || restored.IterationCount != 24 || restored.ToolCallCount != 24 {
 		t.Fatalf("selection changed the consumed budget after restart: iterations=%d tools=%d error=%v", restored.IterationCount, restored.ToolCallCount, errorValue)
 	}

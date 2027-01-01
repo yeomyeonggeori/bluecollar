@@ -15,7 +15,7 @@ func restoredStateAfterHolds(t *testing.T, decide func(store *taskstate.TaskRunS
 	store := taskstate.NewTaskRunService(taskstate.NewTaskEventService())
 	taskRun := store.CreateTaskRun("person-sample", "conversation-sample", "어제 출근을 외부로 바꿔줘")
 	decide(store, taskRun.TaskRunID)
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, taskRun, store.ListTaskEvent(taskRun.TaskRunID))
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{IsRuntimeRestartResume: true}, TurnOptions{}, taskRun, store.ListTaskEvent(taskRun.TaskRunID))
 	if errorValue != nil {
 		t.Fatalf("restore: %v", errorValue)
 	}

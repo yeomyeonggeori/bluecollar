@@ -226,7 +226,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 	}
 	agentTurnRunner.appendInstructionEvent(taskRun.TaskRunID, request)
 
-	state, errorValue := agentTaskStateForTurn(request, agentTurnRunner.options, taskRun, agentTurnRunner.taskRunService.ListTaskEvent(taskRun.TaskRunID), isPausedTaskResume)
+	state, errorValue := agentTaskStateForTurn(workContext, request, agentTurnRunner.options, taskRun, agentTurnRunner.taskRunService.ListTaskEvent(taskRun.TaskRunID), isPausedTaskResume)
 	if errorValue != nil {
 		return agentTurnRunner.failLaunchStep(turnContext, taskRun, request, "restore_state", errorValue), nil
 	}
@@ -394,7 +394,7 @@ func (agentTurnRunner *AgentTurnRunner) RunTurn(ctx context.Context, request Age
 		switch strings.TrimSpace(actionDocument.Action) {
 		case "delegate":
 			observation := agentTurnRunner.runDelegatedTurn(workContext, taskRun.TaskRunID, &state, actionDocument)
-			agentTurnRunner.recordToolObservation(taskRun.TaskRunID, &state, actionDocument, successfulToolCalls, observation, "")
+			agentTurnRunner.recordToolObservation(workContext, taskRun.TaskRunID, &state, actionDocument, successfulToolCalls, observation, "")
 			agentTurnRunner.saveStep(taskRun.TaskRunID, stepID, agentcontract.TaskStatusCompleted, "delegate", observation.ContentText())
 			continue
 		case "reply":
@@ -540,7 +540,7 @@ func (agentTurnRunner *AgentTurnRunner) handleToolCallAction(ctx context.Context
 			return toolCallActionOutcome{Result: pausedResult, ShouldReturn: true, WasHandled: true}
 		}
 	}
-	agentTurnRunner.recordToolObservation(taskRunID, state, actionDocument, successfulToolCalls, observation, recoveryStep)
+	agentTurnRunner.recordToolObservation(ctx, taskRunID, state, actionDocument, successfulToolCalls, observation, recoveryStep)
 	agentTurnRunner.applyPlanObservation(taskRunID, state, observation)
 	updateCompletionIntent(state, actionDocument, observation)
 	if pausedResult, isPaused := agentTurnRunner.pausedTaskResult(taskRunID, observation, state.Attachments); isPaused {
@@ -770,7 +770,7 @@ func (agentTurnRunner *AgentTurnRunner) recordCarriedOutCalls(ctx context.Contex
 		if didDriftFromItsHold {
 			observation = observationNotingApprovalDrift(observation)
 		}
-		agentTurnRunner.recordToolObservation(taskRunID, state, turnActionDocument{
+		agentTurnRunner.recordToolObservation(ctx, taskRunID, state, turnActionDocument{
 			Action:    "continue",
 			ToolName:  toolName,
 			ToolInput: carriedOutCall.ToolInput,

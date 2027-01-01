@@ -1,8 +1,8 @@
 package loop
 
 import (
+	"context"
 	"encoding/json"
-	"strings"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
@@ -11,25 +11,23 @@ import (
 
 const equippedSkillReason = "equip"
 
-func (agentTurnRunner *AgentTurnRunner) readEquippedSkills(taskRunID string, state *agentTaskState, observation turnObservation) {
-	if reading, isNew := state.readEquippedSkills([]turnObservation{observation}); isNew {
-		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentSkillsRead, marshalEventBody(reading))
+func (agentTurnRunner *AgentTurnRunner) readEquippedSkills(ctx context.Context, taskRunID string, state *agentTaskState, observation turnObservation) {
+	if readingObservation, isNew := state.readEquippedSkills(ctx, []turnObservation{observation}); isNew {
+		agentTurnRunner.appendEvent(taskRunID, agentcontract.TaskEventAgentSkillsRead, marshalEventBody(readingObservation))
 	}
 }
 
-func (state *agentTaskState) readEquippedSkills(observations []turnObservation) (turnObservation, bool) {
+func (state *agentTaskState) readEquippedSkills(ctx context.Context, observations []turnObservation) (turnObservation, bool) {
 	unreadSkillNames := toolNamesExcept(equippedSkillNames(observations), selectedSkillNameList(state.Request.SkillDecisions))
-	readSkills, unreadSkills := skillsReadWithin(toolResultContextLimit, skillInstructionsNamed(state.Request.AvailableSkills, unreadSkillNames))
-	prompt := strings.Join(nonEmptyStrings([]string{buildSelectedSkillInstructionPrompt(readSkills), unreadSkillsPrompt(unreadSkills)}), "\n\n")
+	reading := readSkillsWithin(ctx, toolResultContextLimit, skillInstructionsNamed(state.Request.AvailableSkills, unreadSkillNames))
+	prompt := reading.prompt()
 	if prompt == "" {
 		return turnObservation{}, false
 	}
-	for _, skillInstruction := range readSkills {
-		state.Request.SkillDecisions = append(state.Request.SkillDecisions, selectedSkillDecision(skillInstruction, normalizedAgentProfileName(state.Request.ProfileName), equippedSkillReason))
-	}
-	reading := newContentObservation(nextObservationIDForObservations(state.Observations), "policy", "", prompt)
-	state.Observations = append(state.Observations, reading)
-	return reading, true
+	state.Request.SkillDecisions = append(state.Request.SkillDecisions, reading.decisions(normalizedAgentProfileName(state.Request.ProfileName), equippedSkillReason)...)
+	readingObservation := newContentObservation(nextObservationIDForObservations(state.Observations), "policy", "", prompt)
+	state.Observations = append(state.Observations, readingObservation)
+	return readingObservation, true
 }
 
 func equippedToolNames(observations []turnObservation) []string {

@@ -27,7 +27,7 @@ func earlierObservationWithIdenticalOutput(observations []turnObservation, obser
 	return ""
 }
 
-func (agentTurnRunner *AgentTurnRunner) recordToolObservation(taskRunID string, state *agentTaskState, actionDocument turnActionDocument, successfulToolCalls map[string]turnObservation, observation turnObservation, recoveryStep string) {
+func (agentTurnRunner *AgentTurnRunner) recordToolObservation(ctx context.Context, taskRunID string, state *agentTaskState, actionDocument turnActionDocument, successfulToolCalls map[string]turnObservation, observation turnObservation, recoveryStep string) {
 	if recoveryStep != "" {
 		observation.RecoveryStep = recoveryStep
 		observation.RecoveryAttemptSpent = recoveryStepSpendsBudget(recoveryStep)
@@ -69,7 +69,7 @@ func (agentTurnRunner *AgentTurnRunner) recordToolObservation(taskRunID string, 
 		return
 	}
 	successfulToolCalls[canonicalToolCallKey(actionDocument.ToolName, actionDocument.ToolInput)] = observation
-	agentTurnRunner.readEquippedSkills(taskRunID, state, observation)
+	agentTurnRunner.readEquippedSkills(ctx, taskRunID, state, observation)
 }
 
 func (agentTurnRunner *AgentTurnRunner) invokeTool(ctx context.Context, toolRegistry *toolcontract.ToolSet, taskRunID string, observationID string, toolName string, toolInput json.RawMessage, workspaceRootPath string, minimumModifiedAt time.Time, responseLanguage string, assistantText string, modelReasoning string, modelReasoningField string) turnObservation {

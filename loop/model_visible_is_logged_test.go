@@ -23,7 +23,7 @@ func TestTheLedgerCarriesTheWordsARepeatReminderPutInFrontOfTheModel(t *testing.
 	searchKey := "bash\x00{\"command\":\"grep -r needle .\"}"
 	for index := 1; index <= 3; index++ {
 		observation := callObservation(nextObservationIDForObservations(state.Observations), "bash", searchKey)
-		services.runner.recordToolObservation("run-1", state, turnActionDocument{}, map[string]turnObservation{}, observation, "")
+		services.runner.recordToolObservation(t.Context(), "run-1", state, turnActionDocument{}, map[string]turnObservation{}, observation, "")
 	}
 
 	bodies := eventBodiesNamed(services.taskRunService.ListTaskEvent("run-1"), "agent.repeated_tool_call")

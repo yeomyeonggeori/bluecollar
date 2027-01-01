@@ -57,7 +57,7 @@ func TestAResumeRebuildsContextFromTheCheckpointAloneWithoutTheEventsItAccountsF
 		toolResultTaskEvent("event-5", "observation-5"),
 	}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
 
 	if errorValue != nil {
 		t.Fatalf("expected the resume to rebuild state: %v", errorValue)
@@ -80,7 +80,7 @@ func TestACheckpointDoesNotLoseTheWorkItAbsorbed(t *testing.T) {
 		toolResultTaskEvent("event-5", "observation-5"),
 	}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
 
 	if errorValue != nil {
 		t.Fatalf("expected the resume to rebuild state: %v", errorValue)
@@ -99,7 +99,7 @@ func TestATaskWithNoCheckpointStillResumesFromItsWholeHistory(t *testing.T) {
 		toolResultTaskEvent("event-2", "observation-2"),
 	}
 
-	state, errorValue := restoreAgentTaskState(AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
+	state, errorValue := restoreAgentTaskState(t.Context(), AgentTurnRequest{Prompt: "ship"}, TurnOptions{}, agentcontract.TaskRun{TaskRunID: "task-1", Status: agentcontract.TaskStatusRunning}, events)
 
 	if errorValue != nil {
 		t.Fatalf("expected the resume to rebuild state: %v", errorValue)
@@ -214,6 +214,7 @@ func TestACompactedRunResumesToExactlyWhatTheModelWasLastShown(t *testing.T) {
 	}
 
 	resumedState, errorValue := restoreAgentTaskState(
+		t.Context(),
 		AgentTurnRequest{Prompt: "ship", IsRuntimeRestartResume: true},
 		services.runner.options,
 		agentcontract.TaskRun{TaskRunID: taskRun.TaskRunID, Status: agentcontract.TaskStatusRunning},
