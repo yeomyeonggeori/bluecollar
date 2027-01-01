@@ -55,12 +55,7 @@ type (
 	PriorTaskReference        = agentcontract.PriorTaskReference
 	RecoveryBudget            = turnoptions.RecoveryBudget
 	ScheduledRunContext       = agentcontract.ScheduledRunContext
-	SkillCandidate            = agentcontract.SkillCandidate
 	SkillInstruction          = agentcontract.SkillInstruction
-	SkillRetrievalResult      = agentcontract.SkillRetrievalResult
-	SkillRetriever            = agentcontract.SkillRetriever
-	SkillSearchQuery          = agentcontract.SkillSearchQuery
-	SkillSearchQuerySet       = agentcontract.SkillSearchQuerySet
 	SkillSelectionDecision    = agentcontract.SkillSelectionDecision
 	TaskControlIntent         = agentcontract.TaskControlIntent
 	TaskControlIntentDecision = agentcontract.TaskControlIntentDecision
@@ -142,18 +137,17 @@ const (
 )
 
 var (
-	buildFailureNoticeRepairPrompt       = agentcontract.BuildFailureNoticeRepairPrompt
-	buildFailureNoticePrompt             = agentcontract.BuildFailureNoticePrompt
-	failureReportAttachmentFilenames     = agentcontract.FailureReportAttachmentFilenames
-	redactRawFailureNotice               = agentcontract.RedactRawFailureNotice
-	LargerTaskLevel                      = turnclassification.LargerTaskLevel
-	NormalizeResponseLanguage            = toolcontract.NormalizeResponseLanguage
-	NormalizeTaskLevel                   = agentcontract.NormalizeTaskLevel
-	OutcomeContractHasRequirements       = agentcontract.OutcomeContractHasRequirements
-	VisibleSkillInstructionsForRequester = agentcontract.VisibleSkillInstructionsForRequester
-	ResolveResponseLanguage              = toolcontract.ResolveResponseLanguage
-	NormalizePlan                        = toolcontract.NormalizePlan
-	normalizePlanSteps                   = toolcontract.NormalizePlanSteps
+	buildFailureNoticeRepairPrompt   = agentcontract.BuildFailureNoticeRepairPrompt
+	buildFailureNoticePrompt         = agentcontract.BuildFailureNoticePrompt
+	failureReportAttachmentFilenames = agentcontract.FailureReportAttachmentFilenames
+	redactRawFailureNotice           = agentcontract.RedactRawFailureNotice
+	LargerTaskLevel                  = turnclassification.LargerTaskLevel
+	NormalizeResponseLanguage        = toolcontract.NormalizeResponseLanguage
+	NormalizeTaskLevel               = agentcontract.NormalizeTaskLevel
+	OutcomeContractHasRequirements   = agentcontract.OutcomeContractHasRequirements
+	ResolveResponseLanguage          = toolcontract.ResolveResponseLanguage
+	NormalizePlan                    = toolcontract.NormalizePlan
+	normalizePlanSteps               = toolcontract.NormalizePlanSteps
 
 	ObservationIDFromContext    = toolcontract.ObservationIDFromContext
 	ResponseLanguageFromContext = toolcontract.ResponseLanguageFromContext

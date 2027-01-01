@@ -48,7 +48,7 @@ func weatherSkillTurnMessages(t *testing.T, request AgentTurnRequest, routing tu
 
 func weatherSkillActionRequest(t *testing.T, request AgentTurnRequest, routing turnclassification.Routing) model.StructuredResponseRequest {
 	t.Helper()
-	services, _, toolSet := weatherSkillKernel(t)
+	services, toolSet := weatherSkillKernel(t)
 	replyLanguageModel := &sequenceLanguageModel{contents: []string{finishMessageDocument("네.")}}
 	services.kernel.UseLanguageModelProvider(replyLanguageModel)
 	request.ToolSet = toolSet
@@ -72,4 +72,12 @@ func turnContextOf(messages []model.Message) string {
 		}
 	}
 	return ""
+}
+
+func joinedMessageContent(messages []model.Message) string {
+	parts := []string{}
+	for _, message := range messages {
+		parts = append(parts, message.Content)
+	}
+	return strings.Join(parts, "\n")
 }

@@ -263,10 +263,6 @@ func instructionBundleFromTurnRequest(request AgentTurnRequest) InstructionBundl
 		Skills:         append([]SkillInstruction{}, request.AvailableSkills...),
 		Sources:        append([]InstructionSource{}, request.InstructionSources...),
 		SkillDecisions: append([]SkillSelectionDecision{}, request.SkillDecisions...),
-		RetrievalMode:  request.SkillRetrievalMode,
-		IndexStatus:    request.SkillIndexStatus,
-		CandidateCount: request.SkillCandidateCount,
-		SkillQueries:   append([]string{}, request.SkillQueries...),
 	}
 }
 

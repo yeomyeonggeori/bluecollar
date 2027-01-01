@@ -419,57 +419,6 @@ func TestAPinnedSkillIsLoadedWithoutBeingRetrieved(t *testing.T) {
 	}
 }
 
-type choosingSkillRetriever struct {
-	chosenSkillName string
-	mutex           sync.Mutex
-	callCount       int
-}
-
-func (retriever *choosingSkillRetriever) Available(_ agentcontract.AgentRequest, skills []agentcontract.SkillInstruction) []agentcontract.SkillInstruction {
-	return skills
-}
-
-func (retriever *choosingSkillRetriever) Retrieve(_ context.Context, _ agentcontract.AgentRequest, _ []agentcontract.SkillInstruction, _ int) agentcontract.SkillRetrievalResult {
-	return retriever.chosen()
-}
-
-func (retriever *choosingSkillRetriever) Search(_ context.Context, _ agentcontract.AgentRequest, _ []agentcontract.SkillInstruction, _ agentcontract.SkillSearchQuerySet, _ int) agentcontract.SkillRetrievalResult {
-	return retriever.chosen()
-}
-
-func (retriever *choosingSkillRetriever) Refresh(context.Context, []agentcontract.SkillInstruction) {}
-
-func (retriever *choosingSkillRetriever) chosen() agentcontract.SkillRetrievalResult {
-	retriever.mutex.Lock()
-	defer retriever.mutex.Unlock()
-	retriever.callCount++
-	return agentcontract.SkillRetrievalResult{
-		RetrievalMode:      "host",
-		CandidateCount:     1,
-		SelectedCandidates: []agentcontract.SkillCandidate{{Name: retriever.chosenSkillName, Score: 1}},
-	}
-}
-
-func TestTheDecisionModelsJudgementOfTheSkillsComesBeforeTheHostsRetriever(t *testing.T) {
-	hostCalls := []hostToolCall{}
-	workingDirectory := t.TempDir()
-	writeSkill(t, workingDirectory, "meeting-minutes", "정리해줘 회의록 minutes marker", "Always list decisions first.")
-	writeSkill(t, workingDirectory, "tax-rules", "ledger rounding marker", "Tax body.")
-	languageModel := noteWriteTurnScript()
-	retriever := &choosingSkillRetriever{chosenSkillName: "tax-rules"}
-	options := testOptions(languageModel)
-	options.Skills.Retriever = retriever
-
-	host := openPipedHost(t, options, publishedCatalogTransport(t, &hostCalls), &recordingHost{directory: workingDirectory})
-	if _, errorValue := host.prompt(t, nil, acp.TextBlock("회의록 정리해줘")); errorValue != nil {
-		t.Fatalf("session/prompt: %v", errorValue)
-	}
-
-	if retriever.callCount != 0 || containsSubstring(languageModel.actionPrompts, "ledger rounding marker") {
-		t.Fatalf("the decision model judged this turn's skills, so the host's retriever is not asked and its pick is not offered, retriever calls %d", retriever.callCount)
-	}
-}
-
 func TestATurnRequestTheHostHandsOverReachesTheLoopWithItsAttachmentsAndContext(t *testing.T) {
 	hostCalls := []hostToolCall{}
 	languageModel := &scriptedLanguageModel{level: "medium", contents: []string{

@@ -25,13 +25,8 @@ type Options struct {
 	LanguageModels      agentcontract.TaskTierLanguageModels
 	DecisionModel       model.DecisionModel
 	LLMCallRepository   taskstate.LLMCallRepository
-	Skills              Skills
 	TurnOptions         turnoptions.TurnOptions
 	RouterLanguageModel model.LanguageModelProvider
-}
-
-type Skills struct {
-	Retriever agentcontract.SkillRetriever
 }
 
 func (options Options) validate() error {

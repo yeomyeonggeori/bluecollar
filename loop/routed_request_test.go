@@ -28,7 +28,7 @@ func routingFor(t *testing.T, responseContext context.Context, agentKernel *Agen
 	defer cancelRouting()
 	languageModel := agentKernel.turnRouterLanguageModel()
 	decisionPlanner := intake.NewDecisionPlanner(scriptedRouterDecisionModel(languageModel), nil)
-	turnDecision, errorValue := intake.NewTurnRouter(languageModel, decisionPlanner, agentKernel.intakeOptions).Plan(boundedRoutingContext, request)
+	turnDecision, errorValue := intake.NewTurnRouter(languageModel, decisionPlanner, agentKernel.intakeOptions).WithAvailableSkills(agentKernel.AvailableSkills()).Plan(boundedRoutingContext, request)
 	if errorValue != nil {
 		return turnclassification.Routing{}
 	}

@@ -1,14 +1,14 @@
 package intake
 
 import (
+	"context"
 	"strings"
 
+	"github.com/yeomyeonggeori/bluecollar/llmcalls"
 	"github.com/yeomyeonggeori/bluecollar/turnclassification"
 	"github.com/yeomyeonggeori/blueprotocol/agentcontract"
 	"github.com/yeomyeonggeori/blueprotocol/model"
 )
-
-const likelySkillCountLimit = 3
 
 const skillLikelihoodGuidanceReference = "Judge it by skillLikelihoodGuidance in the state."
 
@@ -58,14 +58,26 @@ func skillSelectionRequests(request turnclassification.IntakeDecisionRequest, me
 	if len(skills) == 0 || len(messageKeys) == 0 {
 		return nil
 	}
+	return skillRequestsWithinBudget(request, messageKeys, skills, decisionRequestByteBudget)
+}
+
+func skillRequestsWithinBudget(request turnclassification.IntakeDecisionRequest, messageKeys []string, skills []decisionSkill, byteBudget int) []model.DecisionRequest {
+	skillRequest := skillSelectionRequest(request, messageKeys, skills)
+	if len(skills) < 2 || decisionRequestByteCount(skillRequest) <= byteBudget {
+		return []model.DecisionRequest{skillRequest}
+	}
+	middle := len(skills) / 2
+	return append(
+		skillRequestsWithinBudget(request, messageKeys, skills[:middle], byteBudget),
+		skillRequestsWithinBudget(request, messageKeys, skills[middle:], byteBudget)...,
+	)
+}
+
+func skillSelectionRequest(request turnclassification.IntakeDecisionRequest, messageKeys []string, skills []decisionSkill) model.DecisionRequest {
 	state := buildDecisionState(request, nil)
 	state.AvailableSkills = skills
 	state.SkillGuidance = skillLikelihoodGuidance
-	skillRequest := model.DecisionRequest{State: state, Questions: newQuestionBuilder(request).skillQuestions(messageKeys, skillNamesOf(skills))}
-	if decisionRequestByteCount(skillRequest) > decisionRequestByteBudget {
-		return nil
-	}
-	return []model.DecisionRequest{skillRequest}
+	return model.DecisionRequest{State: state, Questions: newQuestionBuilder(request).skillQuestions(messageKeys, skillNamesOf(skills))}
 }
 
 func (builder questionBuilder) skillQuestions(messageKeys []string, skillNames []string) map[string]model.DecisionQuestion {
@@ -90,31 +102,35 @@ func skillQuestionName(messageKey string, skillName string) string {
 	return messageKey + "." + agentcontract.IntakeQuestionPrefixSkill + skillName
 }
 
-func withLikelySkills(request turnclassification.IntakeDecisionRequest, decisions turnclassification.IntakeDecisions, messageKeys []string, answers map[string]model.DecisionAnswer) turnclassification.IntakeDecisions {
-	skillNames := skillNamesOf(decisionSkillsOf(request.AvailableSkills))
-	if len(skillNames) == 0 {
+type skillSelectionAhead struct {
+	calls []decisionCall
+	done  chan struct{}
+}
+
+func (planner DecisionPlanner) beginSkillSelection(ctx context.Context, request turnclassification.IntakeDecisionRequest) *skillSelectionAhead {
+	ahead := &skillSelectionAhead{done: make(chan struct{})}
+	go func() {
+		defer close(ahead.done)
+		ahead.calls = planner.decideEveryRequest(ctx, skillSelectionRequests(request, everyMessageKey(request)))
+	}()
+	return ahead
+}
+
+func withLikelySkills(request turnclassification.IntakeDecisionRequest, decisions turnclassification.IntakeDecisions, callLedger *llmcalls.IntakeCallLedger, ahead *skillSelectionAhead) turnclassification.IntakeDecisions {
+	<-ahead.done
+	callError := firstCallError(ahead.calls)
+	recordDecisionCalls(observerOf(callLedger), ahead.calls, decisionCallContext{errorValue: callError})
+	if callError != nil {
 		return decisions
 	}
+	skillNames := skillNamesOf(decisionSkillsOf(request.AvailableSkills))
+	answers := mergedDecisionAnswers(ahead.calls)
 	for index := range decisions.Messages {
-		messageKey := decisionMessageKey(index)
-		if !containsText(messageKeys, messageKey) {
-			continue
-		}
-		probabilityBySkillName, errorValue := answerReader{answers: answers, messageKey: messageKey}.probabilities(agentcontract.IntakeQuestionPrefixSkill, skillNames)
+		probabilityBySkillName, errorValue := answerReader{answers: answers, messageKey: decisionMessageKey(index)}.probabilities(agentcontract.IntakeQuestionPrefixSkill, skillNames)
 		if errorValue != nil {
 			continue
 		}
-		decisions.Messages[index].TurnFields.InitialSkillNames = selectLikelyToolNames(probabilityBySkillName, skillNames, likelySkillCountLimit)
-		decisions.Messages[index].TurnFields.HasDecidedSkills = true
+		decisions.Messages[index].TurnFields.InitialSkillNames = selectLikelyToolNames(probabilityBySkillName, skillNames, len(skillNames))
 	}
 	return decisions
-}
-
-func containsText(texts []string, wanted string) bool {
-	for _, text := range texts {
-		if text == wanted {
-			return true
-		}
-	}
-	return false
 }

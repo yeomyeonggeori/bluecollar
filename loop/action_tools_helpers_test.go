@@ -130,18 +130,6 @@ func (languageModel *truncatingSummaryLanguageModel) GenerateChatCompletion(ctx 
 	return answerAgentActionFromScript(ctx, languageModel, request)
 }
 
-func (languageModel staticStructuredLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
-	return answerAgentActionFromScript(ctx, languageModel, request)
-}
-
-func (languageModel *contractArbitrationSequenceLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
-	return answerAgentActionFromScript(ctx, languageModel, request)
-}
-
-func (languageModel *schemaStructuredLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
-	return answerAgentActionFromScript(ctx, languageModel, request)
-}
-
 func (languageModel *contextSummaryLanguageModel) GenerateChatCompletion(ctx context.Context, request model.ChatCompletionRequest) (model.ChatCompletionResponse, error) {
 	return answerAgentActionFromScript(ctx, languageModel, request)
 }

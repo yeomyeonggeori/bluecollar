@@ -1,7 +1,6 @@
 package loop
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/yeomyeonggeori/bluecollar/toolexposure"
@@ -228,15 +227,4 @@ func observationLooksLikeRecoveryBudgetExhausted(observation turnObservation) bo
 	return strings.TrimSpace(observation.Action) == "policy" &&
 		strings.TrimSpace(observation.RecoveryStep) != "" &&
 		strings.TrimSpace(observation.PolicyCode) == "recovery_budget_exhausted"
-}
-
-func outcomeContractJSON(contract OutcomeContract) string {
-	if !OutcomeContractHasRequirements(contract) {
-		return ""
-	}
-	document, errorValue := json.Marshal(contract)
-	if errorValue != nil {
-		return ""
-	}
-	return string(document)
 }

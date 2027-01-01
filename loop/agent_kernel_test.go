@@ -710,12 +710,12 @@ func TestAgentKernelRunsBoundedTaskThroughTurnRunner(t *testing.T) {
 	}
 }
 
-func TestAgentKernelSkillDeadlinePersistsOneBlockedTask(t *testing.T) {
+func TestAPlanThatOutlastsTheIntakeBudgetPersistsOneBlockedTask(t *testing.T) {
 	agentKernel, taskRunService := newKernelTestServices()
 	languageModel := &routerThenBlockingLanguageModel{decision: TurnDecision{
 		Route:              TurnRouteStartTask,
 		Classification:     IntakeClassificationBoundedTask,
-		TaskShape:          TaskShapeMaintenanceTask,
+		TaskShape:          TaskShapeApprovalGatedTask,
 		TaskLevel:          TaskLevelXLow,
 		PriorTaskReference: PriorTaskReferenceNone,
 		Reason:             "업무 정리",
@@ -723,10 +723,11 @@ func TestAgentKernelSkillDeadlinePersistsOneBlockedTask(t *testing.T) {
 	agentKernel.UseIntakeLanguageModelProvider(languageModel)
 	agentKernel.UseLanguageModelProvider(languageModel)
 	request := kernelTestRequest("고객지원 업무를 정리해줘")
-	workDuration := workDurationWithinTotal(elapsedBudgetForProfile(TaskLevelProfileForLevel(TaskLevelXLow), agentKernel.iterationCostObserver.CostOfModelInUse()))
-	request.TurnStartedAt = time.Now().Add(-workDuration + time.Second)
+	request.TurnStartedAt = time.Now()
+	callerContext, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
 
-	result, errorValue := runRoutedRequest(t, context.Background(), agentKernel, request)
+	result, errorValue := runRoutedRequest(t, callerContext, agentKernel, request)
 
 	if errorValue != nil {
 		t.Fatalf("expected persisted max elapsed result: %v", errorValue)
@@ -739,7 +740,7 @@ func TestAgentKernelSkillDeadlinePersistsOneBlockedTask(t *testing.T) {
 		t.Fatalf("expected blocked max elapsed task, got %+v", result.TaskRun)
 	}
 	if languageModel.postRouterCallCount == 0 {
-		t.Fatal("expected post-router skill selection to receive the task budget")
+		t.Fatal("expected the confirmation plan to run under the task budget")
 	}
 	taskEvents := taskRunService.ListTaskEvent(result.TaskRun.TaskRunID)
 	if taskEventNameCount(taskEvents, "agent.intake") != 1 || taskEventNameCount(taskEvents, "agent.limit_stop") != 1 || taskEventNameCount(taskEvents, "agent.goal.blocked") != 1 {

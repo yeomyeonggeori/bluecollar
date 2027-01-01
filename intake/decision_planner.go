@@ -42,6 +42,7 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 	}
 	describedRequest, hasDescribedAttachments := planner.describeAttachmentsOnlyMessages(ctx, request)
 	toolsAhead := planner.beginToolSelectionBesideTheIntake(ctx, describedRequest)
+	skillsAhead := planner.beginSkillSelection(ctx, describedRequest)
 	calls := planner.decideEveryRequest(ctx, requestsWithQuestions(buildIntakeDecisionRequest(describedRequest)))
 	callError := firstCallError(calls)
 	answers := mergedDecisionAnswers(calls)
@@ -59,7 +60,8 @@ func (planner DecisionPlanner) Decide(ctx context.Context, request turnclassific
 	if readError != nil {
 		return turnclassification.IntakeDecisions{}, readError
 	}
-	return planner.withLikelyTools(ctx, describedRequest, decisions, callLedger, toolsAhead), nil
+	decisions = planner.withLikelyTools(ctx, describedRequest, decisions, callLedger, toolsAhead)
+	return withLikelySkills(describedRequest, decisions, callLedger, skillsAhead), nil
 }
 
 type decisionCall struct {

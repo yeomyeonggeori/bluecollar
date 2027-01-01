@@ -17,7 +17,6 @@ type TurnDecision struct {
 	UserFacingReply        string                              `json:"userFacingReply"`
 	InitialToolNames       []string                            `json:"initialToolNames,omitempty"`
 	InitialSkillNames      []string                            `json:"initialSkillNames,omitempty"`
-	HasDecidedSkills       bool                                `json:"hasDecidedSkills,omitempty"`
 	PriorTaskReference     agentcontract.PriorTaskReference    `json:"priorTaskReference,omitempty"`
 	Approval               *agentcontract.ApprovalSignal       `json:"approval,omitempty"`
 	Choices                []string                            `json:"choices,omitempty"`
@@ -60,7 +59,6 @@ func (turnDecision TurnDecision) IntakeDecision() agentcontract.IntakeDecision {
 		ExpectedToolCount:      turnDecision.ExpectedToolCount,
 		InitialToolNames:       append([]string{}, turnDecision.InitialToolNames...),
 		InitialSkillNames:      append([]string{}, turnDecision.InitialSkillNames...),
-		HasDecidedSkills:       turnDecision.HasDecidedSkills,
 		PriorTaskReference:     NormalizePriorTaskReference(turnDecision.PriorTaskReference),
 		ClarificationQuestion:  turnDecision.ClarificationQuestion,
 		ClarificationOptions:   append([]agentcontract.ClarificationOption{}, turnDecision.ClarificationOptions...),
@@ -80,7 +78,6 @@ func (turnDecision TurnDecision) WithRestoredIntakeState(intakeDecision agentcon
 	turnDecision.ExpectedToolCount = intakeDecision.ExpectedToolCount
 	turnDecision.InitialToolNames = append([]string{}, intakeDecision.InitialToolNames...)
 	turnDecision.InitialSkillNames = append([]string{}, intakeDecision.InitialSkillNames...)
-	turnDecision.HasDecidedSkills = intakeDecision.HasDecidedSkills
 	return turnDecision
 }
 
